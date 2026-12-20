@@ -106,6 +106,7 @@ impl Main {
 }
 	pub fn _update_daylight(&mut self, mut force: V) -> V {
 	let __sp = self as *mut Self;
+	if force.0.get_type() != VariantType::BOOL { force = V::from(false); } // gd-default
 	if (self.sun_light).clone() == V::nil() || (self.sky_mat).clone() == V::nil() || (self.env_ref).clone() == V::nil() {
 		return V::nil();
 	}
@@ -1512,6 +1513,7 @@ impl Main {
 }
 	pub fn _priority_surcharge(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	return V::from(int(V::from(ceil(float(self.c_price.idx(V::from((slot).clone()))) * 0.5))));
 		V::nil()
 	
@@ -1519,6 +1521,7 @@ impl Main {
 }
 	pub fn _collect_fare(&mut self, mut riders_list: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	let mut fare: V = V::from(self.c_price.idx(V::from((slot).clone())) * riders_list.callm("size", vec![]));
 	let mut prio: V = V::from(0);
 	for mut p in gd_iter(V::from((riders_list).clone())) {
@@ -1544,6 +1547,7 @@ impl Main {
 }
 	pub fn _merch_roll(&mut self, mut riders_list: V, mut photo_taken: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	// riders stop at that coaster's exit shop: its goods item + ride photo.
 	// Draft purchase rates: goods 30% of riders, photo 20% (22% with the
 	// flash photo), scaled by item popularity and price vs item base.
@@ -1598,6 +1602,7 @@ impl Main {
 }
 	pub fn _ride_satisfaction(&mut self, mut riders_list: V, mut stop_count: V, mut stop_seconds: V, mut priority_count: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	let mut ratio: V = V::from(float(V::from(self.c_price.idx(V::from((slot).clone())))) / float(V::from(self._standard_price_of(V::from((slot).clone())))));
 	let mut wait_avg: V = V::from(0.0);
 	for mut p in gd_iter(V::from((riders_list).clone())) {
@@ -1660,6 +1665,7 @@ impl Main {
 }
 	pub fn _add_rep(&mut self, mut gain: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(-1i64); } // gd-default
 	// Park points move by `gain` (negative allowed, floored at 0). Ride
 	// gains/losses also move that coaster's own points; park-wide events
 	// (complaints, closing checks) pass slot=-1 and touch the park only.
@@ -1682,6 +1688,7 @@ impl Main {
 }
 	pub fn _award_ride(&mut self, mut riders_list: V, mut sat: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	// Batch 2: reputation is awarded once at closing by the draft daily
 	// formula (see _award_daily_rep); a ride only records satisfaction.
 	self.day_sat_sum += (sat).clone() * float(V::from(riders_list.callm("size", vec![])));
@@ -1964,7 +1971,7 @@ impl Main {
 		} else {
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("降り場のゲートを開けました。降車中…"), V::from("Alighting gate open. Guests leaving..."))));
 		}
-	}
+	// gd-restore: rider loop + return belong inside the alighting branch
 	for mut i in gd_iter(V::from(self.riders.callm("size", vec![]))) {
 		let mut p: V = V::from(self.riders.idx(V::from((i).clone())));
 		let mut seat: V = V::from(p.idx(V::from("seat")));
@@ -1979,6 +1986,7 @@ impl Main {
 		p = p.set_idx(V::from("wp"), V::from(self._exit_waypoints(V::from((p).clone()))));
 	}
 	return V::nil();
+	}
 	if (self.state).clone() != V::from((1i64).clone()) {
 		self._play_sfx(V::from("denied"), V::from(-14.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("今はゲートを開けられません"), V::from("The gate cannot open now"))));
@@ -2021,7 +2029,7 @@ impl Main {
 		let mut wp: V = V::from(self._guest_approach_wp(V::from((p).clone()), V::from(0), V::from((cx).clone())));
 		p = p.set_idx(V::from("phase"), V::from("walk"));
 		p = p.set_idx(V::from("dest"), V::from("seat"));
-		wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(sx), gd_f32(PLATFORM_Y()), gd_f32(1.55))))]);
+		wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(sx.clone()), gd_f32(PLATFORM_Y()), gd_f32(1.55))))]);
 		wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(sx), gd_f32(PLATFORM_Y()), gd_f32(0.98))))]);
 		p = p.set_idx(V::from("wp"), V::from((wp).clone()));
 	}
@@ -2693,8 +2701,10 @@ impl Main {
 		node = node.set_prop("visible", V::from((false).clone()));
 	}
 	return V::nil();
+	}
+	// gd-restore: movement code belongs after the wp.is_empty() branch
 	let mut target: V = V::from(wp.idx(V::from(0)));
-	let mut to: V = V::from(target - node.prop("global_position"));
+	let mut to: V = V::from(target.clone() - node.prop("global_position"));
 	to = to.set_prop("y", V::from(0.0));
 	let mut distance: V = V::from(to.callm("length", vec![]));
 	if distance < 0.12 {
@@ -2703,7 +2713,7 @@ impl Main {
 		return V::nil();
 	}
 	let mut dir: V = V::from(to.callm("normalized", vec![]));
-	let mut step: V = V::from(((if p.callm("get", vec![V::from("dest"), V::from("")]) == "gone" { V::from(2.3) } else { V::from(1.55) })) * delta);
+	let mut step: V = V::from(((if p.callm("get", vec![V::from("dest"), V::from("")]) == "gone" { V::from(2.3) } else { V::from(1.55) })) * delta.clone());
 	if p.callm("get", vec![V::from("dest"), V::from("")]) == "stroll" {
 		step *= 0.82;
 	}
@@ -2720,16 +2730,15 @@ impl Main {
 		p = p.set_idx(V::from("wp"), V::from((wp).clone()));
 		return V::nil();
 	}
-	node = node.set_prop("global_position", (node.prop("global_position") + V::from(dir * step)));
-	p = p.set_idx(V::from("walk_phase"), (p.idx(V::from("walk_phase")) + V::from(delta * 7.4)));
+	node = node.set_prop("global_position", (node.prop("global_position") + V::from(dir.clone() * step)));
+	p = p.set_idx(V::from("walk_phase"), (p.idx(V::from("walk_phase")) + V::from(delta.clone() * 7.4)));
 	let mut gait_cos: V = V::from(self._pose_walk(V::from((p).clone()), V::from(p.idx(V::from("walk_phase")))));
 	// Keep the movement height independent of the visual gait offset.
 	// Adding the bob to last frame\'s height makes guests climb at high FPS.
-	node = node.set_prop("global_position", V::from(node.prop("global_position").set_prop("y", V::from(move_toward(V::from(node.prop("global_position").prop("y")), V::from(target.prop("y")), V::from(delta * 1.3))))));
+	node = node.set_prop("global_position", V::from(node.prop("global_position").set_prop("y", V::from(move_toward(V::from(node.prop("global_position").prop("y")), V::from(target.clone().prop("y")), V::from(delta.clone() * 1.3))))));
 	let mut stand: V = V::from(p.idx(V::from("stand")));
 	stand = stand.set_prop("position", V::from(stand.prop("position").set_prop("y", V::from(absf(V::from((gait_cos).clone())) * 0.035 / maxf(V::from(node.prop("global_basis").prop("y").callm("length", vec![])), V::from(0.001))))));
 	node = node.set_prop("rotation", V::from(node.prop("rotation").set_prop("y", V::from(atan2(V::from(dir.prop("x")), V::from(dir.prop("z")))))));
-	}
 	
 ;V::nil()
 }
@@ -7923,6 +7932,7 @@ impl Main {
 }
 	pub fn _movie_cam(&mut self, mut desired_pos: V, mut desired_look: V, mut speed: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(speed.0.get_type(), VariantType::INT | VariantType::FLOAT) { speed = V::from(2.4f64); } // gd-default
 	if gd_truthy((self.movie_snap).clone()) {
 		self.camera = self.camera.set_prop("global_position", V::from((desired_pos).clone()));
 		self.movie_look = V::from((desired_look).clone());

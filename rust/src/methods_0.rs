@@ -20,6 +20,8 @@ impl Main {
 }
 	pub fn _kenney_instance(&mut self, mut path: V, mut parent: V, mut pos: V, mut scl: V, mut rot_y: V, mut nature_tint: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
+	if nature_tint.0.get_type() != VariantType::BOOL { nature_tint = V::from(false); } // gd-default
 	if gd_truthy(self._path_blocked(V::from((pos).clone()))) {
 		return V::from(V::nil());
 	}
@@ -47,6 +49,7 @@ impl Main {
 }
 	pub fn _fix_kenney_materials(&mut self, mut n: V, mut nature_tint: V) -> V {
 	let __sp = self as *mut Self;
+	if nature_tint.0.get_type() != VariantType::BOOL { nature_tint = V::from(false); } // gd-default
 	// Kenney GLBs ship metallicFactor=1 which blows out to white/cyan
 	// under Compatibility; force dielectric PBR.
 	if gd_truthy(is_type(&n, "MeshInstance3D")) {
@@ -112,6 +115,7 @@ impl Main {
 }
 	pub fn _play_person(&mut self, mut p: V, mut anim: V, mut speed: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(speed.0.get_type(), VariantType::INT | VariantType::FLOAT) { speed = V::from(1.0f64); } // gd-default
 	// called every frame for every guest; skip the shader/outfit
 	// updates when neither the animation nor the season changed
 	if p.callm("get", vec![V::from("cur_anim"), V::from("")]) == anim && p.callm("get", vec![V::from("cur_anim_season"), V::from("")]) == self._season() {
@@ -561,6 +565,7 @@ void fragment() {
 }
 	pub fn _course_full_pts(&mut self, mut slot: V, mut pts_override: V) -> V {
 	let __sp = self as *mut Self;
+	if pts_override.0.get_type() != VariantType::ARRAY { pts_override = V::array(vec![]); } // gd-default
 	let mut pts: V = V::from(V::nil());
 	if !pts_override.callm("is_empty", vec![]) {
 		pts = V::from(self._prefab_pts(V::from(1)).callm("slice", vec![V::from(0), V::from(7)]));
@@ -996,6 +1001,7 @@ void fragment() {
 }
 	pub fn _construction_quote(&mut self, mut pts: V, mut placements: V, mut material: V, mut station_base: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(station_base.0.get_type(), VariantType::INT | VariantType::FLOAT) { station_base = V::from(0i64); } // gd-default
 	// Draft formula: (500 + length_m*10 + height_m*80 + sum gimmick
 	// fees) * material multiplier (wood 1.0 / steel 1.6), then the
 	// pace multiplier x17 like every other major purchase. A brand-new
@@ -1135,6 +1141,7 @@ void fragment() {
 }
 	pub fn _queue_total(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	let mut path: V = V::from(self._queue_path(V::from((slot).clone())));
 	let mut total: V = V::from(0.0);
 	for mut i in gd_range(vec![V::from(path.callm("size", vec![]) - 1)]) {
@@ -1295,6 +1302,8 @@ void fragment() {
 }
 	pub fn mat(&mut self, mut c: V, mut rough: V, mut metal: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rough.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough = V::from(0.85f64); } // gd-default
+	if !matches!(metal.0.get_type(), VariantType::INT | VariantType::FLOAT) { metal = V::from(0.0f64); } // gd-default
 	let mut m: V = V::from(V::new_class("StandardMaterial3D"));
 	m = m.set_prop("albedo_color", V::from((c).clone()));
 	m = m.set_prop("roughness", V::from((rough).clone()));
@@ -1321,6 +1330,7 @@ void fragment() {
 }
 	pub fn cyl(&mut self, mut parent: V, mut pos: V, mut radius: V, mut height: V, mut c: V, mut rot: V) -> V {
 	let __sp = self as *mut Self;
+	if rot.0.get_type() != VariantType::VECTOR3 { rot = V::from(Vector3::ZERO); } // gd-default
 	let mut mi: V = V::from(V::new_class("MeshInstance3D"));
 	let mut cm: V = V::from(V::new_class("CylinderMesh"));
 	cm = cm.set_prop("top_radius", V::from((radius).clone()));
@@ -1339,6 +1349,7 @@ void fragment() {
 }
 	pub fn sphere(&mut self, mut parent: V, mut pos: V, mut radius: V, mut c: V, mut scale_v: V) -> V {
 	let __sp = self as *mut Self;
+	if scale_v.0.get_type() != VariantType::VECTOR3 { scale_v = V::from(Vector3::ONE); } // gd-default
 	let mut mi: V = V::from(V::new_class("MeshInstance3D"));
 	let mut sm: V = V::from(V::new_class("SphereMesh"));
 	sm = sm.set_prop("radius", V::from((radius).clone()));
@@ -1377,6 +1388,10 @@ void fragment() {
 }
 	pub fn label3d(&mut self, mut parent: V, mut pos: V, mut text: V, mut size: V, mut c: V, mut rot_y: V, mut max_w: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(size.0.get_type(), VariantType::INT | VariantType::FLOAT) { size = V::from(96i64); } // gd-default
+	if c.0.get_type() != VariantType::COLOR { c = V::from(Color::WHITE); } // gd-default
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
+	if !matches!(max_w.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_w = V::from(0.0f64); } // gd-default
 	let mut l: V = V::from(V::new_class("Label3D"));
 	l = l.set_prop("text", V::from((text).clone()));
 	l = l.set_prop("font_size", V::from((size).clone()));
@@ -1398,6 +1413,7 @@ void fragment() {
 }
 	pub fn _noise_img(&mut self, mut seed_v: V, mut freq: V, mut bright: V, mut contrast: V, mut size: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(size.0.get_type(), VariantType::INT | VariantType::FLOAT) { size = V::from(256i64); } // gd-default
 	let mut n: V = V::from(V::new_class("FastNoiseLite"));
 	n = n.set_prop("seed", V::from((seed_v).clone()));
 	n = n.set_prop("frequency", V::from((freq).clone()));
@@ -1412,6 +1428,7 @@ void fragment() {
 }
 	pub fn _noise_tex(&mut self, mut seed_v: V, mut freq: V, mut bright: V, mut contrast: V, mut size: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(size.0.get_type(), VariantType::INT | VariantType::FLOAT) { size = V::from(256i64); } // gd-default
 	if size == 256 {
 		size = V::from(int(V::from(self._quality_settings(V::nil()).idx(V::from("texture_size")))));
 	}
@@ -1435,6 +1452,8 @@ void fragment() {
 }
 	pub fn _pmat(&mut self, mut c: V, mut rough: V, mut metal: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rough.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough = V::from(0.85f64); } // gd-default
+	if !matches!(metal.0.get_type(), VariantType::INT | VariantType::FLOAT) { metal = V::from(0.0f64); } // gd-default
 	let mut m: V = V::from(V::new_class("StandardMaterial3D"));
 	m = m.set_prop("albedo_color", V::from((c).clone()));
 	m = m.set_prop("roughness", V::from((rough).clone()));
@@ -1446,6 +1465,9 @@ void fragment() {
 }
 	pub fn _tmat(&mut self, mut tex: V, mut c: V, mut rough: V, mut metal: V, mut uv: V, mut ntex: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rough.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough = V::from(0.9f64); } // gd-default
+	if !matches!(metal.0.get_type(), VariantType::INT | VariantType::FLOAT) { metal = V::from(0.0f64); } // gd-default
+	if uv.0.get_type() != VariantType::VECTOR3 { uv = V::from(Vector3::ONE); } // gd-default
 	let mut m: V = V::from(V::new_class("StandardMaterial3D"));
 	m = m.set_prop("albedo_texture", V::from((tex).clone()));
 	m = m.set_prop("albedo_color", V::from((c).clone()));
@@ -1465,6 +1487,10 @@ void fragment() {
 }
 	pub fn _ground_mat(&mut self, mut set_name: V, mut tile_m: V, mut tint: V, mut normal_strength: V, mut tile_aspect: V, mut rough_mul: V, mut alpha: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(normal_strength.0.get_type(), VariantType::INT | VariantType::FLOAT) { normal_strength = V::from(1.0f64); } // gd-default
+	if !matches!(tile_aspect.0.get_type(), VariantType::INT | VariantType::FLOAT) { tile_aspect = V::from(1.0f64); } // gd-default
+	if !matches!(rough_mul.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough_mul = V::from(1.0f64); } // gd-default
+	if !matches!(alpha.0.get_type(), VariantType::INT | VariantType::FLOAT) { alpha = V::from(1.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged geometry) and the low
 	// tier load the 1K set so the ground stays light there.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
@@ -1502,6 +1528,9 @@ void fragment() {
 }
 	pub fn _foliage_mat(&mut self, mut set_name: V, mut tint: V, mut uv_scale: V, mut uv_offset: V, mut card: V, mut evergreen: V) -> V {
 	let __sp = self as *mut Self;
+	if uv_offset.0.get_type() != VariantType::VECTOR2 { uv_offset = V::from(Vector2::ZERO); } // gd-default
+	if card.0.get_type() != VariantType::BOOL { card = V::from(false); } // gd-default
+	if evergreen.0.get_type() != VariantType::BOOL { evergreen = V::from(false); } // gd-default
 	// PC keeps the 1K maps; Web/Android (merged) and low tier use 512px.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from(V::from("res://assets/foliage/") + set_name);
@@ -1636,6 +1665,7 @@ void fragment() {
 }
 	pub fn _bark_mat(&mut self, mut tint: V, mut uv_scale: V, mut uv_offset: V) -> V {
 	let __sp = self as *mut Self;
+	if uv_offset.0.get_type() != VariantType::VECTOR2 { uv_offset = V::from(Vector2::ZERO); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from("res://assets/bark/bark");
@@ -1665,6 +1695,8 @@ void fragment() {
 }
 	pub fn _set_snow_params(&mut self, mut mat: V, mut strength: V, mut mode: V, mut top_lo: V, mut top_hi: V, mut snow_local: V, mut snow_seed: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(snow_local.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow_local = V::from(0.0f64); } // gd-default
+	if snow_seed.0.get_type() != VariantType::VECTOR2 { snow_seed = V::from(Vector2::ZERO); } // gd-default
 	// winter snow cap settings for wood / bark shader materials
 	// (batches 47-48); also sets the cylinder variant wood parts
 	// swap to in beam()/cylm(), so round handrails cap too.
@@ -1728,6 +1760,10 @@ void fragment() {
 }
 	pub fn _leather_mat(&mut self, mut tint: V, mut snow: V, mut snow_cover_floor: V, mut snow_local: V, mut snow_seed: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(snow.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow = V::from(0.0f64); } // gd-default
+	if !matches!(snow_cover_floor.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow_cover_floor = V::from(0.65f64); } // gd-default
+	if !matches!(snow_local.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow_local = V::from(0.0f64); } // gd-default
+	if snow_seed.0.get_type() != VariantType::VECTOR2 { snow_seed = V::from(Vector2::ZERO); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from("res://assets/leather/leather");
@@ -1795,6 +1831,7 @@ void fragment() {
 }
 	pub fn _plastic_glass_mat(&mut self, mut kind: V, mut tint: V, mut seed_v: V, mut emission_energy: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(emission_energy.0.get_type(), VariantType::INT | VariantType::FLOAT) { emission_energy = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from(V::from("res://assets/plastic/") + ((if kind > 0.5 { V::from("glass") } else { V::from("button") })));
@@ -1853,6 +1890,9 @@ void fragment() {
 }
 	pub fn _wood_mat(&mut self, mut set_name: V, mut tint: V, mut tile_m: V, mut uv_offset: V, mut rough_mul: V, mut weather: V) -> V {
 	let __sp = self as *mut Self;
+	if uv_offset.0.get_type() != VariantType::VECTOR2 { uv_offset = V::from(Vector2::ZERO); } // gd-default
+	if !matches!(rough_mul.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough_mul = V::from(1.1f64); } // gd-default
+	if !matches!(weather.0.get_type(), VariantType::INT | VariantType::FLOAT) { weather = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from(V::from("res://assets/wood/") + set_name);
@@ -1966,6 +2006,7 @@ void fragment() {
 }
 	pub fn _stone_mat(&mut self, mut set_name: V, mut tint: V, mut tile_m: V, mut moss_strength: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(moss_strength.0.get_type(), VariantType::INT | VariantType::FLOAT) { moss_strength = V::from(0.55f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from(V::from("res://assets/stone/") + set_name);
@@ -2067,6 +2108,7 @@ void fragment() {
 }
 	pub fn _roof_mat(&mut self, mut course_axis: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(course_axis.0.get_type(), VariantType::INT | VariantType::FLOAT) { course_axis = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from("res://assets/roof/thatch");
@@ -2134,6 +2176,10 @@ void fragment() {
 }
 	pub fn _awning_canvas_mat(&mut self, mut tint: V, mut fallback: V, mut seam_axis: V, mut seam_period: V, mut seam_offset: V, mut seed_v: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(seam_axis.0.get_type(), VariantType::INT | VariantType::FLOAT) { seam_axis = V::from(0.0f64); } // gd-default
+	if !matches!(seam_period.0.get_type(), VariantType::INT | VariantType::FLOAT) { seam_period = V::from(1.05f64); } // gd-default
+	if !matches!(seam_offset.0.get_type(), VariantType::INT | VariantType::FLOAT) { seam_offset = V::from(0.0f64); } // gd-default
+	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from("res://assets/canvas/canvas");
@@ -2170,6 +2216,8 @@ void fragment() {
 }
 	pub fn _flag_cloth_mat(&mut self, mut tint: V, mut fallback: V, mut seed_v: V, mut hem_amount: V, mut colormap: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0.0f64); } // gd-default
+	if !matches!(hem_amount.0.get_type(), VariantType::INT | VariantType::FLOAT) { hem_amount = V::from(1.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from("res://assets/canvas/canvas");
@@ -2232,6 +2280,8 @@ void fragment() {
 }
 	pub fn _person_mat(&mut self, mut kind: V, mut tint: V, mut seed_v: V, mut quilt: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0i64); } // gd-default
+	if quilt.0.get_type() != VariantType::BOOL { quilt = V::from(false); } // gd-default
 	let mut cache_key: V = V::from((kind).clone() + V::from("|") + str_(V::from((tint).clone())) + V::from("|") + str_(V::from((seed_v).clone())) + V::from("|") + str_(V::from((quilt).clone())) + V::from("|") + str_(V::from((self.geometry_merge_enabled).clone())) + (self.quality_tier).clone());
 	if gd_truthy(self._person_mat_cache.callm("has", vec![V::from((cache_key).clone())])) {
 		return V::from(self._person_mat_cache.idx(V::from((cache_key).clone())));
@@ -2283,6 +2333,8 @@ void fragment() {
 }
 	pub fn _hand_item_mat(&mut self, mut mode: V, mut tint: V, mut seed_v: V, mut print_amount: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0.0f64); } // gd-default
+	if !matches!(print_amount.0.get_type(), VariantType::INT | VariantType::FLOAT) { print_amount = V::from(1.0f64); } // gd-default
 	let mut cache_key: V = V::from(str_(V::from((mode).clone())) + V::from("|") + str_(V::from((tint).clone())) + V::from("|") + str_(V::from((seed_v).clone())) + V::from("|") + str_(V::from((print_amount).clone())) + V::from("|") + str_(V::from((self.geometry_merge_enabled).clone())) + (self.quality_tier).clone());
 	if gd_truthy(self._hand_item_cache.callm("has", vec![V::from((cache_key).clone())])) {
 		return V::from(self._hand_item_cache.idx(V::from((cache_key).clone())));
@@ -2340,6 +2392,8 @@ void fragment() {
 }
 	pub fn _flower_mat(&mut self, mut col: V, mut seed_idx: V, mut petal_amount: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(seed_idx.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_idx = V::from(0i64); } // gd-default
+	if !matches!(petal_amount.0.get_type(), VariantType::INT | VariantType::FLOAT) { petal_amount = V::from(1.0f64); } // gd-default
 	let mut key: V = V::from(col.callm("to_html", vec![]) + V::from("|") + str_(V::from((seed_idx).clone())) + V::from("|") + str_(V::from((petal_amount).clone())));
 	if gd_truthy(self._flower_mat_cache.callm("has", vec![V::from((key).clone())])) {
 		return V::from(self._flower_mat_cache.idx(V::from((key).clone())));

@@ -301,6 +301,9 @@ impl Main {
 }
 	pub fn _carved_text(&mut self, mut parent: V, mut pos: V, mut text: V, mut height: V, mut rot_y: V, mut material: V, mut max_w: V, mut max_h: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
+	if !matches!(max_w.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_w = V::from(0.0f64); } // gd-default
+	if !matches!(max_h.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_h = V::from(0.0f64); } // gd-default
 	// Real extruded lettering (TextMesh) in gilt metal over a dark bronze
 	// shadow layer, so the glyphs catch light like carved, gold-filled stone.
 	let mut fit: V = V::from(self._fit_carved(V::from((text).clone()), V::from((height).clone()), V::from((max_w).clone()), V::from((max_h).clone())));
@@ -366,6 +369,10 @@ impl Main {
 }
 	pub fn _sign_text(&mut self, mut parent: V, mut pos: V, mut ja: V, mut en: V, mut height: V, mut rot_y: V, mut material: V, mut group: V, mut max_w: V, mut max_h: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
+	if group.0.get_type() != VariantType::STRING { group = V::from(""); } // gd-default
+	if !matches!(max_w.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_w = V::from(0.0f64); } // gd-default
+	if !matches!(max_h.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_h = V::from(0.0f64); } // gd-default
 	// Registered carved sign with an explicit board inner size: the
 	// lettering is measured with the real font and wrapped/shrunk to
 	// fit inside the frame in both languages (2026-12-16 fix).
@@ -421,6 +428,8 @@ impl Main {
 }
 	pub fn _sign_board(&mut self, mut parent: V, mut pos: V, mut w: V, mut h: V, mut rot_y: V, mut dark: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
+	if dark.0.get_type() != VariantType::BOOL { dark = V::from(false); } // gd-default
 	// Stone slab in a heavy timber frame: gilt corner brackets + bolts,
 	// moss at the corners, a vine creeping over one edge. Front faces +Z.
 	let mut root: V = V::from(V::new_class("Node3D"));
@@ -491,6 +500,8 @@ impl Main {
 }
 	pub fn _sign_glow(&mut self, mut pos: V, mut energy: V, mut range_m: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(energy.0.get_type(), VariantType::INT | VariantType::FLOAT) { energy = V::from(0.55f64); } // gd-default
+	if !matches!(range_m.0.get_type(), VariantType::INT | VariantType::FLOAT) { range_m = V::from(6.5f64); } // gd-default
 	// Android: skip the omni lights entirely (commit 507f872);
 	// the gilt lettering is emissive material, so it stays readable
 	if gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("android")])) {
@@ -510,6 +521,7 @@ impl Main {
 }
 	pub fn _haze_opt_in(&mut self, mut m: V, mut strength: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(strength.0.get_type(), VariantType::INT | VariantType::FLOAT) { strength = V::from(1.0f64); } // gd-default
 	if gd_truthy(is_type(&m, "ShaderMaterial")) {
 		let mut sm: V = V::from((m).clone());
 		sm.callm("set_shader_parameter", vec![V::from("haze_strength"), V::from((strength).clone())]);
@@ -524,6 +536,13 @@ impl Main {
 }
 	pub fn _metal_mat(&mut self, mut set_name: V, mut tint: V, mut tile_m: V, mut rough_mul: V, mut metal_mul: V, mut wear_top: V, mut dir: V, mut local: V, mut emission: V, mut _def_a: V, mut _def_b: V, mut normal_mul: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rough_mul.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough_mul = V::from(1.0f64); } // gd-default
+	if !matches!(metal_mul.0.get_type(), VariantType::INT | VariantType::FLOAT) { metal_mul = V::from(1.0f64); } // gd-default
+	if !matches!(wear_top.0.get_type(), VariantType::INT | VariantType::FLOAT) { wear_top = V::from(0.0f64); } // gd-default
+	if dir.0.get_type() != VariantType::STRING { dir = V::from("metal"); } // gd-default
+	if local.0.get_type() != VariantType::BOOL { local = V::from(false); } // gd-default
+	if emission.0.get_type() != VariantType::COLOR { emission = V::from(Color::from_rgb(0f32, 0f32, 0f32)); } // gd-default
+	if !matches!(normal_mul.0.get_type(), VariantType::INT | VariantType::FLOAT) { normal_mul = V::from(1.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from(V::from("res://assets/") + dir + V::from("/") + set_name);
@@ -558,6 +577,7 @@ impl Main {
 }
 	pub fn _paint_mat(&mut self, mut tint: V, mut local: V) -> V {
 	let __sp = self as *mut Self;
+	if local.0.get_type() != VariantType::BOOL { local = V::from(true); } // gd-default
 	let mut m: V = V::from(self._metal_mat(V::from("paint"), V::from((tint).clone()), V::from(2.0), V::from(0.8), V::from(0.18), V::from(0.0), V::from("paint"), V::from((local).clone()), V::nil(), V::nil(), V::nil(), V::nil()));
 	if m == V::nil() {
 		m = V::from(self._pmat(V::from((tint).clone()), V::from(0.45), V::from(0.15)));
@@ -587,6 +607,14 @@ impl Main {
 }
 	pub fn _paint_gentle_mat(&mut self, mut tint: V, mut rough_base: V, mut seed_v: V, mut local: V, mut oil: V, mut grime_y0: V, mut tile: V, mut snow: V, mut snow_cover_floor: V, mut snow_local: V, mut snow_seed: V) -> V {
 	let __sp = self as *mut Self;
+	if local.0.get_type() != VariantType::BOOL { local = V::from(false); } // gd-default
+	if !matches!(oil.0.get_type(), VariantType::INT | VariantType::FLOAT) { oil = V::from(0.0f64); } // gd-default
+	if !matches!(grime_y0.0.get_type(), VariantType::INT | VariantType::FLOAT) { grime_y0 = V::from(0.0f64); } // gd-default
+	if !matches!(tile.0.get_type(), VariantType::INT | VariantType::FLOAT) { tile = V::from(1.1f64); } // gd-default
+	if !matches!(snow.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow = V::from(0.0f64); } // gd-default
+	if !matches!(snow_cover_floor.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow_cover_floor = V::from(0.65f64); } // gd-default
+	if !matches!(snow_local.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow_local = V::from(0.0f64); } // gd-default
+	if snow_seed.0.get_type() != VariantType::VECTOR2 { snow_seed = V::from(Vector2::ZERO); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from("res://assets/paint/paint");
@@ -731,6 +759,9 @@ impl Main {
 }
 	pub fn _concrete_mat(&mut self, mut dir: V, mut set_name: V, mut tint: V, mut tile: V, mut joint: V, mut crack: V, mut seed_v: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(joint.0.get_type(), VariantType::INT | VariantType::FLOAT) { joint = V::from(0.0f64); } // gd-default
+	if !matches!(crack.0.get_type(), VariantType::INT | VariantType::FLOAT) { crack = V::from(0.5f64); } // gd-default
+	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
 	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
 	let mut base: V = V::from(V::from("res://assets/") + dir + V::from("/") + set_name);
@@ -1383,6 +1414,7 @@ impl Main {
 }
 	pub fn boxm(&mut self, mut parent: V, mut pos: V, mut size: V, mut material: V, mut rot: V) -> V {
 	let __sp = self as *mut Self;
+	if rot.0.get_type() != VariantType::VECTOR3 { rot = V::from(Vector3::ZERO); } // gd-default
 	let mut mi: V = V::from(V::new_class("MeshInstance3D"));
 	if material != V::nil() && gd_truthy(material.callm("has_meta", vec![V::from("wood_grain")])) {
 		let mut wm: V = V::from(self._wood_box_mesh(V::from((size).clone()), V::from((pos).clone())));
@@ -1404,6 +1436,8 @@ impl Main {
 }
 	pub fn cylm(&mut self, mut parent: V, mut pos: V, mut r_top: V, mut r_bot: V, mut height: V, mut material: V, mut rot: V, mut seg: V) -> V {
 	let __sp = self as *mut Self;
+	if rot.0.get_type() != VariantType::VECTOR3 { rot = V::from(Vector3::ZERO); } // gd-default
+	if !matches!(seg.0.get_type(), VariantType::INT | VariantType::FLOAT) { seg = V::from(14i64); } // gd-default
 	if material != V::nil() && gd_truthy(material.callm("has_meta", vec![V::from("cyl_mat")])) {
 		material = V::from(material.callm("get_meta", vec![V::from("cyl_mat")]));
 	}
@@ -1425,6 +1459,7 @@ impl Main {
 }
 	pub fn spherem(&mut self, mut parent: V, mut pos: V, mut radius: V, mut material: V, mut scale_v: V) -> V {
 	let __sp = self as *mut Self;
+	if scale_v.0.get_type() != VariantType::VECTOR3 { scale_v = V::from(Vector3::ONE); } // gd-default
 	let mut mi: V = V::from(V::new_class("MeshInstance3D"));
 	let mut sm: V = V::from(V::new_class("SphereMesh"));
 	sm = sm.set_prop("radius", V::from((radius).clone()));
@@ -1443,6 +1478,7 @@ impl Main {
 }
 	pub fn beam(&mut self, mut parent: V, mut p1: V, mut p2: V, mut r: V, mut material: V, mut seg: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(seg.0.get_type(), VariantType::INT | VariantType::FLOAT) { seg = V::from(10i64); } // gd-default
 	if material != V::nil() && gd_truthy(material.callm("has_meta", vec![V::from("cyl_mat")])) {
 		material = V::from(material.callm("get_meta", vec![V::from("cyl_mat")]));
 	}
@@ -1545,6 +1581,7 @@ impl Main {
 }
 	pub fn _merge_subtree(&mut self, mut root: V, mut exclude: V) -> V {
 	let __sp = self as *mut Self;
+	if exclude.0.get_type() != VariantType::ARRAY { exclude = V::array(vec![]); } // gd-default
 	if root == V::nil() || ((((((((!(self.geometry_merge_enabled).clone())))))))).clone() {
 		return V::nil();
 	}
@@ -1885,6 +1922,7 @@ impl Main {
 }
 	pub fn _build_track_mesh_into(&mut self, mut parent: V, mut c: V, mut length: V, mut st_s: V, mut lf_a: V, mut lf_b: V, mut lv: V, mut offset: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	let mut material: V = V::from(self._course_material(V::from((slot).clone())));
 	let mut steel: V = V::from(material == "steel");
 	// station track bed: fills the trough between the platforms so the
@@ -2224,8 +2262,9 @@ impl Main {
 			verts.callm("append_array", vec![V::from(V::array(vec![V::from((p0).clone()), V::from((p1).clone()), V::from((p2).clone()), V::from((p0).clone()), V::from((p2).clone()), V::from((p3).clone())]))]);
 			for mut uv in gd_iter(V::from(V::array(vec![V::from(V::from(Vector2::new(gd_f32((kind).clone()), gd_f32(0)))), V::from(V::from(Vector2::new(gd_f32((kind).clone()), gd_f32(0)))), V::from(V::from(Vector2::new(gd_f32((kind).clone()), gd_f32(1)))), V::from(V::from(Vector2::new(gd_f32((kind).clone()), gd_f32(0)))), V::from(V::from(Vector2::new(gd_f32((kind).clone()), gd_f32(1)))), V::from(V::from(Vector2::new(gd_f32((kind).clone()), gd_f32(1))))]))) {
 			uvs.callm("append", vec![V::from((uv).clone())]);
-			}
+			// gd-restore: normals.append was inside the uv loop in main.gd
 			normals.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(-cos(V::from((a0).clone()))), gd_f32(0), gd_f32(-sin(V::from((a0).clone()))))))]);
+			}
 		}
 	}
 	let mut arrays: V = V::from(V::array(vec![]));
@@ -3102,6 +3141,7 @@ void fragment() {
 }
 	pub fn _add_rock_base(&mut self, mut pos: V, mut ring_scale: V, mut rot_y: V, mut to_c2: V) -> V {
 	let __sp = self as *mut Self;
+	if to_c2.0.get_type() != VariantType::BOOL { to_c2 = V::from(false); } // gd-default
 	// batch 82: mode-3 damp soil / moss / gravel ring under a
 	// natural rock, elliptical to match its footprint. Flat
 	// disc (<=0.1m at the rim), so audit_path cannot worsen.
@@ -3150,6 +3190,7 @@ void fragment() {
 }
 	pub fn _add_post_base(&mut self, mut pp: V, mut to_c2: V, mut rad: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rad.0.get_type(), VariantType::INT | VariantType::FLOAT) { rad = V::from(0.34f64); } // gd-default
 	// batch 77: small mode-4 soil/moss/gravel ring at fence
 	// and queue-rail post feet, into the shared prop-base
 	// MultiMesh (main) or the coaster-2 list (rebuilt with
@@ -3627,6 +3668,9 @@ void fragment() {
 }
 	pub fn _detail_part(&mut self, mut kind: V, mut pos: V, mut size: V, mut material: V, mut rot: V, mut cast: V, mut vis_end: V) -> V {
 	let __sp = self as *mut Self;
+	if rot.0.get_type() != VariantType::VECTOR3 { rot = V::from(Vector3::ZERO); } // gd-default
+	if cast.0.get_type() != VariantType::BOOL { cast = V::from(true); } // gd-default
+	if !matches!(vis_end.0.get_type(), VariantType::INT | VariantType::FLOAT) { vis_end = V::from(0.0f64); } // gd-default
 	let mut mi: V = V::from(V::new_class("MeshInstance3D"));
 	mi = mi.set_prop("mesh", V::from(self._detail_mesh(V::from((kind).clone()))));
 	mi = mi.set_prop("material_override", V::from((material).clone()));
@@ -3654,6 +3698,7 @@ void fragment() {
 }
 	pub fn _contact_shadow(&mut self, mut pos: V, mut radius: V, mut squash: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(squash.0.get_type(), VariantType::INT | VariantType::FLOAT) { squash = V::from(0.72f64); } // gd-default
 	// soft dark disc grounding trees/props where Compatibility has no AO
 	self._detail_part(V::from("cyl"), V::from(pos + V::from(Vector3::new(gd_f32(0.18), gd_f32(0.055), gd_f32(0.12)))), V::from(Vector3::new(gd_f32((radius).clone() * 2.0), gd_f32(0.012), gd_f32(radius * 2.0 * squash))), V::from((self._detail_shadow_mat).clone()), V::from(Vector3::ZERO), V::from((false).clone()), V::from(95.0));
 	
@@ -3814,6 +3859,8 @@ void fragment() {
 }
 	pub fn _detail_clear(&mut self, mut pos: V, mut track_margin: V, mut allow_c2_interior: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(track_margin.0.get_type(), VariantType::INT | VariantType::FLOAT) { track_margin = V::from(3.4f64); } // gd-default
+	if allow_c2_interior.0.get_type() != VariantType::BOOL { allow_c2_interior = V::from(false); } // gd-default
 	// keep planting/props out of operations: station, queue, shop, exit
 	// path, promenade and both coaster footprints (local coords per slot)
 	for mut slot in gd_iter((gd_i64(0)..gd_i64(2))) {
@@ -4081,6 +4128,7 @@ void fragment() {
 }
 	pub fn _fence_segment(&mut self, mut x1: V, mut x2: V, mut z: V, mut parent: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(z.0.get_type(), VariantType::INT | VariantType::FLOAT) { z = GATE_Z(); } // gd-default
 	let mut par: V = V::from((if gd_truthy((parent).clone()) { V::from((parent).clone()) } else { V::from(self.to_gd()) }));
 	// fixed platform fence between air gates: rails + vertical bars + end posts
 	let mut w: V = V::from((x2).clone() - (x1).clone());
@@ -4102,6 +4150,8 @@ void fragment() {
 }
 	pub fn _gate_leaf(&mut self, mut hinge_x: V, mut dir_sign: V, mut z: V, mut side: V, mut parent: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(z.0.get_type(), VariantType::INT | VariantType::FLOAT) { z = GATE_Z(); } // gd-default
+	if !matches!(side.0.get_type(), VariantType::INT | VariantType::FLOAT) { side = V::from(1.0f64); } // gd-default
 	// one swinging air-gate leaf; dir_sign +1 extends toward +x from the hinge
 	let mut pivot: V = V::from(V::new_class("Node3D"));
 	pivot = pivot.set_prop("position", V::from(V::from(Vector3::new(gd_f32(hinge_x), gd_f32(PLATFORM_Y()), gd_f32(z)))));
@@ -4130,6 +4180,7 @@ void fragment() {
 }
 	pub fn _build_air_gates(&mut self, mut side: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(side.0.get_type(), VariantType::INT | VariantType::FLOAT) { side = V::from(1.0f64); } // gd-default
 	// Air gates exist ONLY in front of cars that actually run: the
 	// middle four cars normally, all six after the extra-car upgrade.
 	// Both configurations are built (fence is continuous where there
@@ -4185,6 +4236,8 @@ void fragment() {
 }
 	pub fn _crate(&mut self, mut pos: V, mut sc: V, mut rot_y: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(sc.0.get_type(), VariantType::INT | VariantType::FLOAT) { sc = V::from(0.62f64); } // gd-default
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
 	// damp soil / moss / gravel ring at the foot (batch 81);
 	// ground-level fixed crates only -- stacked and platform
 	// crates sit on wood/deck, not soil
@@ -4220,6 +4273,7 @@ void fragment() {
 }
 	pub fn _lantern_post(&mut self, mut pos: V, mut h: V, mut parent: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(h.0.get_type(), VariantType::INT | VariantType::FLOAT) { h = V::from(2.5f64); } // gd-default
 	// compacted dirt ring at the post foot (batch 73); fixed
 	// ground-level posts only -- platform and decor/c2-rebuilt
 	// posts (parent set) are excluded
@@ -4239,6 +4293,7 @@ void fragment() {
 }
 	pub fn _stone_tablet(&mut self, mut pos: V, mut rot_y: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(rot_y.0.get_type(), VariantType::INT | VariantType::FLOAT) { rot_y = V::from(0.0f64); } // gd-default
 	// damp soil / moss ring at the foot (batch 74)
 	self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from((pos).clone()), V::from(V::from(Vector3::new(gd_f32(0.85), gd_f32(0.26), gd_f32(0.55)))), V::from((rot_y).clone()), V::from(3)]))]);
 	let mut root: V = V::from(V::new_class("Node3D"));
@@ -4256,6 +4311,7 @@ void fragment() {
 }
 	pub fn _statue(&mut self, mut pos: V, mut rot_y: V, mut sc: V, mut parent: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(sc.0.get_type(), VariantType::INT | VariantType::FLOAT) { sc = V::from(1.0f64); } // gd-default
 	// damp soil / moss ring around the plinth (batch 74); fixed
 	// statues only, not player decor or the stage-3 rebuild
 	if parent == V::nil() && absf(V::from(pos.prop("y"))) < 0.01 {
@@ -4283,6 +4339,7 @@ void fragment() {
 }
 	pub fn _column(&mut self, mut pos: V, mut h: V, mut broken: V) -> V {
 	let __sp = self as *mut Self;
+	if broken.0.get_type() != VariantType::BOOL { broken = V::from(false); } // gd-default
 	self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from((pos).clone()), V::from(V::from(Vector3::new(gd_f32(1.06), gd_f32(0.32), gd_f32(1.06)))), V::from(0.0), V::from(3)]))]);
 	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.22), gd_f32(0)))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.44), gd_f32(1.05))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
 	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.44 + (h).clone() * 0.5), gd_f32(0)))), V::from(0.40), V::from(0.46), V::from((h).clone()), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO), V::from(16));

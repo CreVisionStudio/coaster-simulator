@@ -730,6 +730,8 @@ impl Main {
 }
 	pub fn _panel_label(&mut self, mut parent: V, mut pos: V, mut text: V, mut size: V, mut c: V, mut slope: V, mut en: V, mut max_w: V) -> V {
 	let __sp = self as *mut Self;
+	if en.0.get_type() != VariantType::STRING { en = V::from(""); } // gd-default
+	if !matches!(max_w.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_w = V::from(0.40f64); } // gd-default
 	let mut l: V = V::from(self.label3d(V::from((parent).clone()), V::from((pos).clone()), V::from((if (self.lang).clone() == "en" && en != "" { V::from((en).clone()) } else { V::from((text).clone()) })), V::from((size).clone()), V::from((c).clone()), V::from(0.0), V::from((max_w).clone())));
 	if en != "" {
 		self.panel_sign_labels.callm("append", vec![V::from(gd_dict(vec![(V::from(("label")), V::from(((l)).clone())), (V::from(("ja")), V::from((text))), (V::from(("en")), V::from((en))), (V::from(("max_w")), V::from((max_w)))]))]);
@@ -1684,6 +1686,7 @@ impl Main {
 }
 	pub fn _fire_photo_flash(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	self._play_sfx(V::from("photo"), V::from(-7.0), V::nil());
 	if gd_truthy((self.photo_flash).clone()) {
 		self.photo_flash = self.photo_flash.set_prop("light_energy", V::from(2.6));
@@ -2109,7 +2112,7 @@ impl Main {
 	} else if travelled2 > lift_b {
 		target_v = V::from(self._span_speed_adjust(V::from(0), V::from((self.train2_s).clone()), V::from((target_v).clone())));
 	}
-	self.train2_v = V::from(move_toward(V::from((self.train2_v).clone()), V::from((target_v).clone()), V::from(delta * 2.6)));
+	self.train2_v = V::from(move_toward(V::from((self.train2_v).clone()), V::from((target_v).clone()), V::from(delta.clone() * 2.6)));
 	let mut gap: V = V::from(self._dist_ahead(V::from((self.train2_s).clone()), V::from((self.train_s).clone())));
 	if gap < self._gap_min() + 7.0 {
 		self.train2_v = V::from(minf(V::from((self.train2_v).clone()), V::from(maxf(V::from(0.0), (gap - (unsafe { &mut *__sp })._gap_min()) * 0.45))));
@@ -2126,14 +2129,15 @@ impl Main {
 		self.train2_dwell = V::from("wait");
 		self.train2_timer = V::from(0.0);
 	}
+	// gd-restore: return belongs inside station-stop branch
 	return V::nil();
-	if !(self.train2_photo_taken).clone() && !(self.train2_riders).clone().callm("is_empty", vec![]) && travelled2 > (self.track_length).clone() * 0.52 && travelled2 < (self.track_length).clone() * 0.62 {
 	}
+	if !(self.train2_photo_taken).clone() && !(self.train2_riders).clone().callm("is_empty", vec![]) && travelled2 > (self.track_length).clone() * 0.52 && travelled2 < (self.track_length).clone() * 0.62 {
 	self.train2_photo_taken = V::from((true).clone());
 	self._fire_photo_flash(V::from(0));
-	self.train2_s = V::from(fmod(V::from((self.train2_s).clone() + (self.train2_v).clone() * delta), V::from((self.track_length).clone())));
-	self._place_train(V::from((self.train2_cars).clone()), V::from((self.train2_s).clone()));
 	}
+	self.train2_s = V::from(fmod(V::from((self.train2_s).clone() + (self.train2_v).clone() * delta.clone()), V::from((self.track_length).clone())));
+	self._place_train(V::from((self.train2_cars).clone()), V::from((self.train2_s).clone()));
 	
 ;V::nil()
 }
@@ -2277,6 +2281,7 @@ impl Main {
 }
 	pub fn _refresh_car_bodies(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(-1i64); } // gd-default
 	// restyle bodies after a prefab level change / save load
 	for mut e in gd_iter(V::from((self.car_body_entries).clone())) {
 		if slot >= 0 && int(V::from(e.idx(V::from("slot")))) != slot {
@@ -2867,6 +2872,7 @@ impl Main {
 }
 	pub fn _reset_bar(&mut self, mut b: V, mut closed: V) -> V {
 	let __sp = self as *mut Self;
+	if closed.0.get_type() != VariantType::BOOL { closed = V::from(false); } // gd-default
 	b = b.set_idx(V::from("checked"), V::from((closed).clone()));
 	b = b.set_idx(V::from("lowered"), V::from((closed).clone()));
 	b = b.set_idx(V::from("unlatched"), V::from((false).clone()));
@@ -2884,6 +2890,7 @@ impl Main {
 }
 	pub fn _bar_for_seat(&mut self, mut bar_list: V, mut seat: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	for mut b in gd_iter(V::from((bar_list).clone())) {
 		let mut bar_seat: V = V::from(V::nil());
 		if slot == 1 {
@@ -2955,6 +2962,7 @@ impl Main {
 }
 	pub fn _schedule_empty_bars(&mut self, mut bar_list: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	// Empty seats are closed after the gate shuts so no bar flops open;
 	// they still need the same staff pull-test before dispatch.
 	let mut n: V = V::from(0);
@@ -3020,6 +3028,7 @@ impl Main {
 }
 	pub fn _seasonal_outfit(&mut self, mut parent: V, mut seed_v: V, mut uniform: V, mut quat: V) -> V {
 	let __sp = self as *mut Self;
+	if quat.0.get_type() != VariantType::BOOL { quat = V::from(false); } // gd-default
 	// Four merged accessory sets attached to the person's stand/sit nodes.
 	// Keeping this independent of the body model makes it transferable if
 	// the Quaternius prototype is adopted later: attach the same nodes to

@@ -47,6 +47,16 @@ impl V {
 	pub fn type_name(&self) -> String {
 		format!("{:?}", self.0.get_type())
 	}
+	/// Variant::try_to is relaxed: e.g. PackedStringArray converts to
+	/// PackedFloat32Array (strings -> 0.0), Dictionary to Array, etc.
+	/// GDScript semantics need exact-type checks before converting.
+	pub fn strict<T: FromGodot>(&self, t: VariantType) -> Result<T, godot::meta::error::ConvertError> {
+		if self.0.get_type() != t {
+			// Force a conversion error via a nil variant.
+			return Variant::nil().try_to::<T>();
+		}
+		self.0.try_to::<T>()
+	}
 
 	#[inline]
 	fn eval(&self, rhs: &V, op: VariantOperator) -> V {
@@ -60,7 +70,19 @@ impl V {
 		self.eval(rhs, op).truthy()
 	}
 
-	fn log_missing(type_name: &str, method: &str) {
+	fn log_once(msg: &str) {
+		use std::cell::RefCell;
+		use std::collections::HashSet;
+		thread_local! {
+			static SEEN: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+		}
+		if SEEN.with(|s| s.borrow_mut().insert(msg.to_string())) {
+			godot::global::godot_error!("[gd] {msg} (further occurrences suppressed)");
+		}
+	}
+
+	#[track_caller]
+	fn log_missing(&self, type_name: &str, method: &str) {
 		use std::cell::RefCell;
 		use std::collections::HashSet;
 		thread_local! {
@@ -69,25 +91,43 @@ impl V {
 		let key = format!("{type_name}.{method}");
 		let first = SEEN.with(|s| s.borrow_mut().insert(key.clone()));
 		if first {
+			let detail = if let Ok(obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
+				format!("class={} has_method={}", obj.get_class(), obj.has_method(method))
+			} else {
+				format!("value={}", self.0.stringify())
+			};
+			let loc = std::panic::Location::caller();
 			godot::global::godot_error!(
-				"[gd] method not found: {key} (returning nil, further occurrences suppressed)"
+				"[gd] method not found: {key} {detail} at {}:{} (returning nil, further occurrences suppressed)",
+				loc.file(), loc.line()
 			);
 		}
 	}
 
 	/// GDScript method call on any value: `x.foo(a, b)`.
+	#[track_caller]
 	pub fn callm(&self, method: &str, args: Vec<V>) -> V {
+		if method == "add_surface_from_arrays" && std::env::var("GD_DEBUG_MESH").is_ok() {
+			if let Some(a) = args.get(1) {
+				let desc: Vec<String> = a.iter().into_iter().map(|e| format!("{}:{}", e.type_name(), e.callm("size", vec![]).to_i64())).collect();
+				eprintln!("[mesh] {}:{} {:?}", std::panic::Location::caller().file(), std::panic::Location::caller().line(), desc);
+			}
+		}
+		if method == "add_child" && args.first().map(|a| a.is_nil() || a.0.stringify().to_string() == "<Object#null>").unwrap_or(false) {
+			Self::log_once(&format!("add_child(nil) at {}:{}", std::panic::Location::caller().file(), std::panic::Location::caller().line()));
+			return V::nil();
+		}
 		// Variant::call panics on nil receivers / missing methods, which
 		// in GDScript is a (non-fatal) runtime error returning null.
 		// Mirror GDScript: log once per (type, method) and return nil,
 		// instead of panicking every frame.
 		if self.is_nil() {
-			Self::log_missing("Nil", method);
+			self.log_missing("Nil", method);
 			return V::nil();
 		}
-		if let Ok(obj) = self.0.try_to::<Gd<Object>>() {
+		if let Ok(obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
 			if !obj.has_method(method) {
-				Self::log_missing(&obj.get_class().to_string(), method);
+				self.log_missing(&obj.get_class().to_string(), method);
 				return V::nil();
 			}
 		}
@@ -95,21 +135,25 @@ impl V {
 		// A few GDScript builtins differ in name or are missing there.
 		match method {
 			"size" | "length" => {
-				if let Ok(a) = self.0.try_to::<Array<Variant>>() {
+				if let Ok(a) = self.strict::<Array<Variant>>(VariantType::ARRAY) {
 					return V::from(a.len() as i64);
 				}
-				if let Ok(d) = self.0.try_to::<VarDictionary>() {
+				if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
 					return V::from(d.len() as i64);
 				}
-				if let Ok(s) = self.0.try_to::<GString>() {
+				if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
 					return V::from(s.len() as i64);
 				}
 			}
 			"is_empty" => {
-				return V::from(self.callm("size", vec![]).to_i64() == 0);
+				// Objects (Image etc.) have their own is_empty();
+				// only containers fall back to size()==0.
+				if self.0.get_type() != VariantType::OBJECT {
+					return V::from(self.callm("size", vec![]).to_i64() == 0);
+				}
 			}
-			"has" | "contains" if args.len() == 1 => {
-				if let Ok(d) = self.0.try_to::<VarDictionary>() {
+			"has" | "contains" if args.len() == 1 && self.0.get_type() != VariantType::STRING => {
+				if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
 					return V::from(d.contains_key(&args[0].0));
 				}
 				// Array.contains is GDScript-only sugar; Variant call
@@ -129,7 +173,7 @@ impl V {
 			}
 			"get" if args.len() == 2 => {
 				// VarDictionary.get(key, default)
-				if let Ok(d) = self.0.try_to::<VarDictionary>() {
+				if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
 					return match d.get(&args[0].0) {
 						Some(v) => V(v),
 						None => args[1].clone(),
@@ -149,7 +193,7 @@ impl V {
 		match std::panic::catch_unwind(move || this.call(&m, &raw)) {
 			Ok(v) => V(v),
 			Err(_) => {
-				Self::log_missing(&self.type_name(), method);
+				self.log_missing(&self.type_name(), method);
 				V::nil()
 			}
 		}
@@ -160,50 +204,50 @@ impl V {
 		// Builtin value types first (Vector3.x, Color.r, ...).
 		match name {
 			"x" | "y" | "z" | "w" => {
-				if let Ok(v) = self.0.try_to::<Vector3>() {
+				if let Ok(v) = self.strict::<Vector3>(VariantType::VECTOR3) {
 					return V::from(match name { "x" => v.x, "y" => v.y, _ => v.z } as f64);
 				}
-				if let Ok(v) = self.0.try_to::<Vector2>() {
+				if let Ok(v) = self.strict::<Vector2>(VariantType::VECTOR2) {
 					return V::from(match name { "x" => v.x, _ => v.y } as f64);
 				}
-				if let Ok(v) = self.0.try_to::<Vector4>() {
+				if let Ok(v) = self.strict::<Vector4>(VariantType::VECTOR4) {
 					return V::from(match name { "x" => v.x, "y" => v.y, "z" => v.z, _ => v.w } as f64);
 				}
-				if let Ok(v) = self.0.try_to::<Basis>() {
+				if let Ok(v) = self.strict::<Basis>(VariantType::BASIS) {
 					return V::from(match name { "x" => v.rows[0], "y" => v.rows[1], _ => v.rows[2] });
 				}
 			}
 			"r" | "g" | "b" | "a" => {
-				if let Ok(c) = self.0.try_to::<Color>() {
+				if let Ok(c) = self.strict::<Color>(VariantType::COLOR) {
 					return V::from(match name { "r" => c.r, "g" => c.g, "b" => c.b, _ => c.a } as f64);
 				}
 			}
 			"origin" => {
-				if let Ok(t) = self.0.try_to::<Transform3D>() {
+				if let Ok(t) = self.strict::<Transform3D>(VariantType::TRANSFORM3D) {
 					return V::from(t.origin);
 				}
 			}
 			"basis" => {
-				if let Ok(t) = self.0.try_to::<Transform3D>() {
+				if let Ok(t) = self.strict::<Transform3D>(VariantType::TRANSFORM3D) {
 					return V::from(t.basis);
 				}
 			}
 			"position" | "size" | "end" => {
-				if let Ok(r) = self.0.try_to::<Rect2>() {
+				if let Ok(r) = self.strict::<Rect2>(VariantType::RECT2) {
 					return V::from(match name { "position" => r.position, "size" => r.size, _ => r.end() });
 				}
-				if let Ok(a) = self.0.try_to::<Aabb>() {
+				if let Ok(a) = self.strict::<Aabb>(VariantType::AABB) {
 					return V::from(match name { "position" => a.position, "size" => a.size, _ => a.end() });
 				}
 			}
 			_ => {}
 		}
-		if let Ok(d) = self.0.try_to::<VarDictionary>() {
+		if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
 			if let Some(v) = d.get(name) {
 				return V(v);
 			}
 		}
-		if let Ok(obj) = self.0.try_to::<Gd<Object>>() {
+		if let Ok(obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
 			return V(obj.get(name));
 		}
 		V::nil()
@@ -212,43 +256,48 @@ impl V {
 	/// GDScript property write: `x.foo = v`. Returns the (possibly rebuilt)
 	/// value so callers can store it back for value types.
 	pub fn set_prop(&self, name: &str, value: V) -> V {
-		if let Ok(mut obj) = self.0.try_to::<Gd<Object>>() {
+		if let Ok(mut obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
 			obj.set(name, &value.0);
 			return self.clone();
 		}
-		if let Ok(mut d) = self.0.try_to::<VarDictionary>() {
-			d.set(name, &value.0);
-			return V(d.to_variant());
+		if self.0.get_type() == VariantType::DICTIONARY {
+			// Mutate in place: GDScript dictionaries are shared, and
+			// callers may not store the returned value back into the
+			// container the dictionary came from.
+			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				self.0.call("set", &[V::from(name).0, value.0.clone()]);
+			}));
+			return self.clone();
 		}
 		// Value types: rebuild with the component replaced.
 		match name {
 			"x" | "y" | "z" => {
-				if let Ok(mut v) = self.0.try_to::<Vector3>() {
+				if let Ok(mut v) = self.strict::<Vector3>(VariantType::VECTOR3) {
 					match name { "x" => v.x = value.to_f64() as f32, "y" => v.y = value.to_f64() as f32, _ => v.z = value.to_f64() as f32 }
 					return V::from(v);
 				}
-				if let Ok(mut v) = self.0.try_to::<Vector2>() {
+				if let Ok(mut v) = self.strict::<Vector2>(VariantType::VECTOR2) {
 					match name { "x" => v.x = value.to_f64() as f32, _ => v.y = value.to_f64() as f32 }
 					return V::from(v);
 				}
 			}
 			"r" | "g" | "b" | "a" => {
-				if let Ok(mut c) = self.0.try_to::<Color>() {
+				if let Ok(mut c) = self.strict::<Color>(VariantType::COLOR) {
 					match name { "r" => c.r = value.to_f64() as f32, "g" => c.g = value.to_f64() as f32, "b" => c.b = value.to_f64() as f32, _ => c.a = value.to_f64() as f32 }
 					return V::from(c);
 				}
 			}
 			"origin" => {
-				if let Ok(mut t) = self.0.try_to::<Transform3D>() {
-					if let Ok(o) = value.0.try_to::<Vector3>() {
+				if let Ok(mut t) = self.strict::<Transform3D>(VariantType::TRANSFORM3D) {
+					if let Ok(o) = value.strict::<Vector3>(VariantType::VECTOR3) {
 						t.origin = o;
 					}
 					return V::from(t);
 				}
 			}
 			"basis" => {
-				if let Ok(mut t) = self.0.try_to::<Transform3D>() {
-					if let Ok(b) = value.0.try_to::<Basis>() {
+				if let Ok(mut t) = self.strict::<Transform3D>(VariantType::TRANSFORM3D) {
+					if let Ok(b) = value.strict::<Basis>(VariantType::BASIS) {
 						t.basis = b;
 					}
 					return V::from(t);
@@ -261,18 +310,21 @@ impl V {
 
 	/// GDScript index read: `x[i]`.
 	pub fn idx(&self, index: V) -> V {
-		if let Ok(d) = self.0.try_to::<VarDictionary>() {
+		if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
 			return d.get(&index.0).map(V).unwrap_or_else(V::nil);
 		}
-		if let Ok(a) = self.0.try_to::<Array<Variant>>() {
+		if self.0.get_type() == VariantType::ARRAY {
+			// Typed Array[Node] etc. converted to Array<Variant> yields
+			// nil elements; Variant get() preserves them.
+			let n = self.callm("size", vec![]).to_i64();
 			let i = index.to_i64();
-			let i = if i < 0 { a.len() as i64 + i } else { i };
-			if i >= 0 && (i as usize) < a.len() {
-				return V(a.get(i as usize).unwrap_or_else(Variant::nil));
+			let i = if i < 0 { n + i } else { i };
+			if i >= 0 && i < n {
+				return V(self.0.call("get", &[V::from(i).0]));
 			}
 			return V::nil();
 		}
-		if let Ok(s) = self.0.try_to::<GString>() {
+		if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
 			let i = index.to_i64();
 			let text = s.to_string();
 			let count = text.chars().count() as i64;
@@ -284,70 +336,96 @@ impl V {
 			}
 			return V::nil();
 		}
-		// Packed arrays: direct typed access (Variant has no get()).
 		let i = index.to_i64();
-		macro_rules! packed {
-			($t:ty) => {
-				if let Ok(a) = self.0.try_to::<$t>() {
-					let n = a.len() as i64;
-					let i = if i < 0 { n + i } else { i };
-					if i >= 0 && i < n {
-						return V::from(a[i as usize].clone());
-					}
-					return V::nil();
-				}
-			};
+		// Typed PackedArray conversion yields len 0 (observed on
+		// Godot 4.8 runtime / api-4-7 build); Variant get() works.
+		if self.type_name().starts_with("PACKED_") {
+			let n = self.callm("size", vec![]).to_i64();
+			let i = if i < 0 { n + i } else { i };
+			if i >= 0 && i < n {
+				return V(self.0.call("get", &[V::from(i).0]));
+			}
 		}
-		packed!(PackedFloat32Array);
-		packed!(PackedFloat64Array);
-		packed!(PackedInt32Array);
-		packed!(PackedInt64Array);
-		packed!(PackedByteArray);
-		packed!(PackedStringArray);
-		packed!(PackedVector2Array);
-		packed!(PackedVector3Array);
-		packed!(PackedColorArray);
 		V::nil()
 	}
 
 	/// GDScript index write: `x[i] = v`. Returns rebuilt value for containers
 	/// that are copied by value in Rust bindings.
 	pub fn set_idx(&self, index: V, value: V) -> V {
-		if let Ok(mut d) = self.0.try_to::<VarDictionary>() {
-			d.set(&index.0, &value.0);
-			return V(d.to_variant());
+		if self.0.get_type() == VariantType::DICTIONARY {
+			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				self.0.call("set", &[index.0.clone(), value.0.clone()]);
+			}));
+			return self.clone();
 		}
-		if let Ok(mut a) = self.0.try_to::<Array<Variant>>() {
+		if self.0.get_type() == VariantType::ARRAY {
+			let n = self.callm("size", vec![]).to_i64();
 			let i = index.to_i64();
-			let i = if i < 0 { a.len() as i64 + i } else { i };
-			if i >= 0 && (i as usize) < a.len() {
-				a.set(i as usize, &value.0);
+			let i = if i < 0 { n + i } else { i };
+			if i >= 0 && i < n {
+				let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+					self.0.call("set", &[V::from(i).0, value.0.clone()]);
+				}));
 			}
-			return V(a.to_variant());
+			return self.clone();
 		}
-		let _ = self.callm("set", vec![index, value]);
+		// Value types: x[i] = v rebuilds the value (Vector3/2/4, Color).
+		let i = index.to_i64();
+		if let Ok(mut v) = self.strict::<Vector3>(VariantType::VECTOR3) {
+			match i { 0 => v.x = value.to_f64() as f32, 1 => v.y = value.to_f64() as f32, 2 => v.z = value.to_f64() as f32, _ => {} }
+			return V::from(v);
+		}
+		if let Ok(mut v) = self.strict::<Vector2>(VariantType::VECTOR2) {
+			match i { 0 => v.x = value.to_f64() as f32, 1 => v.y = value.to_f64() as f32, _ => {} }
+			return V::from(v);
+		}
+		if let Ok(mut v) = self.strict::<Vector4>(VariantType::VECTOR4) {
+			match i { 0 => v.x = value.to_f64() as f32, 1 => v.y = value.to_f64() as f32, 2 => v.z = value.to_f64() as f32, 3 => v.w = value.to_f64() as f32, _ => {} }
+			return V::from(v);
+		}
+		if let Ok(mut c) = self.strict::<Color>(VariantType::COLOR) {
+			match i { 0 => c.r = value.to_f64() as f32, 1 => c.g = value.to_f64() as f32, 2 => c.b = value.to_f64() as f32, 3 => c.a = value.to_f64() as f32, _ => {} }
+			return V::from(c);
+		}
+		if self.type_name().starts_with("PACKED_") {
+			// Variant set() mutates the shared packed data.
+			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				self.0.call("set", &[index.0.clone(), value.0.clone()]);
+			}));
+			return self.clone();
+		}
 		self.clone()
 	}
 
 	pub fn iter(&self) -> Vec<V> {
-		if let Ok(a) = self.0.try_to::<Array<Variant>>() {
-			let mut out = Vec::with_capacity(a.len());
-			out.extend(a.iter_shared().map(V));
-			return out;
+		if self.0.get_type() == VariantType::INT {
+			let n = self.to_i64();
+			if n > 0 && n < 10_000_000 {
+				return (0..n).map(V::from).collect();
+			}
+			return Vec::new();
 		}
-		if let Ok(d) = self.0.try_to::<VarDictionary>() {
+		if self.0.get_type() == VariantType::ARRAY {
+			let n = self.callm("size", vec![]).to_i64();
+			if n > 0 && n < 10_000_000 {
+				return (0..n).map(|i| self.idx(V::from(i))).collect();
+			}
+			return Vec::new();
+		}
+		if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
 			let keys = d.keys_array();
 			let mut out = Vec::with_capacity(keys.len());
 			out.extend(keys.iter_shared().map(V));
 			return out;
 		}
-		if let Ok(s) = self.0.try_to::<GString>() {
+		if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
 			return s.to_string().chars().map(|c| V::from(c.to_string())).collect();
 		}
 		// Packed arrays: size/get through Variant call.
 		let n = self.callm("size", vec![]).to_i64();
 		if n > 0 && n < 10_000_000 {
-			return (0..n).map(|i| self.idx(V::from(i))).collect();
+			let out: Vec<V> = (0..n).map(|i| self.idx(V::from(i))).collect();
+			return out;
 		}
 		Vec::new()
 	}
@@ -677,13 +755,13 @@ pub fn gd_iter<T: GdIter>(v: T) -> Vec<V> {
 
 /// GDScript `x in y`.
 pub fn gd_in(item: V, container: V) -> bool {
-	if let Ok(d) = container.0.try_to::<VarDictionary>() {
+	if let Ok(d) = container.strict::<VarDictionary>(VariantType::DICTIONARY) {
 		return d.contains_key(&item.0);
 	}
-	if let Ok(a) = container.0.try_to::<Array<Variant>>() {
+	if let Ok(a) = container.strict::<Array<Variant>>(VariantType::ARRAY) {
 		return a.iter_shared().any(|e| V(e) == item);
 	}
-	if let Ok(s) = container.0.try_to::<GString>() {
+	if let Ok(s) = container.strict::<GString>(VariantType::STRING) {
 		return s.to_string().contains(&item.to_gstring().to_string());
 	}
 	container.callm("has", vec![item]).truthy()
@@ -705,7 +783,7 @@ pub fn is_type(v: &V, class: &str) -> bool {
 	if t.eq_ignore_ascii_case(class) {
 		return true;
 	}
-	if let Ok(obj) = v.0.try_to::<Gd<Object>>() {
+	if let Ok(obj) = v.strict::<Gd<Object>>(VariantType::OBJECT) {
 		return obj.is_class(class);
 	}
 	false

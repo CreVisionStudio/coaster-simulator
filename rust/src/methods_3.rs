@@ -10,6 +10,7 @@ use crate::consts::*;
 impl Main {
 	pub fn _attach_seasonal_outfit(&mut self, mut person: V, mut seed_v: V, mut uniform: V) -> V {
 	let __sp = self as *mut Self;
+	if uniform.0.get_type() != VariantType::BOOL { uniform = V::from(false); } // gd-default
 	let mut sets: V = V::from(V::array(vec![V::from(self._seasonal_outfit(V::from(person.idx(V::from("stand"))), V::from((seed_v).clone()), V::from((uniform).clone()), V::from(person.callm("get", vec![V::from("quat"), V::from((false).clone())]))))]));
 	// Quaternius people already wear proper clothes (prototype shader);
 	// seasonal sets are accessories only (scarf/hat/sunglasses) so the
@@ -158,6 +159,7 @@ impl Main {
 }
 	pub fn _choose_coaster(&mut self, mut personality: V) -> V {
 	let __sp = self as *mut Self;
+	if personality.0.get_type() != VariantType::STRING { personality = V::from("relaxed"); } // gd-default
 	// guests pick by appeal (prefab level + decorations), price and queue
 	if self.c_lv.idx(V::from(1)) <= 0 {
 		return V::from(0);
@@ -189,6 +191,10 @@ impl Main {
 }
 	pub fn _spawn_guest(&mut self, mut at_slot: V, mut group_id: V, mut force_slot: V, mut group_patience: V, mut group_priority: V, mut personality: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(force_slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { force_slot = V::from(-1i64); } // gd-default
+	if !matches!(group_patience.0.get_type(), VariantType::INT | VariantType::FLOAT) { group_patience = V::from(-1.0f64); } // gd-default
+	if !matches!(group_priority.0.get_type(), VariantType::INT | VariantType::FLOAT) { group_priority = V::from(-1i64); } // gd-default
+	if personality.0.get_type() != VariantType::STRING { personality = V::from(""); } // gd-default
 	let mut g: V = V::from(self._obtain_guest());
 	if gd_truthy(g.callm("is_empty", vec![])) {
 		return V::from((false).clone());
@@ -360,6 +366,7 @@ impl Main {
 }
 	pub fn _queue_side_offset(&mut self, mut path: V, mut d: V, mut offset: V, mut total: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(total.0.get_type(), VariantType::INT | VariantType::FLOAT) { total = V::from(-1.0f64); } // gd-default
 	if absf(V::from((offset).clone())) < 0.01 {
 		return V::from(V::from(Vector3::ZERO));
 	}
@@ -412,7 +419,7 @@ impl Main {
 	if slot == 0 && gd_truthy(((self.state).clone() == V::from((5i64).clone()) || (self.state).clone() == V::from((2i64).clone()))) {
 		return V::from((false).clone());
 	}
-	return V::from(self.staged_seats.idx(V::from((slot).clone())).callm("size", vec![]) < self._capacity_of(V::from((slot).clone())));
+	return V::from(self.staged_seats.idx(V::from((slot).clone())).callm("size", vec![]) < (unsafe { &mut *__sp })._capacity_of(V::from((slot).clone())));
 		V::nil()
 	
 ;V::nil()
@@ -669,9 +676,9 @@ impl Main {
 		let mut ci: V = V::from((car_idx).clone());
 		let mut members_copy: V = V::from(self.guide_members.callm("duplicate", vec![]));
 		let mut slot_copy: V = V::from((self.guide_slot).clone());
-		self._make_button(V::from((self.guide_box).clone()), V::from((label).clone()), V::from(V::callable({ let mut __self = (unsafe { &mut *__sp }).to_gd(); let ci = ci.clone(); let members_copy = members_copy.clone(); let slot_copy = slot_copy.clone(); move |_args: &[&Variant]| -> Variant { let mut __main = __self.bind_mut();  __main._guide_group_to_car((members_copy).clone(), (slot_copy).clone(), (ci).clone());  V::nil().0 } })), V::from(!fits), V::from((if gd_truthy((self.touch_mode).clone()) { V::from(46) } else { V::from(40) })), V::from(17));
+		self._make_button(V::from((self.guide_box).clone()), V::from((label).clone()), V::from(V::callable({ let __self_ptr = __sp as usize; let ci = ci.clone(); let members_copy = members_copy.clone(); let slot_copy = slot_copy.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._guide_group_to_car((members_copy).clone(), (slot_copy).clone(), (ci).clone());  V::nil().0 } })), V::from(!fits), V::from((if gd_truthy((self.touch_mode).clone()) { V::from(46) } else { V::from(40) })), V::from(17));
 	}
-	self._make_button(V::from((self.guide_box).clone()), V::from((unsafe { &mut *__sp })._t(V::from("やめる（案内モード終了）"), V::from("Cancel (exit guide mode)"))), V::from(V::callable({ let mut __self = (unsafe { &mut *__sp }).to_gd(); move |_args: &[&Variant]| -> Variant { let mut __main = __self.bind_mut();  __main._close_guide_panel();  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(15));
+	self._make_button(V::from((self.guide_box).clone()), V::from((unsafe { &mut *__sp })._t(V::from("やめる（案内モード終了）"), V::from("Cancel (exit guide mode)"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._close_guide_panel();  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(15));
 	
 ;V::nil()
 }
@@ -841,16 +848,18 @@ impl Main {
 					wants_transfer = V::from((true).clone());
 				}
 			}
+			// gd-restore: else branch was merged into the transfer if
 			if gd_truthy(self._circulation_allowed()) && self.c_lv.idx(V::from((other).clone())) > 0 && gd_truthy(wants_transfer) && int(V::from(members.idx(V::from(0)).callm("get", vec![V::from("roam_count"), V::from(0)]))) < 1 && self._queue_of(V::from((other).clone())).callm("size", vec![]) + 4 <= q.callm("size", vec![]) {
 			self._transfer_group(V::from((members).clone()), V::from((slot).clone()));
+			} else {
 			self.day_gave_up += members.callm("size", vec![]);
 			self._add_rep(V::from(-1.0), V::from((slot).clone()));
 			for mut g4 in gd_iter(V::from((members).clone())) {
 				self._maybe_post_giveup_review(V::from((g4).clone()), V::from((slot).clone()));
 				self._guest_leave(V::from((g4).clone()), V::from((slot).clone()));
 			}
-			}
 			self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d人のグループが待ちきれず帰ってしまいました（評判 -1 pt）"), V::array(vec![V::from(members.callm("size", vec![]))])), gd_format(V::from("A group of %d gave up waiting and left (rep -1 pt)"), V::array(vec![V::from(members.callm("size", vec![]))])))));
+			}
 		}
 		self._update_wait_sign();
 		self._update_wait2_sign();
@@ -860,6 +869,8 @@ impl Main {
 }
 	pub fn _guest_give_up(&mut self, mut index: V, mut count_it: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if count_it.0.get_type() != VariantType::BOOL { count_it = V::from(true); } // gd-default
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	let mut q: V = V::from(self._queue_of(V::from((slot).clone())));
 	let mut g: V = V::from(q.idx(V::from((index).clone())));
 	q.callm("remove_at", vec![V::from((index).clone())]);
@@ -872,6 +883,7 @@ impl Main {
 }
 	pub fn _guest_leave(&mut self, mut g: V, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	g = g.set_idx(V::from("phase"), V::from("walk"));
 	g = g.set_idx(V::from("dest"), V::from("gone"));
 	// back out along the queue to the entrance, then to the promenade
@@ -940,6 +952,8 @@ impl Main {
 }
 	pub fn _register_name_sign(&mut self, mut slot: V, mut parent: V, mut pos: V, mut height: V, mut rot_y: V, mut max_w: V, mut max_h: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(max_w.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_w = V::from(9.65f64); } // gd-default
+	if !matches!(max_h.0.get_type(), VariantType::INT | VariantType::FLOAT) { max_h = V::from(1.22f64); } // gd-default
 	let mut node: V = V::from(self._carved_text(V::from((parent).clone()), V::from((pos).clone()), V::from((unsafe { &mut *__sp })._coaster_name_disp((slot).clone())), V::from((height).clone()), V::from((rot_y).clone()), V::nil(), V::from((max_w).clone()), V::from((max_h).clone())));
 	self.name_signs.callm("append", vec![V::from(gd_dict(vec![(V::from(("slot")), V::from((slot))), (V::from(("parent")), V::from((parent))), (V::from(("pos")), V::from((pos))), (V::from(("height")), V::from((height))), (V::from(("rot")), V::from((rot_y))), (V::from(("node")), V::from((node))), (V::from(("max_w")), V::from((max_w))), (V::from(("max_h")), V::from((max_h)))]))]);
 	
@@ -947,6 +961,7 @@ impl Main {
 }
 	pub fn _refresh_name_signs(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(-1i64); } // gd-default
 	for mut e in gd_iter(V::from((self.name_signs).clone())) {
 		if slot >= 0 && int(V::from(e.idx(V::from("slot")))) != slot {
 			continue;
@@ -1222,6 +1237,7 @@ impl Main {
 }
 	pub fn _place_decor(&mut self, mut id: V, mut pos: V, mut rot_y: V, mut free: V) -> V {
 	let __sp = self as *mut Self;
+	if free.0.get_type() != VariantType::BOOL { free = V::from(false); } // gd-default
 	let mut d: V = V::from(self._decor_def(V::from((id).clone())));
 	if gd_truthy(d.callm("is_empty", vec![])) {
 		return V::from((false).clone());
@@ -1363,6 +1379,7 @@ impl Main {
 }
 	pub fn _buy_prefab(&mut self, mut slot: V, mut lv: V, mut force: V) -> V {
 	let __sp = self as *mut Self;
+	if force.0.get_type() != VariantType::BOOL { force = V::from(false); } // gd-default
 	if lv < 1 || lv > 5 {
 		return V::from((false).clone());
 	}
@@ -1531,6 +1548,7 @@ impl Main {
 }
 	pub fn _terrain_apply(&mut self, mut center: V, mut tool: V, mut brush: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(brush.0.get_type(), VariantType::INT | VariantType::FLOAT) { brush = V::from(-1.0f64); } // gd-default
 	self._terrain_init();
 	let mut radius: V = V::from((if brush < 0.0 { V::from((self.terrain_brush).clone()) } else { V::from((brush).clone()) }));
 	let mut changed: V = V::from(0);
@@ -2254,7 +2272,7 @@ impl Main {
 	} else if travelled2 > lift_b {
 		target_v = V::from(self._span_speed_adjust(V::from(1), V::from((self.c2_s).clone()), V::from((target_v).clone())));
 	}
-	self.c2_v = V::from(move_toward(V::from((self.c2_v).clone()), V::from((target_v).clone()), V::from(delta * 2.6)));
+	self.c2_v = V::from(move_toward(V::from((self.c2_v).clone()), V::from((target_v).clone()), V::from(delta.clone() * 2.6)));
 	if dist_station < 0.4 && travelled2 > lift_b && (self.c2_v).clone() < 0.45 {
 		self.c2_s = V::from((self.station2_s).clone());
 		self.c2_v = V::from(0.0);
@@ -2273,13 +2291,14 @@ impl Main {
 		}
 		self.c2_dwell = V::from("wait");
 		self.c2_timer = V::from(0.0);
-	}
+	// gd-restore: return belongs inside station-stop branch
 	return V::nil();
-	if !(self.c2_photo_taken).clone() && !(self.c2_riders).clone().callm("is_empty", vec![]) && travelled2 > (self.track2_length).clone() * 0.52 && travelled2 < (self.track2_length).clone() * 0.62 {
 	}
+	if !(self.c2_photo_taken).clone() && !(self.c2_riders).clone().callm("is_empty", vec![]) && travelled2 > (self.track2_length).clone() * 0.52 && travelled2 < (self.track2_length).clone() * 0.62 {
 	self.c2_photo_taken = V::from((true).clone());
 	self._fire_photo_flash(V::from(1));
-	self.c2_s = V::from(fmod(V::from((self.c2_s).clone() + (self.c2_v).clone() * delta), V::from((self.track2_length).clone())));
+	}
+	self.c2_s = V::from(fmod(V::from((self.c2_s).clone() + (self.c2_v).clone() * delta.clone()), V::from((self.track2_length).clone())));
 	self._place_c2_train();
 	
 ;V::nil()
@@ -2303,6 +2322,7 @@ impl Main {
 }
 	pub fn _editor_open(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	if (self.unlocked_lv).clone() < 6 {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("自作コースエディタは評判 Lv6 で解放されます（現在 Lv%d）"), V::array(vec![V::from((self.unlocked_lv).clone())])), gd_format(V::from("Custom editor unlocks at reputation Lv6 (now Lv%d)"), V::array(vec![V::from((self.unlocked_lv).clone())])))));
