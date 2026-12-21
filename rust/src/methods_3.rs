@@ -240,7 +240,7 @@ impl Main {
 	g = g.set_idx(V::from("group"), V::from((group_id).clone()));
 	if group_priority >= 0 {
 		g = g.set_idx(V::from("priority"), V::from(group_priority == 1));
-	} if true {
+	} else {
 		let mut prio_rate: V = V::from((0.12 + minf(V::from(0.10), V::from(float(q.callm("size", vec![])) * 0.004))) * self._personality_factor(V::from((g).clone()), V::from("priority")));
 		g = g.set_idx(V::from("priority"), V::from(gd_truthy((self.priority_enabled).clone()) && (gd_truthy((self.force_priority_next).clone()) || self.rng.callm("randf", vec![]) < prio_rate)));
 		self.force_priority_next = V::from((false).clone());
@@ -251,7 +251,7 @@ impl Main {
 		g = g.set_idx(V::from("queue_d"), V::from((if gd_truthy(at_slot) { V::from(maxf(V::from(0.0), V::from(self._path_total(V::from((unsafe { &mut *__sp })._fastpass_path((slot).clone()))) - 3.0))) } else { V::from(0.0) })));
 	} else if gd_truthy(at_slot) {
 		g = g.set_idx(V::from("queue_d"), V::from(self._queue_slot_d(V::from(q.callm("size", vec![])))));
-	} if true {
+	} else {
 		g = g.set_idx(V::from("queue_d"), V::from(0.0));
 	}
 	self._pose_neutral(V::from((g).clone()));
@@ -270,7 +270,7 @@ impl Main {
 			insert_at += 1;
 		}
 		q.callm("insert", vec![V::from((insert_at).clone()), V::from((g).clone())]);
-	} if true {
+	} else {
 		q.callm("append", vec![V::from((g).clone())]);
 	}
 	self.spawned_visitors += 1;
@@ -1030,9 +1030,9 @@ impl Main {
 				if gd_truthy(is_type(&m, "ShaderMaterial")) {
 					(m).callm("set_shader_parameter", vec![V::from("tint"), V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone())))))]);
 					m.callm("set_meta", vec![V::from("base_tint"), V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone())))))]);
-				} if true {
-				}
+				} else {
 				(m).set_prop("albedo_color", V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))));
+				}
 			}
 		}
 	}
@@ -1415,7 +1415,7 @@ impl Main {
 	self.c_cost = self.c_cost.set_idx(V::from((slot).clone()), V::from((unsafe { &mut *__sp })._prefab_price(V::from((lv).clone()))));
 	if slot == 0 {
 		self.custom_active = V::from((false).clone());
-	} if true {
+	} else {
 		self.custom2_active = V::from((false).clone());
 	}
 	self.c_gimmicks = self.c_gimmicks.set_idx(V::from((slot).clone()), V::from(V::array(vec![])));
@@ -1797,8 +1797,8 @@ impl Main {
 		target_v = V::from(maxf(V::from((target_v).clone()), V::from(float(launch.callm("get", vec![V::from("speed"), V::from(14.0)])))));
 	}
 	if !self._span_at(V::from(fr.idx(V::from("inversion_spans"))), V::from((s).clone()), V::from((length).clone())).callm("is_empty", vec![]) || !self._span_at(V::from(fr.idx(V::from("inversion_spans"))), V::from((s).clone() + 8.0), V::from((length).clone())).callm("is_empty", vec![]) {
-	}
 	target_v = V::from(maxf(V::from((target_v).clone()), V::from(6.8)));
+	}
 	if !self._span_at(V::from(fr.idx(V::from("splash_spans"))), V::from((s).clone()), V::from((length).clone())).callm("is_empty", vec![]) {
 		target_v = V::from(minf(V::from((target_v).clone()), V::from(6.0)));
 	}
@@ -2189,18 +2189,18 @@ impl Main {
 				let mut gone: V = V::from((true).clone());
 				for mut p in gd_iter(V::from((self.c2_riders).clone())) {
 					if p.idx(V::from("phase")) != "gone" && p.idx(V::from("node")).prop("global_position").prop("z") > -2.75 + C2_OFFSET().prop("z") {
-					}
 					gone = V::from((false).clone());
+					}
 				}
 				if gd_truthy(gone) || (self.c2_timer).clone() > 20.0 {
 					self.c2_gate_target_alight = V::from(0.0);
 					self.c2_riders = V::from(V::array(vec![]));
 					if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue2).clone().callm("is_empty", vec![]) {
 						self._c2_start_board();
-					} if true {
-					}
+					} else {
 					self.c2_dwell = V::from("wait");
 					self.c2_timer = V::from(0.0);
+					}
 				}
  } else if __m == V::from("board") { 
 			let mut seated: V = V::from(!(self.c2_riders).clone().callm("is_empty", vec![]));
@@ -2236,11 +2236,11 @@ impl Main {
 					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("albedo_color", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("emission", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 				} else if self._bars_done(V::from((self.c2_bars).clone())) >= self._capacity_of(V::from(1)) {
-				}
 				self.c2_dwell = V::from("signal");
 				self.c2_timer = V::from(0.0);
 				self._play_sfx(V::from("signal_buzzer"), V::from(-13.0), V::nil());
 				self._play_sfx(V::from("announce"), V::from(-14.0), V::nil());
+				}
 			}
  } else if __m == V::from("signal") { 
 			if (self.c2_timer).clone() >= 0.9 {
@@ -2262,7 +2262,7 @@ impl Main {
 		target_v = V::from(2.6);
 	} else if travelled2 < lift_a {
 		target_v = V::from(3.2);
-	} if true {
+	} else {
 		let mut h: V = V::from(self._sample_c(V::from((self.curve2).clone()), V::from((self.track2_length).clone()), V::from((self.c2_s).clone())).prop("y"));
 		target_v = V::from(sqrt(V::from(maxf(V::from(9.0), 2.0 * 9.8 * 0.55 * (self._lift_top_y(V::from(1)) + 0.2 - h) + 9.0))) * self._speed_factor());
 	}
@@ -2279,18 +2279,18 @@ impl Main {
 		self._place_c2_train();
 		if !(self.c2_riders).clone().callm("is_empty", vec![]) {
 			self._c2_start_alight();
-		} if true {
-		}
+		} else {
 		if (self.phase).clone() == V::from((2i64).clone()) && ((((!(self.c2_test_done).clone())))).clone() {
 			self.c2_test_done = V::from((true).clone());
 			self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%sのテスト走行が終わりました"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])), gd_format(V::from("%s finished its test run"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])))));
 		}
 		if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue2).clone().callm("is_empty", vec![]) {
 			self._c2_start_board();
-		} if true {
-		}
+		} else {
 		self.c2_dwell = V::from("wait");
 		self.c2_timer = V::from(0.0);
+		}
+		}
 	// gd-restore: return belongs inside station-stop branch
 	return V::nil();
 	}
@@ -2314,7 +2314,7 @@ impl Main {
 	let __sp = self as *mut Self;
 	if (self.editor_slot).clone() == 1 {
 		self.custom2_pts = V::from((pts).clone());
-	} if true {
+	} else {
 		self.custom_pts = V::from((pts).clone());
 	}
 	
@@ -2452,8 +2452,7 @@ impl Main {
 			self._build_c2();
 			self._reset_c2();
 			self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("2台目を%sしました（%s%d コイン）。次の日から営業できます"), V::array(vec![V::from((if gd_truthy(was_new) { V::from("自作コースで建設") } else { V::from("自作コースに改修") })), V::from((if charge >= 0 { V::from("-") } else { V::from("+") })), V::from(absi(V::from((charge).clone())))])),  V::from("Coaster 2 custom course applied; it runs from tomorrow"))));
-		} if true {
-		}
+		} else {
 		self.custom_active = V::from((true).clone());
 		self.editor_active = V::from((false).clone());
 		self.build_mode = V::from((false).clone());
@@ -2464,10 +2463,10 @@ impl Main {
 		self._reset_train2();
 		self._update_train_transform();
 		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("自作コースを適用しました（%s%d コイン）。次の日から営業できます"), V::array(vec![V::from((if charge >= 0 { V::from("-") } else { V::from("+") })), V::from(absi(V::from((charge).clone())))])),  V::from("Custom course applied; it runs from tomorrow"))));
-	}
+		}
 	self._play_sfx(V::from("purchase"), V::from(-3.0), V::nil());
 	self._save_game();
-	if true {
+	} else {
 		self.editor_active = V::from((false).clone());
 		self.build_mode = V::from((false).clone());
 		self._editor_set_pts(V::from((self.editor_backup_pts).clone()));
@@ -2478,13 +2477,13 @@ impl Main {
 			self.custom2_active = V::from((self.editor_backup_active).clone());
 			self._build_c2();
 			self._reset_c2();
-		} if true {
-		}
+		} else {
 		self.custom_active = V::from((self.editor_backup_active).clone());
 		self._build_track_curve();
 		self._build_track_mesh();
 		self.train_s = V::from((self.station_s).clone());
 		self._update_train_transform();
+		}
 	}
 	if gd_truthy((self.editor_markers).clone()) {
 		self.editor_markers = self.editor_markers.set_prop("visible", V::from((false).clone()));
@@ -2508,7 +2507,7 @@ impl Main {
 		self._build_c2();
 		self.custom2_active = V::from((was2).clone());
 		self._reset_c2();
-	} if true {
+	} else {
 		let mut was_active: V = V::from((self.custom_active).clone());
 		self.custom_active = V::from((true).clone());
 		self._build_track_curve();
@@ -2693,8 +2692,8 @@ impl Main {
 		let mut to_centre: V = V::from((V::from(Vector2::new(gd_f32(0), gd_f32(-14))) - V::from(Vector2::new(gd_f32(pos.prop("x")), gd_f32(pos.prop("z"))))).callm("normalized", vec![]));
 		let mut predicted: V = V::from(V::from(Vector2::new(gd_f32(pos.prop("x")), gd_f32(pos.prop("z")))) + (dir).clone() * 10.0);
 		if !(V::array(vec![V::from("curve_l"), V::from("curve_r"), V::from("bank")]).callm("contains", vec![V::from(&part)])) && gd_truthy((predicted.prop("x") > 23.5 || predicted.prop("x") < -23.5 || predicted.prop("y") < -30.0 || predicted.prop("y") > -4.5)) {
-		}
 		dir = V::from(dir.callm("lerp", vec![V::from((to_centre).clone()), V::from(0.75)]).callm("normalized", vec![]));
+		}
 		{ let __m: V = V::from((part).clone()); if __m == V::from("straight") { 
 				pos += V::from(Vector3::new(gd_f32(dir.prop("x")), gd_f32(0), gd_f32(dir.prop("y")))) * 6.0;
 				pts.callm("append", vec![V::from((pos).clone())]);
@@ -2783,7 +2782,7 @@ impl Main {
 			self.editor_parts = V::from(V::array(vec![V::from("up"), V::from("up"), V::from("curve_l"), V::from("drop"), V::from("hill"), V::from("curve_l"), V::from("straight")]));
 		}
 		self._editor_apply_parts();
-	} if true {
+	} else {
 		self._editor_invalidate_test();
 		self._editor_rebuild_preview();
 		self._refresh_overlay();
@@ -2928,13 +2927,13 @@ impl Main {
 		target_v = V::from(3.2);
 	} else if (self.editor_test_travelled).clone() < lf_b {
 		target_v = V::from(2.6);
-	} if true {
+	} else {
 		target_v = V::from(sqrt(V::from(maxf(V::from(0.0), 2.0 * 9.8 * 0.55 * (top_y + 0.2 - h) + 9.0))));
 		if remaining < 16.0 {
 			target_v = V::from(minf(V::from((target_v).clone()), V::from(maxf(V::from(0.9), (remaining).clone() * 0.30))));
-		} if true {
-		}
+		} else {
 		target_v = V::from(self._span_speed_adjust(V::from((slot).clone()), V::from((self.editor_test_s).clone()), V::from((target_v).clone())));
+		}
 	}
 	self.editor_test_v = V::from(move_toward(V::from((self.editor_test_v).clone()), V::from((target_v).clone()), V::from((delta).clone() * 4.5)));
 	// measured G from real curvature at the train's position
@@ -2969,7 +2968,7 @@ impl Main {
 	if slot == 0 {
 		self.train_s = V::from((self.editor_test_s).clone());
 		self._update_train_transform();
-	} if true {
+	} else {
 		self.c2_s = V::from((self.editor_test_s).clone());
 		self._place_c2_train();
 	}

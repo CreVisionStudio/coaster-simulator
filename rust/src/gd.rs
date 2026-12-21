@@ -817,7 +817,9 @@ pub fn gd_load(path: V) -> V {
 	}
 }
 pub fn is_instance_valid(x: V) -> V {
-	V::from(!x.is_nil() && x.0.object_id().is_some())
+	// Variant::object_id() panics on a freed object; the global utility
+	// try_to::<Gd<Object>>() returns Err for a freed object instead.
+	V::from(x.0.get_type() == VariantType::OBJECT && x.0.try_to::<Gd<Object>>().is_ok())
 }
 pub fn typeof_(x: V) -> V {
 	let t = x.0.get_type();

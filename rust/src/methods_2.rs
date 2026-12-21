@@ -347,7 +347,7 @@ impl Main {
 	let __sp = self as *mut Self;
 	if parent == V::from(self.to_gd()) {
 		self._rock(V::from((pos).clone()), V::from((r).clone()));
-	} if true {
+	} else {
 		// batch 82: mode-3 foot ring in the c2 post-base
 		// MultiMesh, matched to the ellipsoid footprint
 		self._add_rock_base(V::from((pos).clone()), V::from(Vector3::new(gd_f32((r).clone() * 1.18 + 0.34), gd_f32(0.28), gd_f32((r).clone() * 0.9 * 1.18 + 0.34))), V::from(0.0), V::from((true).clone()));
@@ -1260,7 +1260,7 @@ impl Main {
 			self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((gx2).clone()), gd_f32(1.22), gd_f32((gz2).clone()))), V::from(0.11), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from(((i).clone() + 2) % 6)))), V::from(Vector3::ZERO));
 		} else if (i).clone() % 3 == 1 {
 		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((gx2).clone()), gd_f32(1.00), gd_f32((gz2).clone()))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.36), gd_f32(0.30))), V::from((unsafe { &mut *__sp })._goods_box_mat(goods_cols.idx(V::from((i).clone() % 6)))), V::from(Vector3::ZERO));
-	} if true {
+	} else {
 		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(gx2), gd_f32(1.02), gd_f32(gz2))), V::from(0.12), V::from(0.14), V::from(0.40), V::from((unsafe { &mut *__sp })._can_mat(goods_cols.idx(V::from(i % 6)))), V::from(Vector3::ZERO), V::from(14));
 	}
 	let mut pb: V = V::from(V::from(Vector3::new(gd_f32(-14.15), gd_f32(0), gd_f32(13.55))));
@@ -1865,12 +1865,12 @@ impl Main {
 				self._add_rep(V::from(4.0), V::nil());
 				self._play_sfx(V::from("bar_all"), V::from(-8.0), V::nil());
 				self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("説明に納得してもらえました（評判 +4 pt）"), V::from("They accepted the explanation (rep +4 pt)"))));
-			} if true {
-			}
+			} else {
 			self.day_sat_penalty += 4.0;
 			self._add_rep(V::from(-3.0), V::nil());
 			self._play_sfx(V::from("denied"), V::from(-10.0), V::nil());
 			self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("説明だけでは納得してもらえませんでした…（評判 -3 pt）"), V::from("The explanation alone did not convince them... (rep -3 pt)"))));
+			}
  } }
 	self.complaint = V::from(gd_dict(vec![]));
 	self._refresh_complaint_panel();
@@ -2031,10 +2031,10 @@ impl Main {
 					self.train2_riders = V::from(V::array(vec![]));
 					if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue).clone().callm("is_empty", vec![]) {
 						self._train2_start_board();
-					} if true {
-					}
+					} else {
 					self.train2_dwell = V::from("wait");
 					self.train2_timer = V::from(0.0);
+					}
 				}
  } else if __m == V::from("board") { 
 			let mut seated: V = V::from(!(self.train2_riders).clone().callm("is_empty", vec![]));
@@ -2070,12 +2070,12 @@ impl Main {
 					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("albedo_color", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("emission", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 				} else if self._bars_done(V::from((self.train2_bars).clone())) >= self._capacity() {
-				}
 				// staff operation passes the signal step too
 				self.train2_dwell = V::from("signal");
 				self.train2_timer = V::from(0.0);
 				self._play_sfx(V::from("signal_buzzer"), V::from(-11.0), V::nil());
 				self._play_sfx(V::from("announce"), V::from(-12.0), V::nil());
+				}
 			}
  } else if __m == V::from("signal") { 
 			if (self.train2_timer).clone() >= 0.9 {
@@ -2085,10 +2085,10 @@ impl Main {
 			if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue).clone().callm("is_empty", vec![]) {
 				self._train2_start_board();
 			} else if gd_truthy((self.closing).clone()) || (self.phase).clone() != V::from((1i64).clone()) || gd_truthy(((self.state).clone() == V::from((7i64).clone()) && self._dist_ahead(V::from((self.train_s).clone()), V::from((self.train2_s).clone())) < 30.0)) {
-			}
 			// clear the station for the main train
 			self.train2_dwell = V::from("");
 			self.train2_v = V::from(0.5);
+			}
 		 } }
 		return V::nil();
 	}
@@ -2101,7 +2101,7 @@ impl Main {
 		target_v = V::from((if gd_truthy((self.up_motor).clone()) { V::from(2.5) } else { V::from(1.7) }));
 	} else if travelled2 < lift_a {
 		target_v = V::from(3.2);
-	} if true {
+	} else {
 		let mut h: V = V::from(self._sample(V::from((self.train2_s).clone())).prop("y"));
 		target_v = V::from(sqrt(V::from(maxf(V::from(9.0), 2.0 * 9.8 * 0.55 * (self._lift_top_y(V::from(0)) + 0.2 - h) + 9.0))) * self._speed_factor());
 	}
@@ -2125,7 +2125,7 @@ impl Main {
 			self._train2_start_alight();
 		} else if !(self.queue).clone().callm("is_empty", vec![]) {
 		self._train2_start_board();
-	} if true {
+	} else {
 		self.train2_dwell = V::from("wait");
 		self.train2_timer = V::from(0.0);
 	}
@@ -2609,7 +2609,7 @@ impl Main {
 	let mut model_name: V = V::from(V::nil());
 	if gd_truthy((is_staff).clone()) {
 		model_name = V::from((if gd_truthy((female).clone()) { V::from("Security_Female_01") } else { V::from("Security_Male_01") }));
-	} if true {
+	} else {
 		let mut pool: V = V::from((if gd_truthy(female) { V::from(RB_FEMALE()) } else { V::from(RB_MALE()) }));
 		model_name = V::from(pool.idx(V::from(absi(V::from(style * 7 + int(shirt.prop("g") * 20.0))) % pool.callm("size", vec![]))));
 	}
@@ -2972,9 +2972,9 @@ impl Main {
 			continue;
 		}
 		if !b.idx(V::from("occupied")) && !b.idx(V::from("lowered")) && !b.idx(V::from("lowering")) && float(V::from(b.idx(V::from("lower_delay")))) < 0.0 {
-		}
 		b = b.set_idx(V::from("lower_delay"), V::from(0.75 + float(V::from((n).clone())) * 0.10));
 		n += 1;
+		}
 	}
 	
 ;V::nil()
