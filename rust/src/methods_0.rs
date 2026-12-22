@@ -1206,11 +1206,12 @@ void fragment() {
 	if gd_truthy((self.movie_mode).clone()) {
 		V(self.base_mut().call("get_window", &[])).set_prop("size", V::from(V::from(Vector2i::new(gd_i32(1920), gd_i32(1080)))));
 	}
-	// touch UI is Web-only: native Windows/Linux builds never show it.
-	// On the web it starts on for mobile browsers and otherwise appears
-	// after the first real touch (see _handle_touch_event).
+	// touch UI is for touch platforms: native Android/iOS and mobile
+	// browsers start with it on; desktop Web appears after the first
+	// real touch (see _handle_touch_event). Native Windows/Linux
+	// builds never show it.
 	self.touch_dev_override = V::from((self.touch_forced).clone());
-	self.touch_mode = V::from(gd_truthy((self.touch_forced).clone()) || (gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web")])) && (gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web_android")])) || gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web_ios")])))));
+	self.touch_mode = V::from(gd_truthy((self.touch_forced).clone()) || gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("android")])) || gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("ios")])) || (gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web")])) && (gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web_android")])) || gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web_ios")])))));
 	// Web must merge (roughly 512 visible GeometryInstance3D stops all 3D
 	// drawing there); Android merges too for performance safety. Desktop
 	// Windows/Linux do not merge at all.

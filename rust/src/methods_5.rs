@@ -6571,8 +6571,8 @@ impl Main {
 	let __sp = self as *mut Self;
 	// synthetic touches: stick tilt -> movement speed, right-side drag ->
 	// look, pedal button mash, then back to keyboard mode. First check
-	// the platform gate: native builds must never enable the touch UI.
-	if !V::singleton("OS").callm("has_feature", vec![V::from("web")]) {
+	// the platform gate: native desktop builds must never enable it.
+	if !V::singleton("OS").callm("has_feature", vec![V::from("web")]) && !V::singleton("OS").callm("has_feature", vec![V::from("android")]) && !V::singleton("OS").callm("has_feature", vec![V::from("ios")]) {
 		self._enable_touch_mode();
 		if gd_truthy((self.touch_mode).clone()) {
 			return V::from((false).clone());

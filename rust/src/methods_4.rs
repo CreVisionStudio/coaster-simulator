@@ -1858,7 +1858,7 @@ impl Main {
 	if gd_truthy((self.touch_mode).clone()) {
 		return V::nil();
 	}
-	if !V::singleton("OS").callm("has_feature", vec![V::from("web")]) && ((((((((!(self.touch_dev_override).clone())))))))).clone() {
+	if !V::singleton("OS").callm("has_feature", vec![V::from("web")]) && !V::singleton("OS").callm("has_feature", vec![V::from("android")]) && !V::singleton("OS").callm("has_feature", vec![V::from("ios")]) && ((((((((!(self.touch_dev_override).clone())))))))).clone() {
 		return V::nil();
 	}
 	self.touch_mode = V::from((true).clone());

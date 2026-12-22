@@ -1583,11 +1583,14 @@ func _ready() -> void:
 			quality_override = arg.trim_prefix("--quality=")
 	if movie_mode:
 		get_window().size = Vector2i(1920, 1080)  # FHD capture
-	# touch UI is Web-only: native Windows/Linux builds never show it.
-	# On the web it starts on for mobile browsers and otherwise appears
-	# after the first real touch (see _handle_touch_event).
+	# touch UI is for touch platforms: native Android/iOS and mobile
+	# browsers start with it on; desktop Web appears after the first
+	# real touch (see _handle_touch_event). Native Windows/Linux
+	# builds never show it.
 	touch_dev_override = touch_forced
-	touch_mode = touch_forced or (OS.has_feature("web") and (OS.has_feature("web_android") \
+	touch_mode = touch_forced or OS.has_feature("android") \
+		or OS.has_feature("ios") \
+		or (OS.has_feature("web") and (OS.has_feature("web_android") \
 		or OS.has_feature("web_ios")))
 	# Web must merge (roughly 512 visible GeometryInstance3D stops all 3D
 	# drawing there); Android merges too for performance safety. Desktop
@@ -20618,8 +20621,9 @@ func _touch_build_exit() -> void:
 func _enable_touch_mode() -> void:
 	if touch_mode:
 		return
-	if not OS.has_feature("web") and not touch_dev_override:
-		return  # native builds: touch UI never appears
+	if not OS.has_feature("web") and not OS.has_feature("android") \
+			and not OS.has_feature("ios") and not touch_dev_override:
+		return  # native desktop builds: touch UI never appears
 	touch_mode = true
 	mouse_captured = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -27859,8 +27863,9 @@ func _autotest_fail(msg: String) -> void:
 func _autotest_touch() -> bool:
 	# synthetic touches: stick tilt -> movement speed, right-side drag ->
 	# look, pedal button mash, then back to keyboard mode. First check
-	# the platform gate: native builds must never enable the touch UI.
-	if not OS.has_feature("web"):
+	# the platform gate: native desktop builds must never enable it.
+	if not OS.has_feature("web") and not OS.has_feature("android") \
+			and not OS.has_feature("ios"):
 		_enable_touch_mode()
 		if touch_mode:
 			return false
