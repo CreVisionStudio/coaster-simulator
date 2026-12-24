@@ -479,6 +479,8 @@ const BAR_CLOSED := 0.0
 const BAR_OPEN := -1.05
 const BAR_TOOTH := 0.105  # ratchet tooth pitch, radians of pivot travel
 
+# WAIT_ALIGHT_CLOSE is retired (item 8: no alighting gate); kept
+# in the enum so saved/numbered states do not shift.
 enum State { WAIT_GATE, BOARDING, WAIT_CLOSE, BAR_CHECK, READY, RUNNING, ALIGHTING, WAIT_ALIGHT_OPEN, WAIT_ALIGHT_CLOSE }
 
 var state: int = State.WAIT_GATE
@@ -622,10 +624,73 @@ var c_color := [0, 2]           # index into CAR_COLORS
 var c_price := [30, 35]         # c_price[0] mirrors ticket_price
 var c_decor_lv := [0, 0]
 var c_cost := [76500, 0]         # build cost basis for the 50% refund
-var decor_items: Array = []     # {type, pos:Vector3, rot, node}
+var decor_items: Array = []     # {type, pos, rot, color, scale, node}
 var decor_root: Node3D
 var decor_selected := "statue"
 var decor_rot := 0.0
+# --- Lv6 decor B案 stage 1 (2026-12-24): themes + decor expansion ---
+# Seven themes (ruins + six new), all built 2026-12-24: per-coaster
+# overlay dressing + theme decor, existing painted materials only.
+const DECOR_LIMIT := 120
+const DECOR_COLORS := [Color(0.78, 0.22, 0.18), Color(0.90, 0.50, 0.16),
+	Color(0.92, 0.72, 0.18), Color(0.30, 0.62, 0.32), Color(0.14, 0.55, 0.55),
+	Color(0.22, 0.42, 0.78), Color(0.52, 0.34, 0.72), Color(0.90, 0.54, 0.66),
+	Color(0.94, 0.91, 0.84), Color(0.48, 0.32, 0.20), Color(0.16, 0.16, 0.18),
+	Color(0.85, 0.64, 0.20)]
+const DECOR_COLOR_NAMES := ["赤", "橙", "黄", "緑", "青緑", "青", "紫", "桃",
+	"白", "茶", "黒", "金"]
+const DECOR_SCALES := [0.8, 1.0, 1.25]
+const THEME_DEFS := [
+	{"id": "ruins", "name": "遺跡", "en": "Ruins", "built": true,
+		"rail": -1, "support": -1, "car": 0, "accent": 11,
+		"names": ["遺跡探検トロッコ", "神殿トロッコ", "ジャングル探検号",
+			"黄金遺跡号", "石像トロッコ", "探検トロッコ", "遺跡急行", "トロッコ探検隊"]},
+	{"id": "pirate", "name": "海賊港", "en": "Pirate Port", "built": true,
+		"rail": 4, "support": 9, "car": 1, "accent": 8,
+		"names": ["海賊港トロッコ", "黒潮号", "宝島急行", "キャプテン号",
+			"難破船トロッコ", "錨トロッコ", "七つの海号", "ラム酒トロッコ"]},
+	{"id": "snow", "name": "雪山ロッジ", "en": "Snow Lodge", "built": true,
+		"rail": 5, "support": 9, "car": 1, "accent": 8,
+		"names": ["雪山ロッジ号", "粉雪急行", "白銀トロッコ", "暖炉トロッコ",
+			"雪だるま号", "氷の急行", "山小屋ライナー", "吹雪トロッコ"]},
+	{"id": "future", "name": "未来都市", "en": "Future City", "built": true,
+		"rail": 4, "support": 10, "car": 2, "accent": 7,
+		"names": ["未来都市ライナー", "ネオン急行", "軌道トロッコ", "星屑ライナー",
+			"ロケット号", "銀河急行", "ホログラム号", "月面ライナー"]},
+	{"id": "japanese", "name": "和風", "en": "Japanese", "built": true,
+		"rail": 0, "support": 10, "car": 1, "accent": 11,
+		"names": ["和風トロッコ", "鳥居急行", "竹林トロッコ", "提灯ライナー",
+			"桜トロッコ", "五重塔急行", "太鼓ライナー", "月見トロッコ"]},
+	{"id": "candy", "name": "お菓子メルヘン", "en": "Candy Fairytale", "built": true,
+		"rail": 7, "support": 8, "car": 6, "accent": 2,
+		"names": ["お菓子トロッコ", "キャンディ急行", "メルヘン号", "砂糖菓子ライナー",
+			"カップケーキ号", "グミ急行", "アイシング号", "夢菓子ライナー"]},
+	{"id": "western", "name": "西部劇", "en": "Western", "built": true,
+		"rail": 9, "support": 9, "car": 0, "accent": 1,
+		"names": ["西部トロッコ", "荒野急行", "保安官号", "夕陽ライナー",
+			"カウボーイ号", "サボテン急行", "風車トロッコ", "金鉱ライナー"]},
+]
+# unlock ladder by acquisition order (1st new theme free at rep Lv6,
+# then Lv7/8/9/10/10 + money in the decor-level price band, pace-scaled)
+const THEME_UNLOCK_LVS := [6, 7, 8, 9, 10, 10]
+const THEME_UNLOCK_BASE := [0, 1000, 1500, 2500, 3500, 5000]
+const THEME_CHANGE_BASE := 500  # rebuild fee per theme switch (pace-scaled)
+var c_theme := ["ruins", "ruins"]       # per coaster slot
+var unlocked_themes: Array = ["ruins"]
+var theme_free_used := false
+var c_rail_color := [-1, -1]            # DECOR_COLORS idx, -1 = theme/default
+var c_support_color := [-1, -1]
+var c_car_color2 := [-1, -1]            # car accent paint, -1 = main colour
+var theme_roots: Array = [null, null]   # per-slot theme overlay roots
+var ruins_root: Node3D                  # slot 0 ruins landmark (toggleable)
+var c2_ruins_root: Node3D               # slot 1 ruins statues (toggleable)
+var decor_color_idx := 0
+var decor_scale_idx := 1
+var decor_snap := true
+var decor_tool := "place"               # place / move / duplicate / recolor
+var decor_move_idx := -1
+var decor_category := "all"
+var _glow_mat_cache := {}
 var build_mode := false         # overhead free camera (management, decor tab)
 var build_target := Vector3(0, 0, -6)
 var build_height := 40.0
@@ -637,6 +702,7 @@ var build_ghost_mat: StandardMaterial3D
 var track_root: Node3D          # rebuilt when the prefab level changes
 var name_signs: Array = []      # {slot, parent, pos, height, rot, node}
 var car_paint_mats: Array = []  # per coaster slot: materials recoloured together
+var car_paint2_mats: Array = [] # per coaster slot: accent paint (2-colour cars)
 # second coaster (slot 1): own curve / train / queue, fully automatic
 const C2_OFFSET := Vector3(56, 0, -20)
 var curve2 := Curve3D.new()
@@ -658,8 +724,6 @@ var c2_test_done := false
 var c2_day_riders := 0
 var c2_gate_open := 0.0
 var c2_gate_target := 0.0
-var c2_gate_open_alight := 0.0
-var c2_gate_target_alight := 0.0
 var c2_gate_pivots: Array = []
 var queue2: Array = []
 var wait2_sign_root: Node3D
@@ -874,6 +938,7 @@ var wait_sign_mid_root: Node3D
 var cloud_root: Node3D
 var cam_shake := 0.0
 var lod_timer := 0.0
+var vis_log_timer := 3.0
 var hud_timer := 0.0
 var _all_bars_cache: Array = []
 var _all_bars_sizes := Vector3i(-1, -1, -1)
@@ -966,7 +1031,7 @@ func _gimmick_name(id: String) -> String:
 	return _t(str(d.get("ja", id)), str(d.get("en", id))) if not d.is_empty() else id
 
 func _material_name(material: String) -> String:
-	return _t("鉄", "Steel") if material == "steel" else _t("木", "Wood")
+	return _t("鉄", "[Steel]" if editor_material == "steel" else "Steel") if material == "steel" else _t("木", "[Wood]" if editor_material == "wood" else "Wood")
 
 func _material_limits(material: String) -> Dictionary:
 	# wood: cheaper, lower/slower, no high-Lv steel elements.
@@ -1525,8 +1590,6 @@ const CAR_NOTCH_Z := 0.32       # centre of the notch along the car
 const CAR_NOTCH_HALF := 0.36    # half width of the notch along the car
 var gate_open := 0.0
 var gate_target := 0.0
-var gate_open_alight := 0.0
-var gate_target_alight := 0.0
 
 var camera: Camera3D
 var player_pos := Vector3(-8.0, PLATFORM_Y, 5.6)
@@ -1545,6 +1608,13 @@ var hud_pedal_fill: ColorRect
 var hud_cross: Control
 var overlay_panel: PanelContainer
 var overlay_box: VBoxContainer
+var ui_help_open := {}
+var ui_icon_cache := {}
+var context_panel: PanelContainer
+var context_label: Label
+var radial_layer: Control
+var radial_open := false
+var settings_open := false
 var message_timer := 0.0
 var interact_kind := ""
 var interact_index := -1
@@ -1602,27 +1672,35 @@ var sign_font: Font  # Noto Serif CJK JP Bold subset (OFL) for carved sign lette
 
 var rng := RandomNumberGenerator.new()
 
-# Switchback queue path: entrance (south-east) -> switchbacks -> station ramp -> platform.
+# Switchback queue path (2026-12-24, reset memo item 7, user sketch):
+# general lane folds back and forth in north-south columns, VIP lane
+# runs straight along the south side, and the two merge just before
+# the west stairs, then climb together to the boarding platform.
+# Entrance corridor along z=18.1 (north of the VIP lane) feeds the
+# easternmost column; columns at x=8.8..-5.7 fold between z=11.6
+# (north turns) and z=16.9 (south turns); merge at (-9.6, 16.9).
 const QUEUE_PATH: Array[Vector3] = [
-	Vector3(10.5, 0, 18.8), Vector3(10.5, 0, 15.4), Vector3(-8.8, 0, 15.4),
-	Vector3(-8.8, 0, 13.5), Vector3(8.8, 0, 13.5), Vector3(8.8, 0, 11.6),
-	Vector3(-9.6, 0, 11.6), Vector3(-11.0, 0, 10.1),
+	Vector3(12.8, 0, 18.1), Vector3(8.8, 0, 18.1), Vector3(8.8, 0, 11.6),
+	Vector3(5.9, 0, 11.6), Vector3(5.9, 0, 16.9), Vector3(3.0, 0, 16.9),
+	Vector3(3.0, 0, 11.6), Vector3(0.1, 0, 11.6), Vector3(0.1, 0, 16.9),
+	Vector3(-2.8, 0, 16.9), Vector3(-2.8, 0, 11.6), Vector3(-5.7, 0, 11.6),
+	Vector3(-5.7, 0, 16.9), Vector3(-9.6, 0, 16.9), Vector3(-11.0, 0, 15.3),
 	Vector3(-11.0, 1.6, 11.6), Vector3(-11.0, PLATFORM_Y, 8.3),
 	Vector3(-9.4, PLATFORM_Y, 6.9),
 ]
 
-# Fast-pass lane: own entrance east of the queue arch, straight lane
-# along the east side, ramp up and merge at the east end of the
-# boarding platform. Only priority-pass guests use it.
+# Fast-pass (VIP) lane: own entrance south-east, straight west along
+# the south side (z=19.45), then north into the merge just before
+# the stairs. Only priority-pass guests use it.
 const FASTPASS_PATH: Array[Vector3] = [
-	Vector3(12.6, 0, 21.8), Vector3(12.6, 0, 11.6), Vector3(8.8, 0, 11.6),
-	Vector3(-9.6, 0, 11.6), Vector3(-11.0, 0, 10.1),
+	Vector3(12.6, 0, 21.8), Vector3(12.6, 0, 19.45), Vector3(-9.6, 0, 19.45),
+	Vector3(-9.6, 0, 16.9), Vector3(-11.0, 0, 15.3),
 	Vector3(-11.0, 1.6, 11.6), Vector3(-11.0, PLATFORM_Y, 8.3),
 	Vector3(-9.4, PLATFORM_Y, 6.9),
 ]
 # merge point distance along each path (priority joins the normal queue)
-const MERGE_QUEUE_D := 44.1
-const MERGE_FASTPASS_D := 14.0
+const MERGE_QUEUE_D := 55.4
+const MERGE_FASTPASS_D := 27.1
 
 func _fastpass_path(slot: int) -> Array:
 	if slot == 0:
@@ -8053,22 +8131,49 @@ func _carved_text(parent: Node, pos: Vector3, text: String, height: float,
 		tm.curve_step = 1.0
 	tm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var gold_m: Material = material if material else MATS["gold_letter"]
+	if geometry_merge_enabled:
+		# blackout fix: bronze shadow layer + gold layer as two
+		# surfaces of ONE MeshInstance3D (was 2 instances per sign;
+		# 19 dynamic signs alone cost 38 visible instances)
+		var mi2 := MeshInstance3D.new()
+		mi2.mesh = _carved_array_mesh(tm, height, depth,
+			MATS["bronze_dark"], gold_m)
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi2.visibility_range_end = 90.0
+		mi2.visibility_range_end_margin = 8.0
+		mi2.visibility_range_fade_mode = \
+			GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		mi2.set_meta("carved_mats", [MATS["bronze_dark"], gold_m])
+		root.add_child(mi2)
+		return root
 	for layer in 2:
 		var mi := MeshInstance3D.new()
 		mi.mesh = tm
 		mi.set_surface_override_material(0,
-			MATS["bronze_dark"] if layer == 0 else (material if material else MATS["gold_letter"]))
-		if geometry_merge_enabled:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.visibility_range_end = 90.0
-			mi.visibility_range_end_margin = 8.0
-			mi.visibility_range_fade_mode = \
-				GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			MATS["bronze_dark"] if layer == 0 else gold_m)
 		if layer == 0:
 			mi.scale = Vector3(1.045, 1.07, 1.0)
 			mi.position = Vector3(0, -height * 0.035, -depth * 0.62)
 		root.add_child(mi)
 	return root
+
+func _carved_array_mesh(tm: TextMesh, height: float, depth: float,
+		dark_m: Material, gold_m: Material) -> ArrayMesh:
+	var am := ArrayMesh.new()
+	var base := tm.surface_get_arrays(0)
+	for layer in 2:
+		var arrays := base.duplicate()
+		if layer == 0:
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for i in verts.size():
+				verts[i] = Vector3(verts[i].x * 1.045,
+					verts[i].y * 1.07 - height * 0.035,
+					verts[i].z - depth * 0.62)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		am.surface_set_material(layer, dark_m if layer == 0 else gold_m)
+	return am
 
 func _set_carved_text(root: Node3D, text: String) -> void:
 	# dynamic carved text (wait-time board): refit on every change so
@@ -8085,6 +8190,22 @@ func _set_carved_text(root: Node3D, text: String) -> void:
 		var mi := child as MeshInstance3D
 		if mi and mi.mesh is TextMesh:
 			(mi.mesh as TextMesh).text = str(fit["text"])
+		elif mi and mi.has_meta("carved_mats"):
+			var tm2 := TextMesh.new()
+			tm2.text = str(fit["text"])
+			if sign_font:
+				tm2.font = sign_font
+			elif font:
+				tm2.font = font
+			tm2.font_size = 256
+			tm2.pixel_size = base_h / 128.0
+			tm2.depth = base_h * 0.20
+			tm2.curve_step = 1.0
+			tm2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tm2.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var mats: Array = mi.get_meta("carved_mats")
+			mi.mesh = _carved_array_mesh(tm2, base_h, base_h * 0.20,
+				mats[0], mats[1])
 
 func _sign_text(parent: Node, pos: Vector3, ja: String, en: String, height: float,
 		rot_y := 0.0, material: Material = null, group := "",
@@ -8136,6 +8257,14 @@ func _coaster_name_disp(slot: int) -> String:
 		"探検トロッコ": "Expedition Trolley",
 		"遺跡急行": "Ruins Express",
 		"トロッコ探検隊": "Trolley Expedition Team",
+		"海賊港トロッコ": "Pirate Port Trolley",
+		"黒潮号": "Kuroshio Express",
+		"宝島急行": "Treasure Island Express",
+		"キャプテン号": "Captain's Trolley",
+		"難破船トロッコ": "Shipwreck Trolley",
+		"錨トロッコ": "Anchor Trolley",
+		"七つの海号": "Seven Seas Express",
+		"ラム酒トロッコ": "Rum Trolley",
 	}
 	return str(presets.get(c_name[slot], c_name[slot]))
 
@@ -10417,7 +10546,7 @@ func _mark_live(m: Material) -> void:
 	if m:
 		_live_mats[m.get_rid()] = true
 
-func _merge_key(m: Material, cast_shadow: int) -> String:
+func _merge_key(m: Material, cast_shadow: int, aggressive := false) -> String:
 	if m == null:
 		return "null|%d" % cast_shadow
 	if _live_mats.has(m.get_rid()):
@@ -10425,20 +10554,26 @@ func _merge_key(m: Material, cast_shadow: int) -> String:
 	var sm := m as StandardMaterial3D
 	if sm == null:
 		return "mat|%s|%d" % [str(m.get_rid()), cast_shadow]
+	# aggressive (blackout fix): roughness/metallic/specular and
+	# emission colour differences no longer split groups; the
+	# representative's values apply. Albedo is vertex-baked anyway.
 	var parts: Array = [
 		str(sm.albedo_texture.get_rid()) if sm.albedo_texture else "-",
 		str(sm.normal_texture.get_rid()) if sm.normal_texture else "-",
 		str(sm.emission_texture.get_rid()) if sm.emission_texture else "-",
 		str(sm.uv1_scale), str(sm.uv1_offset),
 		sm.texture_repeat, sm.texture_filter,
-		snappedf(sm.roughness, 0.1), snappedf(sm.metallic, 0.1),
-		snappedf(sm.metallic_specular, 0.1),
+		0.0 if aggressive else snappedf(sm.roughness, 0.1),
+		0.0 if aggressive else snappedf(sm.metallic, 0.1),
+		0.0 if aggressive else snappedf(sm.metallic_specular, 0.1),
 		sm.transparency, snappedf(sm.alpha_scissor_threshold, 0.05),
 		sm.cull_mode, sm.shading_mode, sm.depth_draw_mode,
 		sm.no_depth_test,
-		sm.emission_enabled, str(sm.emission),
-		snappedf(sm.emission_energy_multiplier, 0.05),
-		sm.normal_enabled, snappedf(sm.normal_scale, 0.1),
+		sm.emission_enabled,
+		"" if aggressive else str(sm.emission),
+		0.0 if aggressive else snappedf(sm.emission_energy_multiplier, 0.05),
+		sm.normal_enabled,
+		0.0 if aggressive else snappedf(sm.normal_scale, 0.1),
 		sm.vertex_color_use_as_albedo, cast_shadow,
 	]
 	var key := ""
@@ -10523,7 +10658,7 @@ func _mat_snow_strength(m: Material) -> float:
 	var v: Variant = sm.get_shader_parameter("snow_strength")
 	return float(v) if v != null else 0.0
 
-func _unify_key(m: Material, cast_shadow: int) -> String:
+func _unify_key(m: Material, cast_shadow: int, aggressive := false) -> String:
 	var sm := m as ShaderMaterial
 	var parts: Array = ["unify", str(sm.shader.get_rid()), cast_shadow]
 	for u in sm.shader.get_shader_uniform_list():
@@ -10531,7 +10666,9 @@ func _unify_key(m: Material, cast_shadow: int) -> String:
 		var v: Variant = sm.get_shader_parameter(uname)
 		if v is Texture2D:
 			parts.append(uname + "=" + (v as Texture2D).resource_path)
-		elif uname in _UNIFY_STRUCT_PARAMS:
+		elif uname in _UNIFY_STRUCT_PARAMS and not aggressive:
+			# aggressive (blackout fix): structural parameters no
+			# longer split groups either; representative applies
 			parts.append(uname + "=" + str(v))
 	var key := ""
 	for part in parts:
@@ -10552,7 +10689,8 @@ func _mat_tint(m: Material) -> Color:
 	return Color.WHITE
 
 func _merge_subtree(root: Node3D, exclude: Array = [],
-		unify_tint := false, vis_end := 0.0) -> void:
+		unify_tint := false, vis_end := 0.0, aggressive := false,
+		force_no_shadow := false) -> void:
 	if root == null or not geometry_merge_enabled:
 		return
 	var excluded := {}
@@ -10598,6 +10736,8 @@ func _merge_subtree(root: Node3D, exclude: Array = [],
 			if m == null:
 				m = mi.mesh.surface_get_material(si)
 			var cast := int(mi.cast_shadow)
+			if force_no_shadow:
+				cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if m != null and m.has_meta("no_shadow_merged"):
 				cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var unify := unify_tint and m is ShaderMaterial \
@@ -10606,7 +10746,8 @@ func _merge_subtree(root: Node3D, exclude: Array = [],
 				str(m.get_rid()) if m else "null", cast, 1 if unify else 0]
 			var key: String = key_cache.get(cache_id, "")
 			if key == "":
-				key = _unify_key(m, cast) if unify else _merge_key(m, cast)
+				key = _unify_key(m, cast, aggressive) if unify \
+				else _merge_key(m, cast, aggressive)
 				key_cache[cache_id] = key
 			if not groups.has(key):
 				var tool := SurfaceTool.new()
@@ -10656,6 +10797,8 @@ func _merge_subtree(root: Node3D, exclude: Array = [],
 				albedo = (m as StandardMaterial3D).albedo_color
 			(g["ranges"] as Array).append([before, vc, albedo,
 				mi.has_meta("merged_vc")])
+	var out_meshes := {}
+	var out_list: Array = []
 	for mi_v in targets:
 		var mi := mi_v as MeshInstance3D
 		if mi.get_parent():
@@ -10687,12 +10830,25 @@ func _merge_subtree(root: Node3D, exclude: Array = [],
 				for i in range(start, start + count):
 					colors[i] = albedo
 		arrays[Mesh.ARRAY_COLOR] = colors
-		var final := ArrayMesh.new()
+		# blackout fix: all material groups of this merge become
+		# surfaces of ONE MeshInstance3D per cast_shadow value
+		# (chunked at 200 surfaces; ArrayMesh caps near 256).
+		# The Web limit counts visible GeometryInstance3D, so
+		# 191 static groups collapse to a couple of instances
+		# while draw calls stay grouped by material as before.
+		var cast_i: int = int(g["cast"])
+		if not out_meshes.has(cast_i) \
+				or (out_meshes[cast_i] as ArrayMesh).get_surface_count() >= 200:
+			var nm := ArrayMesh.new()
+			out_meshes[cast_i] = nm
+			out_list.append([nm, cast_i])
+		var final: ArrayMesh = out_meshes[cast_i]
 		final.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		final.surface_set_material(0, g["mat"])
+		final.surface_set_material(final.get_surface_count() - 1, g["mat"])
+	for entry in out_list:
 		var merged := MeshInstance3D.new()
-		merged.mesh = final
-		merged.cast_shadow = g["cast"] as GeometryInstance3D.ShadowCastingSetting
+		merged.mesh = entry[0]
+		merged.cast_shadow = int(entry[1]) as GeometryInstance3D.ShadowCastingSetting
 		if vis_end > 0.0:
 			merged.visibility_range_end = vis_end
 			merged.visibility_range_end_margin = 8.0
@@ -10705,6 +10861,7 @@ func _merge_scene_static() -> void:
 	# merge everything static in the scene; dynamic subtrees are merged
 	# per moving part at build time and excluded here
 	var exclude: Array = [track_root, decor_root, c2_root, ferris_wheel, pc_detail_root,
+		ruins_root, theme_roots[0], theme_roots[1],
 		motor_node, crank_node, drum_node, build_ghost, rain_node,
 		wait_sign_root, wait2_sign_root, wait_sign_mid_root, cloud_root]
 	if avatar.has("node"):
@@ -10737,7 +10894,7 @@ func _merge_scene_static() -> void:
 	for st in staff:
 		if st.has("node"):
 			exclude.append(st["node"])
-	_merge_subtree(self, exclude, true)
+	_merge_subtree(self, exclude, true, 0.0, true)
 
 # ---------- track ----------
 func _prefab_pts(lv: int) -> Array:
@@ -10861,7 +11018,7 @@ func _build_track_mesh() -> void:
 		ch.queue_free()
 	_build_track_mesh_into(track_root, curve, track_length, station_s,
 		lift_start_s, lift_top_s, c_lv[0], Vector3.ZERO, 0)
-	_merge_subtree(track_root, [], true)
+	_merge_subtree(track_root, [], true, 0.0, true)
 
 func _build_track_mesh_into(parent: Node, c: Curve3D, length: float,
 		st_s: float, lf_a: float, lf_b: float, lv: int, offset: Vector3,
@@ -10871,13 +11028,23 @@ func _build_track_mesh_into(parent: Node, c: Curve3D, length: float,
 	# station track bed: fills the trough between the platforms so the
 	# straight sits on a bed instead of floating over the gap
 	boxm(parent, offset + Vector3(0, 0.39, 0), Vector3(27.0, 0.78, 3.0), MATS["stone_dark"])
-	boxm(parent, offset + Vector3(0, 0.775, 0), Vector3(27.0, 0.03, 2.2), MATS["dirt"])
-	# rails
-	var rail_mesh := BoxMesh.new()
-	rail_mesh.size = Vector3(0.075, 0.12, 0.40)
-	rail_mesh.material = MATS["rail"]
+	boxm(parent, offset + Vector3(0, 0.775, 0), Vector3(27.0, 0.03, 1.7), MATS["gravel"])
+	# Coaster rails (reset memo item 9): two steel tubes, NOT a
+	# sleeper railway track. Tube centre frame+0.105, radius 0.055,
+	# so the tube top stays at frame+0.16 = car-local y=0 exactly as
+	# the old box rail: car placement, notch sill (platform-flush),
+	# seats and bars do not move. Road wheels roll on the tube top,
+	# side-friction wheels touch its inner side, up-stop wheels its
+	# underside (see the bogie build in _build_car_body).
+	var rail_mesh := CylinderMesh.new()
+	rail_mesh.top_radius = 0.055
+	rail_mesh.bottom_radius = 0.055
+	rail_mesh.height = 0.40
+	rail_mesh.radial_segments = 10
+	rail_mesh.material = _rail_mat(slot)
 	var step := 0.32
 	var count := int(length / step)
+	var rail_rot := Basis(Vector3.RIGHT, PI / 2)  # cylinder axis Y -> Z
 	for side_sign in [-1.0, 1.0]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -10889,89 +11056,37 @@ func _build_track_mesh_into(parent: Node, c: Curve3D, length: float,
 			var p: Vector3 = fr["pos"]
 			var side: Vector3 = fr["side"]
 			var up: Vector3 = fr["up"]
-			mm.set_instance_transform(i, Transform3D(fr["basis"], p + side * 0.45 * side_sign + up * 0.10))
+			mm.set_instance_transform(i, Transform3D((fr["basis"] as Basis) * rail_rot, p + side * 0.45 * side_sign + up * 0.105))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mmi)
-	# sleepers (wood ties): metre-UV box so the weathered grain runs
-	# along the tie at real scale; per-instance colour so no two ties
-	# weather alike. Steel courses keep rusted-iron ties.
-	var sl_size := Vector3(1.28, 0.07, 0.24) if steel \
-		else Vector3(1.5, 0.09, 0.27)
-	var sl_mesh: Mesh
-	if steel:
-		var bm := BoxMesh.new()
-		bm.size = sl_size
-		bm.material = MATS["steel_dark"]
-		sl_mesh = bm
-	else:
-		var am := _wood_box_mesh(sl_size, Vector3(0.31, 0.17, 0.53))
-		am.surface_set_material(0, MATS["sleeper"])
-		sl_mesh = am
+	# Cross ties: short steel struts tying the two rail tubes to the
+	# centre spine (coaster track, not ground sleepers). Top of the
+	# tie (frame+0.07) meets the underside of the tubes; the spine
+	# top (frame-0.02) meets the tie bottom (frame-0.01).
+	var tie_mesh := BoxMesh.new()
+	tie_mesh.size = Vector3(1.04, 0.08, 0.15)
+	tie_mesh.material = _support_mat(slot, true) if _support_color_idx(slot) >= 0 else MATS["steel_dark"]
 	var sstep := 0.58
 	var scount := int(length / sstep)
 	var smm := MultiMesh.new()
 	smm.transform_format = MultiMesh.TRANSFORM_3D
-	smm.use_colors = true
-	smm.mesh = sl_mesh
+	smm.mesh = tie_mesh
 	smm.instance_count = scount
-	var tie_rng := RandomNumberGenerator.new()
-	tie_rng.seed = 4242 + slot * 131
 	for i in scount:
 		var s := float(i) * sstep
 		var fr := _frame_at(slot, s)
-		smm.set_instance_transform(i, Transform3D(fr["basis"], fr["pos"]))
-		var v := tie_rng.randf_range(0.78, 1.12)
-		smm.set_instance_color(i, Color(v, v * tie_rng.randf_range(0.94, 1.0),
-			v * tie_rng.randf_range(0.88, 0.98)))
+		smm.set_instance_transform(i, Transform3D(fr["basis"],
+			(fr["pos"] as Vector3) + (fr["up"] as Vector3) * 0.03))
 	var smmi := MultiMeshInstance3D.new()
 	smmi.multimesh = smm
 	smmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(smmi)
-	# tie plates + bolt heads under each rail (rusted iron hardware)
-	var plate_mesh := BoxMesh.new()
-	plate_mesh.size = Vector3(0.20, 0.018, 0.30)
-	plate_mesh.material = MATS["steel_dark"]
-	var pmm2 := MultiMesh.new()
-	pmm2.transform_format = MultiMesh.TRANSFORM_3D
-	pmm2.mesh = plate_mesh
-	pmm2.instance_count = scount * 2
-	var bolt_mesh := CylinderMesh.new()
-	bolt_mesh.top_radius = 0.021
-	bolt_mesh.bottom_radius = 0.021
-	bolt_mesh.height = 0.022
-	bolt_mesh.radial_segments = 6
-	bolt_mesh.material = MATS["steel_dark"]
-	var bmm := MultiMesh.new()
-	bmm.transform_format = MultiMesh.TRANSFORM_3D
-	bmm.mesh = bolt_mesh
-	bmm.instance_count = scount * 8
-	var top_y := sl_size.y * 0.5
-	for i in scount:
-		var s := float(i) * sstep
-		var fr := _frame_at(slot, s)
-		var basis: Basis = fr["basis"]
-		var p: Vector3 = fr["pos"]
-		for k in 2:
-			var sx := -0.45 if k == 0 else 0.45
-			pmm2.set_instance_transform(i * 2 + k, Transform3D(basis,
-				p + basis * Vector3(sx, top_y + 0.004, 0)))
-			for bx in [-0.065, 0.065]:
-				for bz in [-0.10, 0.10]:
-					var bi := (i * 2 + k) * 4 + (0 if bx < 0 else 2) \
-						+ (0 if bz < 0 else 1)
-					bmm.set_instance_transform(bi, Transform3D(basis,
-						p + basis * Vector3(sx + bx, top_y + 0.016, bz)))
-	for mmx in [pmm2, bmm]:
-		var mmi2 := MultiMeshInstance3D.new()
-		mmi2.multimesh = mmx
-		mmi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(mmi2)
-	# centre spine under the ties
+	# centre spine under the cross ties
 	var spine_mesh := BoxMesh.new()
 	spine_mesh.size = Vector3(0.30, 0.22, 0.40) if steel else Vector3(0.34, 0.16, 0.40)
-	spine_mesh.material = MATS["steel"] if steel else MATS["support_dark"]
+	spine_mesh.material = _support_mat(slot, true) if _support_color_idx(slot) >= 0 else (MATS["steel"] if steel else MATS["support_dark"])
 	var pmm := MultiMesh.new()
 	pmm.transform_format = MultiMesh.TRANSFORM_3D
 	pmm.mesh = spine_mesh
@@ -10987,8 +11102,10 @@ func _build_track_mesh_into(parent: Node, c: Curve3D, length: float,
 	parent.add_child(pmmi)
 	# A-frame supports with cross bracing + concrete footings
 	var foot_spots: Array = []  # [foot pos, ring radius] (76)
-	var sup_mat: Material = MATS["steel_dark"] if steel else MATS["support"]
-	var sup_dark: Material = MATS["steel"] if steel else MATS["support_dark"]
+	var sup_mat: Material = _support_mat(slot) if _support_color_idx(slot) >= 0 \
+		else (MATS["steel_dark"] if steel else MATS["support"])
+	var sup_dark: Material = _support_mat(slot, true) if _support_color_idx(slot) >= 0 \
+		else (MATS["steel"] if steel else MATS["support_dark"])
 	var sup_r := 0.075 if steel else 0.11
 	var s := 2.0
 	while s < length:
@@ -11957,17 +12074,15 @@ func _build_path_edges() -> void:
 	var runs := [
 		# promenade north edge (gaps at the two entrance spurs)
 		[Vector3(-47.5, 0, 19.52), Vector3(-15.1, 0, 19.52)],
-		[Vector3(-10.5, 0, 19.52), Vector3(7.9, 0, 19.52)],
-		[Vector3(13.1, 0, 19.52), Vector3(47.5, 0, 19.52)],
+		# (no curb x=-10.5..13.1: the VIP lane runs along this edge)
+		[Vector3(13.1, 0, 19.52), Vector3(45.9, 0, 19.52)],
 		# promenade south edge
 		[Vector3(-47.5, 0, 26.88), Vector3(47.5, 0, 26.88)],
-		# east entrance spur sides
-		[Vector3(8.18, 0, 18.75), Vector3(8.18, 0, 19.45)],
-		[Vector3(12.82, 0, 18.75), Vector3(12.82, 0, 19.45)],
+		# east entrance spur sides (kept south of the VIP lane)
 		# east paths (second-coaster side) both edges
 		[Vector3(38.62, 0, -6.8), Vector3(38.62, 0, 19.45)],
 		[Vector3(42.38, 0, -6.8), Vector3(42.38, 0, 19.45)],
-		[Vector3(64.22, 0, -1.1), Vector3(64.22, 0, 19.45)],
+		[Vector3(64.22, 0, -1.1), Vector3(64.22, 0, 18.55)],
 		[Vector3(68.78, 0, -1.1), Vector3(68.78, 0, 19.45)],
 	]
 	var curbs: Array = []  # [pos, yaw, len, height]
@@ -12833,7 +12948,7 @@ func _build_ferris() -> void:
 		boxm(cab, Vector3(0, 0.05, 0), Vector3(1.94, 0.55, 1.74), MATS["ferris_glass"])
 		boxm(cab, Vector3(0, 0.48, 0), Vector3(2.1, 0.14, 1.9), MATS["ferris_roof"])
 
-	_merge_subtree(ferris_wheel, [], true)
+	_merge_subtree(ferris_wheel, [], true, 0.0, true)
 
 func _fence_run(p1: Vector3, p2: Vector3) -> void:
 	# park-style timber fence: posts + two rails; the thin rails
@@ -12867,8 +12982,9 @@ var tree_positions: Array = []
 func _path_blocked(pos: Vector3) -> bool:
 	# keep every guest/player corridor free of props and planting
 	var rects := [
-		Rect2(11.2, 10.6, 2.8, 11.8),    # priority lane + entrance
-		Rect2(-12.2, 10.6, 21.6, 2.0),   # merge + shared queue
+		Rect2(-10.6, 18.4, 24.6, 2.1),   # VIP lane along the south + entrance
+		Rect2(-7.4, 10.5, 17.9, 7.4),    # general switchback columns
+		Rect2(-11.2, 15.9, 4.6, 2.2),    # merge + shared run to the stairs
 		Rect2(-12.2, 7.8, 2.4, 8.2),     # queue stairs
 		Rect2(-13.0, 5.8, 26.0, 3.4),    # boarding platform walk
 		Rect2(-13.0, -5.2, 26.0, 3.6),   # alighting platform walk
@@ -13392,13 +13508,12 @@ func _build_pc_detail() -> void:
 	# --- hedges and planters along the promenade and queue edges,
 	# leaving the entrance/exit gaps open
 	for hx in range(-44, 45, 8):
-		if hx > 4 and hx < 16:
-			continue
-		if hx > -18 and hx < -8:
-			continue
 		if hx > 16 and hx < 26:
 			continue  # east exit gap
-		_detail_hedge(r, Vector3(hx + r.randf_range(-0.6, 0.6), 0, 19.0), 6.4, 0.0)
+		# no hedge on the queue frontage: the VIP lane runs along
+		# z=19.45 in front of both coasters (item 7)
+		if not (hx > -14 and hx < 16) and hx < 40:
+			_detail_hedge(r, Vector3(hx + r.randf_range(-0.6, 0.6), 0, 19.0), 6.4, 0.0)
 		_detail_hedge(r, Vector3(hx + r.randf_range(-0.6, 0.6), 0, 27.6), 6.4, 0.0)
 	for hz in [11.0, 13.0, 15.0, 17.0]:
 		_detail_bush(r, Vector3(-12.6, 0, hz), 0.9)
@@ -13504,10 +13619,14 @@ func _gate_leaf(hinge_x: float, dir_sign: float, z: float = GATE_Z, side: float 
 		cylm(pivot, Vector3(0, hy, 0), 0.055, 0.055, 0.20, MATS["steel_dark"])
 	boxm(pivot, Vector3(dir_sign * (lw - 0.14), 0.78, 0.045), Vector3(0.16, 0.24, 0.025), MATS["steel_dark"])
 	gate_pivots.append({"pivot": pivot, "sign": -dir_sign * side, "side": side})
-	_merge_subtree(pivot, [], true, 90.0)
+	_merge_subtree(pivot, [], true, 90.0, true, true)
 
-func _build_air_gates(side: float = 1.0) -> void:
-	# Air gates exist ONLY in front of cars that actually run: the
+func _build_air_gates(side: float = 1.0, with_gates := true) -> void:
+	# Air gates exist ONLY on the boarding side, in front of cars
+	# that actually run (reset memo item 8: no alighting gate -- the
+	# alighting side is fence with open car-width gaps, and riders
+	# step straight out when the boarding gate opens and the bars
+	# rise). The
 	# middle four cars normally, all six after the extra-car upgrade.
 	# Both configurations are built (fence is continuous where there
 	# is no car) and _apply_upgrades_visual toggles which is shown,
@@ -13534,8 +13653,9 @@ func _build_air_gates(side: float = 1.0) -> void:
 				cylm(root, Vector3(px, PLATFORM_Y + 0.62, z), 0.07, 0.08, 1.24, MATS["bark_post_snow"])
 				spherem(root, Vector3(px, PLATFORM_Y + 1.27, z), 0.08, MATS["bark_post_snow"])
 				cylm(root, Vector3(px, PLATFORM_Y + 0.03, z), 0.17, 0.19, 0.06, MATS["stone_dark"])
-			_gate_leaf(cx - GATE_HALF, 1.0, z, side, root)
-			_gate_leaf(cx + GATE_HALF, -1.0, z, side, root)
+			if with_gates:
+				_gate_leaf(cx - GATE_HALF, 1.0, z, side, root)
+				_gate_leaf(cx + GATE_HALF, -1.0, z, side, root)
 			if side > 0.0:
 				# car number painted on the platform floor in front of
 				# the gate (numbering follows the running formation:
@@ -13548,7 +13668,7 @@ func _build_air_gates(side: float = 1.0) -> void:
 		var excl: Array = []
 		for g in gate_pivots:
 			excl.append(g["pivot"])
-		_merge_subtree(root, excl, true)
+		_merge_subtree(root, excl, true, 0.0, true)
 
 # ---------- themed set dressing ----------
 func _crate(pos: Vector3, sc := 0.62, rot_y := 0.0) -> void:
@@ -13630,30 +13750,33 @@ func _statue(pos: Vector3, rot_y: float, sc := 1.0, parent: Node = null) -> void
 	boxm(root, Vector3(0, 2.52 * sc, 0.30 * sc), Vector3(0.34 * sc, 0.07 * sc, 0.04), MATS["stone_dark"])
 	spherem(root, Vector3(0.42 * sc, 2.28 * sc, 0.18 * sc), 0.26 * sc, MATS["moss"], Vector3(1.1, 0.5, 0.9))
 
-func _column(pos: Vector3, h: float, broken := false) -> void:
-	prop_base_spots.append([pos, Vector3(1.06, 0.32, 1.06), 0.0, 3])
-	boxm(self, pos + Vector3(0, 0.22, 0), Vector3(1.05, 0.44, 1.05), MATS["stone_dark"])
-	cylm(self, pos + Vector3(0, 0.44 + h * 0.5, 0), 0.40, 0.46, h, MATS["stone"], Vector3.ZERO, 16)
+func _column(pos: Vector3, h: float, broken := false, parent: Node = null) -> void:
+	var par: Node = parent if parent else self
+	if parent == null or parent == ruins_root:
+		prop_base_spots.append([pos, Vector3(1.06, 0.32, 1.06), 0.0, 3])
+	boxm(par, pos + Vector3(0, 0.22, 0), Vector3(1.05, 0.44, 1.05), MATS["stone_dark"])
+	cylm(par, pos + Vector3(0, 0.44 + h * 0.5, 0), 0.40, 0.46, h, MATS["stone"], Vector3.ZERO, 16)
 	if broken:
-		spherem(self, pos + Vector3(0.1, 0.5 + h, 0), 0.34, MATS["moss"], Vector3(1.1, 0.5, 1.1))
-		var fallen := cylm(self, pos + Vector3(1.15, 0.42, 0.5), 0.40, 0.44, 1.7, MATS["stone"], Vector3(PI / 2, 0, 0.5), 16)
+		spherem(par, pos + Vector3(0.1, 0.5 + h, 0), 0.34, MATS["moss"], Vector3(1.1, 0.5, 1.1))
+		var fallen := cylm(par, pos + Vector3(1.15, 0.42, 0.5), 0.40, 0.44, 1.7, MATS["stone"], Vector3(PI / 2, 0, 0.5), 16)
 		fallen.rotation.y = 0.6
 	else:
-		boxm(self, pos + Vector3(0, 0.62 + h, 0), Vector3(1.05, 0.36, 1.05), MATS["stone_dark"])
+		boxm(par, pos + Vector3(0, 0.62 + h, 0), Vector3(1.05, 0.36, 1.05), MATS["stone_dark"])
 
-func _rock(pos: Vector3, sc: float) -> void:
+func _rock(pos: Vector3, sc: float, parent: Node = null) -> void:
+	var par: Node = parent if parent else self
 	# draws captured in the original order (placement-safe)
 	var squash := Vector3(rng.randf_range(0.9, 1.35),
 			rng.randf_range(0.55, 0.8), rng.randf_range(0.9, 1.2))
 	# batch 82: mode-3 foot ring matched to the ellipsoid
 	# footprint; ground-level fixed boulders only (shot-only
 	# samples sit on the promenade and draw their own ring)
-	if absf(pos.y) < 0.01:
+	if (parent == null or parent == ruins_root) and absf(pos.y) < 0.01:
 		_add_rock_base(pos, Vector3(sc * squash.x * 1.18 + 0.34,
 				0.28, sc * squash.z * 1.18 + 0.34), 0.0)
-	spherem(self, pos + Vector3(0, sc * 0.38, 0), sc, MATS["rock"],
+	spherem(par, pos + Vector3(0, sc * 0.38, 0), sc, MATS["rock"],
 		squash)
-	spherem(self, pos + Vector3(sc * 0.35, sc * 0.72, sc * 0.2), sc * 0.45, MATS["moss"],
+	spherem(par, pos + Vector3(sc * 0.35, sc * 0.72, sc * 0.2), sc * 0.45, MATS["moss"],
 		Vector3(1.15, 0.5, 1.0))
 
 func _palm(pos: Vector3, sc: float) -> void:
@@ -13707,7 +13830,9 @@ func _bench(pos: Vector3, rot_y: float, parent: Node = null) -> void:
 func _build_park() -> void:
 	# promenade lamps, benches, flower beds, hedges
 	for lx in range(-35, 36, 10):
-		_lantern_post(Vector3(lx, 0, 20.3), 2.9)
+		# lamps in front of the queue sit on the promenade edge,
+		# clear of the VIP lane's south rail (z=20.3)
+		_lantern_post(Vector3(lx, 0, 20.95 if lx > -15 and lx < 15 else 20.3), 2.9)
 	for bx in [-26.0, -18.0, 20.0, 28.0]:
 		_bench(Vector3(bx, 0, 25.6), PI)
 	for fx in [-22.0, 24.0]:
@@ -13821,18 +13946,24 @@ func _build_park() -> void:
 			Vector3.ZERO, 12)
 
 func _build_ruins() -> void:
-	# stepped pyramid temple inside the loop
+	# stepped pyramid temple inside the loop. Built under ruins_root so
+	# a non-ruins theme (Lv6 custom) can hide the whole landmark set and
+	# show its own instead; merged separately, excluded from the static
+	# scene merge.
+	ruins_root = Node3D.new()
+	ruins_root.name = "RuinsLandmark"
+	add_child(ruins_root)
 	var pc := Vector3(1.0, 0, -12.5)
 	for i in 4:
 		var w := 9.6 - i * 1.7
-		boxm(self, pc + Vector3(0, 0.45 + i * 0.9, 0), Vector3(w, 0.9, w * 0.78),
+		boxm(ruins_root, pc + Vector3(0, 0.45 + i * 0.9, 0), Vector3(w, 0.9, w * 0.78),
 			MATS["stone"] if i % 2 == 0 else MATS["stone_dark"])
-	boxm(self, pc + Vector3(0, 4.35, -0.4), Vector3(3.0, 1.7, 2.4), MATS["stone"])
-	boxm(self, pc + Vector3(0, 5.35, -0.4), Vector3(3.5, 0.35, 2.9), MATS["stone_dark"])
-	boxm(self, pc + Vector3(0, 4.15, 0.85), Vector3(1.05, 1.5, 0.18), MATS["black"])
-	_carved_text(self, pc + Vector3(0, 5.05, 0.82), "◆", 0.52)
+	boxm(ruins_root, pc + Vector3(0, 4.35, -0.4), Vector3(3.0, 1.7, 2.4), MATS["stone"])
+	boxm(ruins_root, pc + Vector3(0, 5.35, -0.4), Vector3(3.5, 0.35, 2.9), MATS["stone_dark"])
+	boxm(ruins_root, pc + Vector3(0, 4.15, 0.85), Vector3(1.05, 1.5, 0.18), MATS["black"])
+	_carved_text(ruins_root, pc + Vector3(0, 5.05, 0.82), "◆", 0.52)
 	for i in 5:
-		boxm(self, pc + Vector3(0, 0.22 + i * 0.72, 3.55 - i * 0.62), Vector3(1.7, 0.44, 0.85), MATS["stone_dark"])
+		boxm(ruins_root, pc + Vector3(0, 0.22 + i * 0.72, 3.55 - i * 0.62), Vector3(1.7, 0.44, 0.85), MATS["stone_dark"])
 	# moss cushions creeping over the step treads and shrine roof:
 	# irregular clumps seated on each tread (never floating discs
 	# overhanging the edge), denser on the shaded north side.
@@ -13856,10 +13987,10 @@ func _build_ruins() -> void:
 				mx = (tw * 0.5 - mrng.randf_range(0.4, 0.85)) \
 					* (1.0 if mrng.randf() < 0.5 else -1.0)
 				mz = mrng.randf_range(-half_d * 0.6, half_d * 0.6)
-			_moss_clump(self, pc + Vector3(mx, tread_y, mz),
+			_moss_clump(ruins_root, pc + Vector3(mx, tread_y, mz),
 				mrng.randf_range(0.7, 1.15), mrng)
-	_moss_clump(self, pc + Vector3(-1.15, 5.53, -1.05), 0.6, mrng)
-	_moss_clump(self, pc + Vector3(1.25, 5.53, 0.35), 0.5, mrng)
+	_moss_clump(ruins_root, pc + Vector3(-1.15, 5.53, -1.05), 0.6, mrng)
+	_moss_clump(ruins_root, pc + Vector3(1.25, 5.53, 0.35), 0.5, mrng)
 	# batch 75: damp soil / moss / gravel band (prop-base mode 3,
 	# batch 74) stretched along the pyramid foot on all four
 	# sides, so the stonework sits in the dirt yard instead of
@@ -13871,39 +14002,39 @@ func _build_ruins() -> void:
 		prop_base_spots.append([pc + Vector3(sd * 4.8, 0, 0),
 				Vector3(0.95, 0.30, 4.35), 0.0, 3])
 	# columns and statues around the course
-	_column(Vector3(-7.5, 0, -9.5), 3.4)
-	_column(Vector3(-7.5, 0, -15.5), 1.7, true)
-	_column(Vector3(8.5, 0, -8.5), 2.4, true)
-	_column(Vector3(8.5, 0, -15.0), 3.8)
-	_column(Vector3(-11.5, 0, -19.5), 2.9)
-	_column(Vector3(13.5, 0, -20.5), 1.9, true)
-	_statue(Vector3(-7.0, 0, -6.2), 0.15, 1.05)
-	_statue(Vector3(7.0, 0, -6.2), -0.15, 1.05)
-	_statue(Vector3(11.8, 0, -13.8), -0.7, 1.35)
-	_statue(Vector3(-12.8, 0, -15.5), 0.8, 1.2)
+	_column(Vector3(-7.5, 0, -9.5), 3.4, false, ruins_root)
+	_column(Vector3(-7.5, 0, -15.5), 1.7, true, ruins_root)
+	_column(Vector3(8.5, 0, -8.5), 2.4, true, ruins_root)
+	_column(Vector3(8.5, 0, -15.0), 3.8, false, ruins_root)
+	_column(Vector3(-11.5, 0, -19.5), 2.9, false, ruins_root)
+	_column(Vector3(13.5, 0, -20.5), 1.9, true, ruins_root)
+	_statue(Vector3(-7.0, 0, -6.2), 0.15, 1.05, ruins_root)
+	_statue(Vector3(7.0, 0, -6.2), -0.15, 1.05, ruins_root)
+	_statue(Vector3(11.8, 0, -13.8), -0.7, 1.35, ruins_root)
+	_statue(Vector3(-12.8, 0, -15.5), 0.8, 1.2, ruins_root)
 	# broken stone arch over the drop
 	for az in [-19.0, -24.0]:
 		prop_base_spots.append([Vector3(9.0, 0, az),
 				Vector3(1.30, 0.34, 1.30), 0.0, 3])
-		boxm(self, Vector3(9.0, 2.6, az), Vector3(1.35, 5.2, 1.35), MATS["stone"])
-		boxm(self, Vector3(9.0, 5.35, az), Vector3(1.7, 0.5, 1.7), MATS["stone_dark"])
-		_moss_clump(self, Vector3(9.1, 5.6, az + 0.35), 0.55, mrng)
-	var lintel := boxm(self, Vector3(9.0, 5.95, -21.5), Vector3(1.5, 0.85, 6.6), MATS["stone"])
+		boxm(ruins_root, Vector3(9.0, 2.6, az), Vector3(1.35, 5.2, 1.35), MATS["stone"])
+		boxm(ruins_root, Vector3(9.0, 5.35, az), Vector3(1.7, 0.5, 1.7), MATS["stone_dark"])
+		_moss_clump(ruins_root, Vector3(9.1, 5.6, az + 0.35), 0.55, mrng)
+	var lintel := boxm(ruins_root, Vector3(9.0, 5.95, -21.5), Vector3(1.5, 0.85, 6.6), MATS["stone"])
 	lintel.rotation.x = 0.035
-	_carved_text(self, Vector3(9.78, 5.95, -21.5), "▲◆▲", 0.40, PI / 2)
+	_carved_text(ruins_root, Vector3(9.78, 5.95, -21.5), "▲◆▲", 0.40, PI / 2)
 	# crumbling perimeter walls inside the fence
 	var wx := -15.0
 	while wx < 16.0:
 		var wh := rng.randf_range(0.7, 2.3)
 		if rng.randf() > 0.18:
-			boxm(self, Vector3(wx, wh * 0.5, -24.3), Vector3(2.9, wh, 0.8),
+			boxm(ruins_root, Vector3(wx, wh * 0.5, -24.3), Vector3(2.9, wh, 0.8),
 				MATS["stone"] if int(wx) % 2 == 0 else MATS["stone_dark"])
 		wx += 3.0
 	var wz := -21.0
 	while wz < -6.0:
 		var wh2 := rng.randf_range(0.6, 1.9)
 		if rng.randf() > 0.25:
-			boxm(self, Vector3(-17.6, wh2 * 0.5, wz), Vector3(0.8, wh2, 2.9), MATS["stone_dark"])
+			boxm(ruins_root, Vector3(-17.6, wh2 * 0.5, wz), Vector3(0.8, wh2, 2.9), MATS["stone_dark"])
 		wz += 3.0
 	# batch 75: the same mode-3 soil/moss/gravel band along both
 	# crumbling perimeter walls; it runs through the gaps as the
@@ -13924,18 +14055,19 @@ func _build_ruins() -> void:
 			continue
 		if absf(rx - 1.0) < 6.0 and absf(rz + 12.5) < 5.0:
 			continue
-		_rock(Vector3(rx, 0, rz), rng.randf_range(0.35, 1.05))
+		_rock(Vector3(rx, 0, rz), rng.randf_range(0.35, 1.05), ruins_root)
 		placed += 1
 	# stone lanterns flanking the station approach
 	for lx in [-13.5, 13.5]:
 		prop_base_spots.append([Vector3(lx, 0, -4.8),
 				Vector3(0.58, 0.26, 0.58), 0.0, 3])
-		boxm(self, Vector3(lx, 0.55, -4.8), Vector3(0.42, 1.1, 0.42), MATS["stone_dark"])
-		boxm(self, Vector3(lx, 1.32, -4.8), Vector3(0.52, 0.44, 0.52),
+		boxm(ruins_root, Vector3(lx, 0.55, -4.8), Vector3(0.42, 1.1, 0.42), MATS["stone_dark"])
+		boxm(ruins_root, Vector3(lx, 1.32, -4.8), Vector3(0.52, 0.44, 0.52),
 			MATS["lampshade"])
 		# stone_cap: winter snow cap on the lantern roof (batch 50)
-		boxm(self, Vector3(lx, 1.66, -4.8), Vector3(0.78, 0.20, 0.78),
+		boxm(ruins_root, Vector3(lx, 1.66, -4.8), Vector3(0.78, 0.20, 0.78),
 			MATS.get("stone_cap", MATS["stone"]))
+	_merge_subtree(ruins_root, [], true, 0.0, true)
 
 func _queue_rail(p1: Vector3, p2: Vector3, parent: Node = null) -> void:
 	var par: Node = parent if parent else self
@@ -13997,18 +14129,23 @@ func _stairs(parent: Node, low: Vector3, high: Vector3, width: float) -> void:
 			cylm(parent, bp + Vector3(0, 0.42, 0), 0.035, 0.04, 0.85, MATS["wood_rail"])
 
 func _build_fastpass_lane(parent: Node, off: Vector3) -> void:
-	# paved lane with a gold carpet, rope rails both sides, carved
-	# stone signs at the entrance and at the merge point
+	# VIP lane straight along the south side (z=19.45) with a gold
+	# carpet, rope rails both sides, carved stone signs at the
+	# entrance and at the merge point just before the stairs
 	var gold := _flag_cloth_mat(Color(1.02, 0.60, 0.23),
 		Color(0.72, 0.55, 0.22), 0.71)
-	boxm(parent, Vector3(12.6, 0.03, 16.2) + off, Vector3(1.7, 0.06, 11.4), MATS["sandstone"])
-	boxm(parent, Vector3(12.6, 0.065, 16.2) + off, Vector3(0.85, 0.02, 11.4), gold)
-	# merge paving west into the normal queue lane
-	boxm(parent, Vector3(10.7, 0.03, 11.6) + off, Vector3(3.8, 0.06, 1.7), MATS["sandstone"])
-	boxm(parent, Vector3(10.7, 0.065, 11.6) + off, Vector3(3.8, 0.02, 0.85), gold)
-	_queue_rail(Vector3(11.75, 0, 12.45) + off, Vector3(11.75, 0, 20.9) + off, parent)
-	_queue_rail(Vector3(13.45, 0, 10.75) + off, Vector3(13.45, 0, 20.9) + off, parent)
-	_queue_rail(Vector3(8.9, 0, 10.75) + off, Vector3(13.45, 0, 10.75) + off, parent)
+	boxm(parent, Vector3(1.5, 0.03, 19.45) + off, Vector3(23.9, 0.06, 1.7), MATS["sandstone"])
+	boxm(parent, Vector3(1.5, 0.065, 19.45) + off, Vector3(22.2, 0.02, 0.85), gold)
+	# entrance paving south to the promenade + merge paving north
+	boxm(parent, Vector3(12.6, 0.03, 20.6) + off, Vector3(1.7, 0.06, 2.4), MATS["sandstone"])
+	boxm(parent, Vector3(-9.6, 0.03, 18.15) + off, Vector3(1.7, 0.06, 2.7), MATS["sandstone"])
+	boxm(parent, Vector3(-9.6, 0.065, 18.15) + off, Vector3(0.85, 0.02, 2.7), gold)
+	# rails: north/south of the straight (gap at the east entrance),
+	# west end cap, and the merge corridor sides
+	_queue_rail(Vector3(-10.45, 0, 18.6) + off, Vector3(11.7, 0, 18.6) + off, parent)
+	_queue_rail(Vector3(-10.45, 0, 20.3) + off, Vector3(11.7, 0, 20.3) + off, parent)
+	_queue_rail(Vector3(-10.45, 0, 16.9) + off, Vector3(-10.45, 0, 20.3) + off, parent)
+	_queue_rail(Vector3(-8.75, 0, 17.6) + off, Vector3(-8.75, 0, 18.6) + off, parent)
 	# entrance posts + carved sign
 	for ax in [11.75, 13.45]:
 		cylm(parent, Vector3(ax, 1.55, 21.3) + off, 0.11, 0.14, 3.1, MATS["bark_log_snow"])
@@ -14021,46 +14158,52 @@ func _build_fastpass_lane(parent: Node, off: Vector3) -> void:
 	_sign_text(parent, Vector3(12.6, 2.78, 21.40) + off, "優先パス入口", "PRIORITY ENTRANCE", 0.46, 0.0, null, "", 2.1, 0.62)
 	_sign_chains(parent, 3.50 + off.y, Vector3(12.6, 3.20, 21.3) + off, 0.85)
 	_sign_glow(Vector3(12.6, 2.7, 23.0) + off, 0.5, 6.0)
-	_lantern_post(Vector3(13.7, 0, 18.0) + off, 2.5, parent)
-	_lantern_post(Vector3(13.7, 0, 12.5) + off, 2.5, parent)
-	# merge sign where the priority lane joins the normal queue
-	cylm(parent, Vector3(10.7, 0.85, 12.55) + off, 0.05, 0.06, 1.7, MATS["bark_sign_post_snow"])
-	_add_post_base(Vector3(10.7, 0, 12.55) + off,
+	_lantern_post(Vector3(14.0, 0, 18.6) + off, 2.5, parent)
+	_lantern_post(Vector3(-11.3, 0, 20.3) + off, 2.5, parent)
+	# merge sign where the VIP lane joins the normal queue, just
+	# before the stairs (east side of the merge corridor)
+	cylm(parent, Vector3(-7.9, 0.85, 18.1) + off, 0.05, 0.06, 1.7, MATS["bark_sign_post_snow"])
+	_add_post_base(Vector3(-7.9, 0, 18.1) + off,
 			parent != self)  # batch 78 sign-post foot
-	_sign_board(parent, Vector3(10.7, 2.0, 12.55) + off, 1.9, 0.62, 0.0, true)
-	_sign_text(parent, Vector3(10.7, 2.0, 12.65) + off, "優先パス合流", "PRIORITY MERGE", 0.38, 0.0, null, "", 1.65, 0.48)
+	_sign_board(parent, Vector3(-7.9, 2.0, 18.1) + off, 1.9, 0.62, 0.0, true)
+	_sign_text(parent, Vector3(-7.9, 2.0, 18.2) + off, "優先パス合流", "PRIORITY MERGE", 0.38, 0.0, null, "", 1.65, 0.48)
 
 func _build_queue() -> void:
 	# dirt queue yard south of the station
 	boxm(self, Vector3(0.5, 0.025, 14.3), Vector3(26, 0.05, 10.6), MATS["dirt"])
-	# switchback rails (three lanes)
-	_queue_rail(Vector3(-9.7, 0, 16.4), Vector3(9.4, 0, 16.4))
-	_queue_rail(Vector3(-9.7, 0, 14.45), Vector3(7.6, 0, 14.45))
-	_queue_rail(Vector3(-7.6, 0, 12.55), Vector3(9.7, 0, 12.55))
-	_queue_rail(Vector3(-9.7, 0, 10.65), Vector3(9.7, 0, 10.65))
-	_queue_rail(Vector3(-9.7, 0, 12.55), Vector3(-9.7, 0, 16.4))
-	_queue_rail(Vector3(9.7, 0, 10.65), Vector3(9.7, 0, 14.45))
+	# switchback rails: north-south columns (x=8.8..-5.7) folding
+	# between the north rail z=10.75 and the south rail z=17.6.
+	# Divider rails stop short at each turn; the south rail stops
+	# at x=7.35 so the entrance corridor feeds the first column,
+	# and the west rail stops at z=16.05 for the merge exit.
+	_queue_rail(Vector3(-6.55, 0, 10.75), Vector3(9.65, 0, 10.75))
+	_queue_rail(Vector3(-6.55, 0, 17.6), Vector3(7.35, 0, 17.6))
+	_queue_rail(Vector3(9.65, 0, 10.75), Vector3(9.65, 0, 17.25))
+	_queue_rail(Vector3(-6.55, 0, 10.75), Vector3(-6.55, 0, 16.05))
+	for dx in [7.35, 1.55, -4.25]:  # north-turn dividers
+		_queue_rail(Vector3(dx, 0, 12.45), Vector3(dx, 0, 17.6))
+	for dx2 in [4.45, -1.35]:  # south-turn dividers
+		_queue_rail(Vector3(dx2, 0, 10.75), Vector3(dx2, 0, 16.05))
 	# entrance arch + attraction sign + wait-time board
 	for ax in [9.2, 11.8]:
-		cylm(self, Vector3(ax, 1.9, 18.8), 0.14, 0.18, 3.8, MATS["bark_log_snow"])
-		_rock(Vector3(ax, 0, 18.8), 0.55)
-		_add_post_base(Vector3(ax, 0, 18.8), false,
+		cylm(self, Vector3(ax, 1.9, 18.1), 0.14, 0.18, 3.8, MATS["bark_log_snow"])
+		_add_post_base(Vector3(ax, 0, 18.1), false,
 				0.62)  # batch 78 log foot
 	# grand hanging sign: log crossbeam, chains, carved stone slab
-	var arch_beam := cylm(self, Vector3(10.5, 4.92, 18.8), 0.13, 0.13, 4.6, MATS["bark_log_snow"],
+	var arch_beam := cylm(self, Vector3(10.5, 4.92, 18.1), 0.13, 0.13, 4.6, MATS["bark_log_snow"],
 		Vector3(0, 0, PI / 2), 12)
 	for ax2 in [9.2, 11.8]:
-		cylm(self, Vector3(ax2, 4.35, 18.8), 0.11, 0.14, 1.15, MATS["bark_log_snow"])
-		spherem(self, Vector3(ax2, 5.02, 18.8), 0.15, MATS["gold"])
-	_sign_board(self, Vector3(10.5, 4.02, 18.8), 4.7, 1.12)
-	_register_name_sign(0, self, Vector3(10.5, 4.02, 18.90), 0.58, 0.0, 4.25, 0.92)
-	_sign_chains(self, 4.86, Vector3(10.5, 4.64, 18.8), 1.75)
-	_sign_board(self, Vector3(10.5, 3.12, 18.8), 1.55, 0.60, 0.0, true)
-	_sign_text(self, Vector3(10.5, 3.12, 18.90), "入口", "ENTRANCE", 0.40, 0.0, null, "", 1.3, 0.46)
-	_sign_chains(self, 3.40, Vector3(10.5, 3.46, 18.8), 0.55)
+		cylm(self, Vector3(ax2, 4.35, 18.1), 0.11, 0.14, 1.15, MATS["bark_log_snow"])
+		spherem(self, Vector3(ax2, 5.02, 18.1), 0.15, MATS["gold"])
+	_sign_board(self, Vector3(10.5, 4.02, 18.1), 4.7, 1.12)
+	_register_name_sign(0, self, Vector3(10.5, 4.02, 18.20), 0.58, 0.0, 4.25, 0.92)
+	_sign_chains(self, 4.86, Vector3(10.5, 4.64, 18.1), 1.75)
+	_sign_board(self, Vector3(10.5, 3.12, 18.1), 1.55, 0.60, 0.0, true)
+	_sign_text(self, Vector3(10.5, 3.12, 18.20), "入口", "ENTRANCE", 0.40, 0.0, null, "", 1.3, 0.46)
+	_sign_chains(self, 3.40, Vector3(10.5, 3.46, 18.1), 0.55)
 	_sign_glow(Vector3(10.5, 3.9, 20.6), 0.6, 7.0)
-	_lantern_post(Vector3(8.9, 0, 18.8), 2.7)
-	_lantern_post(Vector3(12.1, 0, 18.8), 2.7)
+	_lantern_post(Vector3(10.2, 0, 16.9), 2.7)
+	_lantern_post(Vector3(13.9, 0, 17.6), 2.7)
 	var wb := Vector3(14.6, 0, 19.6)
 	cylm(self, wb + Vector3(0, 0.85, 0), 0.06, 0.07, 1.7, MATS["bark_sign_post_snow"])
 	_add_post_base(wb, false)  # batch 78 sign-post foot
@@ -14075,39 +14218,40 @@ func _build_queue() -> void:
 	_sign_board(self, wb2 + Vector3(0, 2.02, 0), 1.45, 1.12, PI / 2)
 	_sign_text(self, wb2 + Vector3(0.10, 2.30, 0), "待ち時間", "WAIT TIME", 0.30, PI / 2, null, "", 1.2, 0.42)
 	wait_sign_mid_root = _carved_text(self, wb2 + Vector3(0.10, 1.78, 0), "約0分", 0.40, PI / 2, MATS["vermilion_letter"], 1.20, 0.44)
-	# themed dressing inside the queue islands
-	_stone_tablet(Vector3(-4.0, 0, 14.45), 0.12)
-	_stone_tablet(Vector3(3.2, 0, 12.55), PI - 0.1)
-	_stone_tablet(Vector3(-6.8, 0, 10.65), -0.08)
-	_crate(Vector3(6.6, 0, 14.45), 0.66, 0.3)
-	_crate(Vector3(6.6, 0.66, 14.45), 0.52, -0.2)
-	_crate(Vector3(-6.2, 0, 12.55), 0.62, -0.4)
-	_barrel(Vector3(0.8, 0, 14.45))
-	_barrel(Vector3(-1.6, 0, 12.55))
-	_barrel(Vector3(7.8, 0, 10.65))
+	# themed dressing on the strips outside the switchback columns
+	# (east x~10.8, west x~-8.2) so nothing stands in a lane
+	_stone_tablet(Vector3(-8.2, 0, 12.6), 0.12)
+	_stone_tablet(Vector3(10.8, 0, 13.8), PI - 0.1)
+	_stone_tablet(Vector3(-8.2, 0, 15.2), -0.08)
+	_crate(Vector3(10.8, 0, 11.8), 0.66, 0.3)
+	_crate(Vector3(10.8, 0.66, 11.8), 0.52, -0.2)
+	_crate(Vector3(-8.3, 0, 14.0), 0.62, -0.4)
+	_barrel(Vector3(10.7, 0, 15.6))
+	_barrel(Vector3(-8.4, 0, 11.4))
+	_barrel(Vector3(11.0, 0, 12.9))
 	# miniature ruin model on a pedestal
-	var mp := Vector3(0.2, 0, 14.45)
+	var mp := Vector3(10.9, 0, 14.6)
 	boxm(self, mp + Vector3(0, 0.45, 0), Vector3(1.5, 0.9, 1.1), MATS["wood_dark"])
 	for i in 3:
 		var mw := 1.25 - i * 0.3
 		boxm(self, mp + Vector3(0, 1.02 + i * 0.24, 0), Vector3(mw, 0.24, mw * 0.78), MATS["stone"])
 	boxm(self, mp + Vector3(0, 1.86, 0), Vector3(0.42, 0.30, 0.36), MATS["stone_dark"])
 	# excavation tools: shovels and a rope coil by the crates
-	for tx in [5.7, 5.95]:
-		beam(self, Vector3(tx, 0.05, 14.0), Vector3(tx + 0.35, 1.25, 14.45), 0.035, MATS["wood"])
-		boxm(self, Vector3(tx - 0.04, 0.10, 13.95), Vector3(0.20, 0.28, 0.04), MATS["steel_dark"])
+	for tx in [10.15, 10.4]:
+		beam(self, Vector3(tx, 0.05, 12.25), Vector3(tx + 0.35, 1.25, 11.8), 0.035, MATS["wood"])
+		boxm(self, Vector3(tx - 0.04, 0.10, 12.3), Vector3(0.20, 0.28, 0.04), MATS["steel_dark"])
 	var coil := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.26
 	tm.outer_radius = 0.40
 	tm.material = MATS["rope"]
 	coil.mesh = tm
-	coil.position = Vector3(-5.2, 0.10, 12.55)
+	coil.position = Vector3(-8.2, 0.10, 13.3)
 	coil.rotation.x = PI / 2
 	add_child(coil)
-	for lp in [Vector3(-9.7, 0, 14.45), Vector3(9.7, 0, 12.55), Vector3(-9.7, 0, 10.65), Vector3(4.5, 0, 16.4)]:
+	for lp in [Vector3(7.35, 0, 10.75), Vector3(1.55, 0, 10.75), Vector3(-4.25, 0, 10.75), Vector3(4.45, 0, 17.6)]:
 		_lantern_post(lp, 2.4)
-	for pp in [Vector3(-14.8, 0, 17.5), Vector3(2.0, 0, 20.6), Vector3(-14.8, 0, 9.5), Vector3(15.2, 0, 14.5)]:
+	for pp in [Vector3(-14.8, 0, 17.5), Vector3(-8.0, 0, 21.3), Vector3(-14.8, 0, 9.5), Vector3(15.2, 0, 14.5)]:
 		_palm(pp, rng.randf_range(0.75, 0.95))
 	# ramp up to the boarding platform (west end) + platform south rail
 	_stairs(self, Vector3(-11.0, 0, 15.3), Vector3(-11.0, PLATFORM_Y, 8.3), 1.4)
@@ -14176,7 +14320,7 @@ func _build_alight_platform() -> void:
 	boxm(self, Vector3(0, PLATFORM_Y + 0.015, -2.78), Vector3(25.6, 0.03, 3.65), MATS["wood_deck"])
 	boxm(self, Vector3(0, PLATFORM_Y + 0.035, -1.15), Vector3(25.6, 0.012, 0.16), MATS["white_line"])
 	boxm(self, Vector3(0, PLATFORM_Y + 0.035, -1.50), Vector3(25.6, 0.012, 0.42), MATS["yellow_line"])
-	_build_air_gates(-1.0)
+	_build_air_gates(-1.0, false)  # no alighting gate (item 8)
 	# back fence + canvas canopy on timber posts
 	_fence_segment(-12.8, 12.8, -4.6)
 	for px in [-12.35, -6.0, 0.0, 6.0, 12.35]:
@@ -14269,7 +14413,7 @@ func _build_station() -> void:
 				cylm(lane, Vector3(lx, PLATFORM_Y + 0.03, qz), 0.16, 0.18, 0.06, MATS["stone_dark"])
 		lane.visible = up_extra_car or (ci >= 1 and ci <= 4)
 		gate_lane_roots.append([lane, ci])
-		_merge_subtree(lane, [], true, 90.0)
+		_merge_subtree(lane, [], true, 90.0, true)
 	# expedition stores corner: crates, barrels, rope
 	# crates tucked into the far west corner, clear of the ramp walkway
 	_crate(Vector3(-12.6, PLATFORM_Y, 3.1), 0.78, 0.2)
@@ -14391,7 +14535,7 @@ func _panel_button_enabled(kind: String) -> bool:
 			if state == State.WAIT_ALIGHT_OPEN:
 				return true
 			return phase == Phase.OPEN and state == State.WAIT_GATE and not staged_seats[0].is_empty()
-		"gate_close": return state == State.WAIT_CLOSE or state == State.WAIT_ALIGHT_CLOSE
+		"gate_close": return state == State.WAIT_CLOSE
 		"signal": return state == State.READY and not signal_done
 		"dispatch":
 			if state == State.READY:
@@ -14413,7 +14557,7 @@ func _update_panel_visuals(delta: float) -> void:
 			b["node"].position = b["base"] - b["normal"] * 0.028 * sin(b["press"] * PI)
 	var all_checked := _bars_done(bars) >= _capacity()
 	_panel_mat_set(panel_lamps["gate"], Color(0.85, 0.30, 0.20),
-		1.2 if (gate_target > 0.5 or gate_target_alight > 0.5) else 0.12)
+		1.2 if gate_target > 0.5 else 0.12)
 	_panel_mat_set(panel_lamps["check"], Color(0.95, 0.70, 0.20),
 		1.2 if all_checked else 0.12)
 	var blink := int(Time.get_ticks_msec() / 450) % 2 == 0
@@ -14438,7 +14582,6 @@ func _update_panel_visuals(delta: float) -> void:
 		State.RUNNING: txt = _t("巻き上げ中", "Winding") if pedal_active else (_t("モーター巻き上げ", "Motor lift") if up_motor and in_lift else _t("走行中", "Running"))
 		State.WAIT_ALIGHT_OPEN: txt = _t("降車案内", "Alighting")
 		State.ALIGHTING: txt = _t("降車中", "Alighting")
-		State.WAIT_ALIGHT_CLOSE: txt = _t("ゲート閉", "Close gate")
 	if phase == Phase.PREOPEN and state == State.WAIT_GATE:
 		txt = _t("開園前", "Before open")
 	elif phase == Phase.SUMMARY or phase == Phase.MANAGEMENT:
@@ -14617,10 +14760,10 @@ func _build_bicycle() -> void:
 	boxm(self, Vector3(18.2, 1.16, -1.8), Vector3(1.3, 0.12, 1.3), wood)
 	_wheel(self, housing_top + Vector3(0, 0.05, 0), 0.24, MATS["iron_sprocket"], MATS["bronze_dark"])
 	_lantern_post(Vector3(9.78, PLATFORM_Y, 4.05), 2.3)
-	_merge_subtree(crank_node, pedal_nodes, true, 90.0)
-	_merge_subtree(drum_node, [], true, 90.0)
+	_merge_subtree(crank_node, pedal_nodes, true, 90.0, true, true)
+	_merge_subtree(drum_node, [], true, 90.0, true, true)
 	for pedal in pedal_nodes:
-		_merge_subtree(pedal, [], true, 90.0)
+		_merge_subtree(pedal, [], true, 90.0, true, true)
 	# player avatar (staff uniform + cap), shown only while pedalling
 	avatar = _make_person(Color(0.22, 0.64, 0.60), Color(0.46, 0.36, 0.26),
 		Color(0.94, 0.74, 0.58), Color(0.14, 0.11, 0.09), 2, 1.0)
@@ -14732,7 +14875,7 @@ func _build_stage2_props() -> void:
 	_chain_run(self, Vector3(11.55, PLATFORM_Y + 0.95, 4.55),
 		BIKE_POS + Vector3(0.05, 0.92, -0.68))
 	motor_node.visible = false
-	_merge_subtree(motor_node, [], true)
+	_merge_subtree(motor_node, [], true, 0.0, true)
 	# ride-photo camera on a tripod by the drop, with a flash unit
 	var cam_pos := Vector3(6.1, 0, -18.9)
 	for leg_a in [0.0, 2.1, 4.2]:
@@ -14926,9 +15069,9 @@ func _staff_capacity() -> int:
 
 const STAFF_POST_POS := {
 	"operator": [Vector3(5.05, PLATFORM_Y, 4.15), PI],
-	"guide": [Vector3(8.55, 0, 17.05), 0.7],
+	"guide": [Vector3(10.6, 0, 17.0), 0.7],
 	"complaint": [Vector3(-9.85, PLATFORM_Y, 4.35), PI],
-	"cleaning": [Vector3(-3.55, 0, 12.55), 0.45],
+	"cleaning": [Vector3(-8.2, 0, 10.9), 0.45],
 	"shop": [Vector3(-13.55, 0, 13.15), PI / 2],
 	"maintenance": [Vector3(11.20, PLATFORM_Y, 5.95), -PI / 2],
 	"": [Vector3(-6.2, PLATFORM_Y, 8.25), PI],
@@ -15001,7 +15144,7 @@ func _rebuild_staff_visuals() -> void:
 			person["joints"]["hip_r"]]
 		if person.has("model"):
 			merge_exclude.append(person["model"])
-		_merge_subtree(stand, merge_exclude)
+		_merge_subtree(stand, merge_exclude, true, 0.0, true)
 		_attach_seasonal_outfit(person, look, true)
 		var def: Array = STAFF_POST_POS.get(post, STAFF_POST_POS[""])
 		var base_pos: Vector3 = def[0]
@@ -15141,10 +15284,62 @@ func _fire_photo_flash(slot := 0) -> void:
 		photo_flash_timer = 0.14
 	_capture_ride_photo(slot)
 
+func _make_souvenir_photo(slot: int) -> Image:
+	# illustrated ride-photo card for Web/Android (no readback):
+	# sky gradient, sun, hill silhouette and the coaster track arc
+	var w := 640
+	var h := 360
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y in h:
+		var t := float(y) / float(h)
+		var c := Color(0.45, 0.72, 0.92).lerp(Color(0.98, 0.85, 0.62),
+			pow(t, 1.6))
+		if t > 0.72:
+			c = Color(0.30, 0.48, 0.28).lerp(Color(0.20, 0.36, 0.20),
+				(t - 0.72) / 0.28)
+		img.fill_rect(Rect2i(0, y, w, 1), c)
+	for dy in range(-46, 47):
+		for dx in range(-46, 47):
+			if dx * dx + dy * dy <= 46 * 46:
+				img.set_pixel(520 + dx, 78 + dy, Color(1.0, 0.92, 0.62))
+	# track arc + supports + train blocks
+	for i in 161:
+		var t2 := float(i) / 160.0
+		var x := int(40.0 + t2 * 560.0)
+		var y := int(250.0 - sin(t2 * PI) * 150.0 - sin(t2 * PI * 3.0) * 22.0)
+		img.fill_rect(Rect2i(x - 2, y - 2, 5, 5), Color(0.25, 0.22, 0.20))
+		if i % 16 == 0:
+			img.fill_rect(Rect2i(x - 1, y, 3, 262 - y),
+				Color(0.38, 0.34, 0.30))
+	var car_c: Color = CAR_COLORS[c_color[slot]]
+	for ci in 4:
+		var t3 := 0.42 + float(ci) * 0.055
+		var cx := int(40.0 + t3 * 560.0)
+		var cy := int(250.0 - sin(t3 * PI) * 150.0
+			- sin(t3 * PI * 3.0) * 22.0)
+		img.fill_rect(Rect2i(cx - 14, cy - 20, 28, 16), car_c)
+		img.fill_rect(Rect2i(cx - 10, cy - 30, 7, 10),
+			Color(0.96, 0.80, 0.64))
+		img.fill_rect(Rect2i(cx + 3, cy - 30, 7, 10),
+			Color(0.88, 0.68, 0.52))
+	img.fill_rect(Rect2i(0, h - 34, w, 34), Color(0.16, 0.13, 0.10))
+	img.fill_rect(Rect2i(0, h - 38, w, 4), Color(0.78, 0.62, 0.30))
+	return img
+
 func _capture_ride_photo(slot: int) -> void:
 	# Batch 2: keep the actual frame as the ride photo. Captured from
 	# the current view at the flash moment, downscaled to 640px wide.
 	if shot_mode > 0 or movie_mode:
+		return
+	if OS.has_feature("web") or OS.has_feature("android"):
+		# blackout fix: viewport get_image() readback on WebGL can
+		# stall / lose the drawing context right after the drop.
+		# Web/Android get a generated souvenir illustration instead
+		# (flash, sale, display and saving all work as before);
+		# desktop keeps the real captured frame.
+		last_photo_tex = ImageTexture.create_from_image(
+			_make_souvenir_photo(slot))
+		last_photo_slot = slot
 		return
 	var img := get_viewport().get_texture().get_image()
 	if img == null or img.is_empty():
@@ -15358,7 +15553,7 @@ func _train2_start_alight() -> void:
 	_plan_after_ride(train2_riders, 0)
 	_merch_roll(train2_riders, train2_photo_taken)
 	_maybe_post_ride_reviews(train2_riders, 0)
-	gate_target_alight = 1.0
+	gate_target = 1.0  # boarding gate opens as the bars rise (item 8)
 	train2_dwell = "alight"
 	train2_timer = 0.0
 	for p in train2_riders:
@@ -15388,18 +15583,18 @@ func _update_train2(delta: float) -> void:
 		train2_timer += delta
 		match train2_dwell:
 			"alight":
-				# circulating guests stay in the park; the gate only needs
-				# everyone off the train and through the alighting gate
+				# circulating guests stay in the park; boarding only
+				# needs everyone off the train and clear of the notch
 				var gone := true
 				for p in train2_riders:
 					if p["phase"] != "gone" and p["node"].global_position.z > -2.75:
 						gone = false
 				if gone or train2_timer > 16.0:
-					gate_target_alight = 0.0
 					train2_riders = []
 					if phase == Phase.OPEN and not queue.is_empty():
 						_train2_start_board()
 					else:
+						gate_target = 0.0
 						train2_dwell = "wait"
 						train2_timer = 0.0
 			"board":
@@ -15498,7 +15693,7 @@ func _car_variant(slot: int) -> String:
 	# by the user, so it follows Lv1 (notch added, capacity unchanged).
 	return "photo" if c_lv[slot] >= 3 else "trolley"
 
-func _build_car_body(car: Node3D, ci: int, slot: int, paint: Material) -> void:
+func _build_car_body(car: Node3D, ci: int, slot: int, paint: Material, paint2: Material = null) -> void:
 	# Rebuildable body under `car` (bars/passengers live on the car
 	# node itself, so swapping prefab level can restyle the body).
 	# Local axes: x = across (world z at station), z = along the car
@@ -15506,6 +15701,7 @@ func _build_car_body(car: Node3D, ci: int, slot: int, paint: Material) -> void:
 	# forward (-z). Side walls have a real cut-out notch on BOTH
 	# sides at the seat row: board from one side, alight the other.
 	# The notch sill top is flush with the platform floor.
+	var accent_m: Material = paint2 if paint2 else paint
 	var photo := _car_variant(slot) == "photo"
 	var body_m: Material = MATS["steel"] if photo else MATS["wood"]
 	var trim_m: Material = MATS["steel_dark"] if photo else MATS["wood_dark"]
@@ -15570,17 +15766,17 @@ func _build_car_body(car: Node3D, ci: int, slot: int, paint: Material) -> void:
 		beam(car, Vector3(sx, 0.44, CAR_NOTCH_Z - CAR_NOTCH_HALF),
 			Vector3(sx, 0.44, CAR_NOTCH_Z + CAR_NOTCH_HALF), 0.028, MATS["black"])
 		# gold expedition emblem on the front panel
-		cylm(car, Vector3(sx * 1.04, 0.30, -0.62), 0.15, 0.15, 0.04, MATS["gold"],
+		cylm(car, Vector3(sx * 1.04, 0.30, -0.62), 0.15, 0.15, 0.04, accent_m,
 			Vector3(0, 0, PI / 2), 20)
 	# front wall: low sloped nose (blueprint trolley / photo car alike),
 	# rear wall full height behind the seat back
 	boxm(car, Vector3(0, 0.45, -1.09), Vector3(1.52, 0.82, 0.07), body_m)
 	var nose := boxm(car, Vector3(0, 0.66, -0.94), Vector3(1.46, 0.07, 0.52), trim_m)
 	nose.rotation.x = -0.42
-	boxm(car, Vector3(0, 0.74, -1.10), Vector3(1.52, 0.12, 0.05), paint)
+	boxm(car, Vector3(0, 0.74, -1.10), Vector3(1.52, 0.12, 0.05), accent_m)
 	boxm(car, Vector3(0, wall_cy, 1.09), Vector3(1.52, wall_h, 0.07), body_m)
 	boxm(car, Vector3(0, top_y + 0.03, 1.09), Vector3(1.56, 0.07, 0.10), trim_m)
-	boxm(car, Vector3(0, 0.74, 1.10), Vector3(1.52, 0.12, 0.05), paint)
+	boxm(car, Vector3(0, 0.74, 1.10), Vector3(1.52, 0.12, 0.05), accent_m)
 	if ci == 0:
 		# timber prow + lantern headlights on the lead car
 		spherem(car, Vector3(0, 0.42, -1.20), 0.66, trim_m, Vector3(1.02, 0.60, 0.52))
@@ -15602,20 +15798,41 @@ func _build_car_body(car: Node3D, ci: int, slot: int, paint: Material) -> void:
 	boxm(car, Vector3(0, 0.82, 0.30), Vector3(0.07, 0.34, 0.5), seat_m)
 	for hx in SEAT_X:
 		boxm(car, Vector3(hx, 1.20, 0.66), Vector3(0.44, 0.20, 0.10), back_m)
-	# bogies: frame, axles, flanged wheels. Wheel tread bottom sits
-	# exactly on the rail top (car-local y=0), so the body visibly
-	# rides on the wheels with a gap under the chassis.
+	# Bogies (reset memo item 9, user photo): three-direction wheel
+	# arrangement wrapping each rail tube, per bogie and per side --
+	# road wheels rolling on TOP of the tube, side-friction wheels
+	# (vertical axle) against its INNER side, up-stop wheels under
+	# its UNDERSIDE, all carried in a dark frame that wraps around
+	# the rail. Car-local rail geometry: tube centre x=+-0.45,
+	# y=-0.055, radius 0.055, top y=0 (body/seats/bars unchanged).
 	for bz in [-0.72, 0.72]:
-		boxm(car, Vector3(0, 0.30, bz), Vector3(1.05, 0.16, 0.62), MATS["black"])
-		for sx2 in [-0.52, 0.52]:
-			boxm(car, Vector3(sx2, 0.20, bz), Vector3(0.07, 0.30, 0.58), MATS["steel_dark"])
+		# top frame under the chassis + cheek plates outside the
+		# rails + bottom bars under the rails (split so the centre
+		# spine / chain channel pass between them)
+		boxm(car, Vector3(0, 0.32, bz), Vector3(1.02, 0.14, 0.60), MATS["black"])
+		for sx2 in [-0.60, 0.60]:
+			boxm(car, Vector3(sx2, -0.08, bz), Vector3(0.06, 0.42, 0.58), MATS["steel_dark"])  # top at y=0.13: road wheels show above it
+		for sx3 in [-0.45, 0.45]:
+			boxm(car, Vector3(sx3, -0.30, bz), Vector3(0.34, 0.06, 0.52), MATS["steel_dark"])
 		for wz in [-0.20, 0.20]:
-			cylm(car, Vector3(0, 0.20, bz + wz), 0.045, 0.045, 0.98, MATS["steel_dark"], Vector3(0, 0, PI / 2), 10)
+			# road-wheel axle across, up-stop axle stubs per side
+			cylm(car, Vector3(0, 0.20, bz + wz), 0.04, 0.04, 1.14, MATS["steel_dark"], Vector3(0, 0, PI / 2), 10)
 			for wx in [-0.45, 0.45]:
-				# tread (r=0.20, bottom at rail top) + inner flange
-				cylm(car, Vector3(wx, 0.20, bz + wz), 0.20, 0.20, 0.075, MATS["steel_dark"], Vector3(0, 0, PI / 2), 24)
-				cylm(car, Vector3(wx * 0.90, 0.20, bz + wz), 0.235, 0.235, 0.03, MATS["steel"], Vector3(0, 0, PI / 2), 24)
-				cylm(car, Vector3(wx * 1.09, 0.20, bz + wz), 0.07, 0.07, 0.04, MATS["gold"], Vector3(0, 0, PI / 2), 14)
+				var sgn := signf(wx)
+				# road wheel: tread bottom exactly on the tube top
+				cylm(car, Vector3(wx, 0.20, bz + wz), 0.20, 0.20, 0.09, MATS["tire"], Vector3(0, 0, PI / 2), 24)
+				cylm(car, Vector3(wx + sgn * 0.055, 0.20, bz + wz), 0.065, 0.065, 0.03, MATS["steel"], Vector3(0, 0, PI / 2), 14)
+				# up-stop wheel: top exactly under the tube bottom
+				# (y=-0.11), red rim like the photo
+				cylm(car, Vector3(wx, -0.24, bz + wz), 0.13, 0.13, 0.08, MATS["red_paint"], Vector3(0, 0, PI / 2), 20)
+				cylm(car, Vector3(wx + sgn * 0.05, -0.24, bz + wz), 0.05, 0.05, 0.03, MATS["steel"], Vector3(0, 0, PI / 2), 12)
+				cylm(car, Vector3(wx + sgn * 0.10, -0.24, bz + wz), 0.032, 0.032, 0.14, MATS["steel_dark"], Vector3(0, 0, PI / 2), 8)
+			# side-friction wheels: vertical axle, horizontal wheel
+			# whose outer edge touches the tube's inner side
+			# (x=+-0.395); centre one radius inboard of that plane
+			for wx2 in [-0.295, 0.295]:
+				cylm(car, Vector3(wx2, -0.055, bz + wz), 0.10, 0.10, 0.07, MATS["tire"], Vector3.ZERO, 20)
+				cylm(car, Vector3(wx2, 0.02, bz + wz), 0.028, 0.028, 0.22, MATS["steel_dark"], Vector3.ZERO, 8)
 
 func _refresh_car_bodies(slot := -1) -> void:
 	# restyle bodies after a prefab level change / save load
@@ -15626,11 +15843,12 @@ func _refresh_car_bodies(slot := -1) -> void:
 		for ch in root.get_children():
 			root.remove_child(ch)
 			ch.queue_free()
-		_build_car_body(root, int(e["ci"]), int(e["slot"]), e["paint"])
-		_merge_subtree(root, [], true)
+		_build_car_body(root, int(e["ci"]), int(e["slot"]), e["paint"], e.get("paint2"))
+		_merge_subtree(root, [], true, 0.0, true)
 
 func _build_train() -> void:
 	car_paint_mats = [[], []]
+	car_paint2_mats = [[], []]
 	_build_one_train(cars, bars, 0)
 	_build_one_train(train2_cars, train2_bars, 0)
 
@@ -15655,6 +15873,16 @@ func _build_one_train(car_list: Array, bar_list: Array, slot: int) -> void:
 			Vector2(4.2, 9.9))
 	car_paint_mats[slot].append(pad_paint)
 	_mark_live(pad_paint)
+	# accent paint for the 2-colour scheme (front/rear stripe + emblem);
+	# -1 in c_car_color2 keeps it equal to the main colour
+	var accent_col0: Color = DECOR_COLORS[c_car_color2[slot]] \
+		if c_car_color2[slot] >= 0 else CAR_COLORS[c_color[slot]]
+	var paint2 := _paint_gentle_mat(accent_col0, 0.34,
+		0.71 + float(slot) * 0.29, true)
+	if slot >= car_paint2_mats.size():
+		car_paint2_mats.resize(slot + 1)
+	car_paint2_mats[slot].append(paint2)
+	_mark_live(paint2)
 	for ci in 6:
 		var car := Node3D.new()
 		add_child(car)
@@ -15663,9 +15891,9 @@ func _build_one_train(car_list: Array, bar_list: Array, slot: int) -> void:
 		var body_root := Node3D.new()
 		car.add_child(body_root)
 		car_body_entries.append({"root": body_root, "ci": ci, "slot": slot,
-			"paint": paint})
-		_build_car_body(body_root, ci, slot, paint)
-		_merge_subtree(body_root, [], true)
+			"paint": paint, "paint2": paint2})
+		_build_car_body(body_root, ci, slot, paint, paint2)
+		_merge_subtree(body_root, [], true, 0.0, true)
 		# per-seat ratcheting lap bars + indicator lamps.
 		# Pivot shaft low at the front of the seat base (below the seat
 		# front edge, ahead of the rider's shins); arms rise beside the
@@ -15741,9 +15969,9 @@ func _build_one_train(car_list: Array, bar_list: Array, slot: int) -> void:
 			_mark_live(lamp_mat)
 			# merge the bar's own parts (ratchet teeth etc.) into a few
 			# meshes so Web stays under the visible-instance limit
-			_merge_subtree(pivot, [], true, 90.0)
+			_merge_subtree(pivot, [], true, 90.0, true, true)
 
-		_merge_subtree(car, car_bar_pivots + [body_root], true)
+		_merge_subtree(car, car_bar_pivots + [body_root], true, 0.0, true, true)
 
 func _joint(parent: Node, pos: Vector3) -> Node3D:
 	var j := Node3D.new()
@@ -15948,6 +16176,7 @@ func _make_person_rocketbox(shirt: Color, pants: Color, skin: Color,
 		ap.seek(randf() * 1.5, true)
 	return {"node": root, "stand": stand, "sit": sit, "joints": joints,
 		"anim": ap, "model": model, "quat": true, "staff": is_staff,
+		"disc": disc,
 		"hair_nodes": [], "lod_far": false, "lod_accum": 0.0}
 
 func _make_person(shirt: Color, pants: Color, skin: Color, hair: Color, style: int, hscale: float) -> Dictionary:
@@ -16998,8 +17227,9 @@ func _guest_give_up(index: int, count_it := true, slot := 0) -> void:
 func _guest_leave(g: Dictionary, slot := 0) -> void:
 	g["phase"] = "walk"
 	g["dest"] = "gone"
-	# back out along the queue to the entrance, then to the promenade
-	var path := _queue_path(slot)
+	# back out along the guest's own lane to its entrance, then to
+	# the promenade (priority guests leave via the VIP lane)
+	var path: Array = _fastpass_path(slot) if g.get("priority", false) else _queue_path(slot)
 	var wp: Array = []
 	var acc := 0.0
 	var pts: Array = []
@@ -17010,7 +17240,7 @@ func _guest_leave(g: Dictionary, slot := 0) -> void:
 	for e in pts:
 		if e[0] < g["queue_d"] - 0.2:
 			wp.append(e[1])
-	wp.append(Vector3(10.5, 0, 21.5) + (C2_OFFSET if slot == 1 else Vector3.ZERO))
+	wp.append(Vector3(12.6 if g.get("priority", false) else 12.8, 0, 21.5) + (C2_OFFSET if slot == 1 else Vector3.ZERO))
 	if slot == 1:
 		wp.append(Vector3(66.5, 0, 21.5))
 	g["wp"] = wp
@@ -17080,8 +17310,9 @@ func _set_coaster_name(slot: int, nm: String) -> bool:
 	return true
 
 func _cycle_coaster_name(slot: int) -> void:
-	var idx := NAME_PRESETS.find(c_name[slot])
-	_set_coaster_name(slot, NAME_PRESETS[(idx + 1) % NAME_PRESETS.size()])
+	var presets: Array = _theme_def(c_theme[slot]).get("names", NAME_PRESETS)
+	var idx := presets.find(c_name[slot])
+	_set_coaster_name(slot, str(presets[(idx + 1) % presets.size()]))
 
 func _set_car_color(slot: int, idx: int) -> void:
 	c_color[slot] = clampi(idx, 0, CAR_COLORS.size() - 1)
@@ -17089,6 +17320,59 @@ func _set_car_color(slot: int, idx: int) -> void:
 	_play_sfx("click", -8.0)
 	_show_message(_t("%d台目の車両色を%sにしました" % [slot + 1, _color_name(c_color[slot])],
 		"Coaster %d colour set to %s" % [slot + 1, _color_name(c_color[slot])]))
+	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
+		_save_game()
+	_refresh_overlay()
+
+func _set_car_color2(slot: int, idx: int) -> void:
+	c_car_color2[slot] = clampi(idx, -1, DECOR_COLORS.size() - 1)
+	_apply_car_colors()
+	_play_sfx("click", -8.0)
+	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
+		_save_game()
+	_refresh_overlay()
+
+func _rail_color_idx(slot: int) -> int:
+	if c_rail_color[slot] >= 0:
+		return c_rail_color[slot]
+	return int(_theme_def(c_theme[slot]).get("rail", -1))
+
+func _support_color_idx(slot: int) -> int:
+	if c_support_color[slot] >= 0:
+		return c_support_color[slot]
+	return int(_theme_def(c_theme[slot]).get("support", -1))
+
+func _rail_mat(slot: int) -> Material:
+	var idx := _rail_color_idx(slot)
+	return MATS["rail"] if idx < 0 else _paint_mat(DECOR_COLORS[idx])
+
+func _support_mat(slot: int, dark := false) -> Material:
+	var idx := _support_color_idx(slot)
+	if idx < 0:
+		return MATS["support_dark"] if dark else MATS["support"]
+	var col: Color = DECOR_COLORS[idx]
+	return _paint_mat(col * 0.72 if dark else col)
+
+func _set_rail_color(slot: int, idx: int) -> void:
+	c_rail_color[slot] = clampi(idx, -1, DECOR_COLORS.size() - 1)
+	if slot == 0:
+		_build_track_mesh()
+	else:
+		_build_c2()
+		_apply_theme_visuals(slot)
+	_play_sfx("click", -8.0)
+	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
+		_save_game()
+	_refresh_overlay()
+
+func _set_support_color(slot: int, idx: int) -> void:
+	c_support_color[slot] = clampi(idx, -1, DECOR_COLORS.size() - 1)
+	if slot == 0:
+		_build_track_mesh()
+	else:
+		_build_c2()
+		_apply_theme_visuals(slot)
+	_play_sfx("click", -8.0)
 	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
 		_save_game()
 	_refresh_overlay()
@@ -17104,24 +17388,1537 @@ func _apply_car_colors() -> void:
 				else:
 					(m as StandardMaterial3D).albedo_color = \
 							CAR_COLORS[c_color[slot]]
+	for slot2 in 2:
+		if slot2 < car_paint2_mats.size():
+			var accent_col: Color = DECOR_COLORS[c_car_color2[slot2]] \
+				if c_car_color2[slot2] >= 0 else CAR_COLORS[c_color[slot2]]
+			for m2 in car_paint2_mats[slot2]:
+				if m2 is ShaderMaterial:
+					(m2 as ShaderMaterial).set_shader_parameter(
+						"tint", accent_col)
+					m2.set_meta("base_tint", accent_col)
+				else:
+					(m2 as StandardMaterial3D).albedo_color = accent_col
+
+# ----- themes (Lv6 decor B案 stage 1) -----
+func _theme_def(id: String) -> Dictionary:
+	for d in THEME_DEFS:
+		if d["id"] == id:
+			return d
+	return THEME_DEFS[0]
+
+func _theme_name(id: String) -> String:
+	var d := _theme_def(id)
+	return str(d["en"]) if lang == "en" else str(d["name"])
+
+func _theme_unlocked(id: String) -> bool:
+	return unlocked_themes.has(id)
+
+func _theme_new_count() -> int:
+	var n := 0
+	for id in unlocked_themes:
+		if id != "ruins":
+			n += 1
+	return n
+
+func _theme_unlock_lv(id: String) -> int:
+	if id == "ruins" or _theme_unlocked(id):
+		return 0
+	return THEME_UNLOCK_LVS[clampi(_theme_new_count(), 0, 5)]
+
+func _theme_unlock_price(id: String) -> int:
+	if id == "ruins" or _theme_unlocked(id):
+		return 0
+	return _pace_price(THEME_UNLOCK_BASE[clampi(_theme_new_count(), 0, 5)])
+
+func _theme_change_price() -> int:
+	return _pace_price(THEME_CHANGE_BASE)
+
+func _theme_selectable(slot: int, id: String) -> Array:
+	# [ok, reason] -- prefab coasters stay ruins; unbuilt themes are
+	# listed with their unlock condition but cannot be chosen yet.
+	var d := _theme_def(id)
+	if c_lv[slot] <= 0:
+		return [false, _t("未建設", "not built")]
+	if not _course_is_custom(slot):
+		return [false, _t("既製コースは遺跡固定（自作で解禁）",
+			"Prefab coasters stay Ruins (custom unlocks themes)")]
+	if not bool(d["built"]):
+		return [false, _t("近日実装（評判 Lv%d で解放予定）" % _theme_unlock_lv(id),
+			"Coming soon (rep Lv%d)" % _theme_unlock_lv(id))]
+	if c_theme[slot] == id:
+		return [false, _t("現在のテーマ", "current theme")]
+	if not _theme_unlocked(id) and unlocked_lv < _theme_unlock_lv(id):
+		return [false, _t("評判 Lv%d で解放（現在 Lv%d）" % [_theme_unlock_lv(id), unlocked_lv],
+			"Unlocks at rep Lv%d" % _theme_unlock_lv(id))]
+	return [true, ""]
+
+func _set_theme(slot: int, id: String, free := false) -> bool:
+	var sel := _theme_selectable(slot, id)
+	if not bool(sel[0]):
+		_play_sfx("denied", -12.0)
+		_show_message(_t("%sテーマは選べません（%s）" % [_theme_name(id), str(sel[1])],
+			"Cannot select %s (%s)" % [_theme_name(id), str(sel[1])]))
+		return false
+	var cost := 0
+	if not free:
+		# first application of a newly unlocked theme is included in the
+		# unlock (the Lv6 free pick really is free); switching between
+		# already-unlocked themes is a paid rebuild.
+		cost = _theme_unlock_price(id) if not _theme_unlocked(id) \
+			else _theme_change_price()
+	if coins < cost:
+		_play_sfx("denied", -12.0)
+		_show_message(_t("コインが足りません（必要 %d）" % cost,
+			"Not enough coins (need %d)" % cost))
+		return false
+	coins -= cost
+	if not _theme_unlocked(id):
+		unlocked_themes.append(id)
+		if _theme_new_count() >= 1:
+			theme_free_used = true
+	c_theme[slot] = id
+	# theme-recommended colours (manual choices afterwards still work;
+	# rail/support manual picks are kept, -1 follows the theme)
+	var d := _theme_def(id)
+	c_color[slot] = int(d["car"])
+	c_car_color2[slot] = int(d["accent"])
+	_apply_theme_visuals(slot)
+	_apply_car_colors()
+	if slot == 0:
+		_build_track_mesh()
+	else:
+		_build_c2()
+		_apply_theme_visuals(slot)
+	_play_sfx("purchase", -5.0)
+	_show_message(_t("%d台目のテーマを「%s」にしました%s（配置済み装飾はそのまま）" % [
+		slot + 1, _theme_name(id),
+		"（%d コイン）" % cost if cost > 0 else "（無料）"],
+		"Coaster %d theme set to %s" % [slot + 1, _theme_name(id)]))
+	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
+		_save_game()
+	_refresh_overlay()
+	return true
+
+func _force_theme_ruins(slot: int) -> void:
+	# back to a prefab course: the theme returns to ruins with it
+	if c_theme[slot] != "ruins":
+		c_theme[slot] = "ruins"
+		_apply_theme_visuals(slot)
+
+func _apply_theme_visuals(slot: int) -> void:
+	if slot == 0 and ruins_root and is_instance_valid(ruins_root):
+		ruins_root.visible = c_theme[0] == "ruins"
+	if slot == 1 and c2_ruins_root and is_instance_valid(c2_ruins_root):
+		c2_ruins_root.visible = c_theme[1] == "ruins"
+	_rebuild_theme_overlay(slot)
+
+func _rebuild_theme_overlay(slot: int) -> void:
+	if theme_roots[slot] == null or not is_instance_valid(theme_roots[slot]):
+		var root := Node3D.new()
+		root.name = "ThemeOverlay%d" % slot
+		add_child(root)
+		theme_roots[slot] = root
+	var root: Node3D = theme_roots[slot]
+	for ch in root.get_children():
+		root.remove_child(ch)
+		ch.queue_free()
+	if c_lv[slot] <= 0:
+		return
+	var off := C2_OFFSET if slot == 1 else Vector3.ZERO
+	match c_theme[slot]:
+		"pirate": _build_pirate_overlay(root, off)
+		"snow": _build_snow_overlay(root, off)
+		"future": _build_future_overlay(root, off)
+		"japanese": _build_japanese_overlay(root, off)
+		"candy": _build_candy_overlay(root, off)
+		"western": _build_western_overlay(root, off)
+		_: return
+	_merge_subtree(root, [], true, 0.0, true)
+
+func _rope_sag(parent: Node, p1: Vector3, p2: Vector3, sag := 0.22) -> void:
+	var prev := p1
+	for i in range(1, 7):
+		var t := float(i) / 6.0
+		var p := p1.lerp(p2, t) + Vector3(0, -sag * 4.0 * t * (1.0 - t), 0)
+		beam(parent, prev, p, 0.028, MATS["rope"], 6)
+		prev = p
+
+func _pennant_string(parent: Node, p1: Vector3, p2: Vector3) -> void:
+	_rope_sag(parent, p1, p2, 0.30)
+	var cols: Array = [MATS["red_paint"], MATS["teal_paint"], MATS["cream"],
+		MATS["yellow"]]
+	for i in range(1, 10):
+		var t := float(i) / 10.0
+		var p := p1.lerp(p2, t) + Vector3(0, -0.30 * 4.0 * t * (1.0 - t) - 0.16, 0)
+		var f := boxm(parent, p, Vector3(0.30, 0.34, 0.03), cols[i % 4])
+		f.rotation.z = 0.12 if i % 2 == 0 else -0.12
+
+func _anchor_at(parent: Node, pos: Vector3, rot_y: float, sc := 1.0) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	var iron: Material = MATS["steel_dark"]
+	cylm(root, Vector3(0, 0.85, 0), 0.055, 0.065, 1.7, iron, Vector3.ZERO, 10)
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.13
+	tor.outer_radius = 0.19
+	tor.material = iron
+	ring.mesh = tor
+	ring.position = Vector3(0, 1.86, 0)
+	root.add_child(ring)
+	cylm(root, Vector3(0, 1.45, 0), 0.045, 0.045, 0.95, MATS["wood_dark"],
+		Vector3(0, 0, PI / 2), 10)
+	for sx in [-1.0, 1.0]:
+		beam(root, Vector3(0, 0.18, 0), Vector3(sx * 0.62, 0.42, 0), 0.055, iron, 8)
+		var fluke := boxm(root, Vector3(sx * 0.68, 0.55, 0),
+			Vector3(0.10, 0.34, 0.22), iron)
+		fluke.rotation.z = -sx * 0.5
+	beam(root, Vector3(0.08, 1.80, 0), Vector3(0.42, 1.05, 0.10), 0.03,
+		MATS["rope"], 6)
+
+func _ship_wheel_at(parent: Node, pos: Vector3, rot_y: float, sc := 1.0) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	for sx in [-0.42, 0.42]:
+		boxm(root, Vector3(sx, 0.45, -0.08), Vector3(0.10, 0.9, 0.10),
+			MATS["wood_dark"])
+	var rim := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.52
+	tor.outer_radius = 0.62
+	tor.material = MATS["wood_dark"]
+	rim.mesh = tor
+	rim.position = Vector3(0, 1.05, 0)
+	root.add_child(rim)
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		beam(root, Vector3(cos(a) * 0.12, 1.05 + sin(a) * 0.12, 0),
+			Vector3(cos(a) * 0.78, 1.05 + sin(a) * 0.78, 0), 0.035,
+			MATS["wood"], 8)
+		spherem(root, Vector3(cos(a) * 0.80, 1.05 + sin(a) * 0.80, 0), 0.055,
+			MATS["gold"])
+	cylm(root, Vector3(0, 1.05, 0), 0.13, 0.13, 0.16, MATS["gold"],
+		Vector3(PI / 2, 0, 0), 14)
+
+func _barrel_at2(parent: Node, pos: Vector3, accent: Material = null) -> void:
+	cylm(parent, pos + Vector3(0, 0.42, 0), 0.30, 0.34, 0.84, _prop_mat(1),
+		Vector3.ZERO, 16)
+	for hy in [0.16, 0.68]:
+		cylm(parent, pos + Vector3(0, hy, 0), 0.345, 0.345, 0.06,
+			accent if accent else MATS["steel_dark"], Vector3.ZERO, 16)
+
+func _crate_at2(parent: Node, pos: Vector3, sc := 0.62, rot_y := 0.0) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	parent.add_child(root)
+	boxm(root, Vector3(0, sc * 0.5, 0), Vector3(sc, sc, sc), _prop_mat(0))
+	for e in [-0.5, 0.5]:
+		boxm(root, Vector3(e * sc, sc * 0.5, sc * 0.51), Vector3(0.09, sc, 0.03),
+			MATS["wood_bench"])
+		boxm(root, Vector3(0, sc * 0.5 + e * sc * 0.92, sc * 0.51),
+			Vector3(sc, 0.09, 0.03), MATS["wood_bench"])
+
+func _pirate_flag(parent: Node, pos: Vector3, w := 1.5) -> void:
+	# black flag with a pale skull disc + crossbones (painted, not gory)
+	var cloth := _flag_cloth_mat(Color(0.16, 0.16, 0.19), Color(0.12, 0.12, 0.14),
+		0.31)
+	boxm(parent, pos + Vector3(w * 0.5, 0, 0), Vector3(w, w * 0.62, 0.04), cloth)
+	cylm(parent, pos + Vector3(w * 0.5, w * 0.08, 0.035), w * 0.17, w * 0.17,
+		0.03, MATS["cream"], Vector3(PI / 2, 0, 0), 18)
+	for sx in [-1.0, 1.0]:
+		spherem(parent, pos + Vector3(w * 0.5 + sx * w * 0.07, w * 0.11, 0.055),
+			w * 0.035, MATS["black"])
+		var bone := boxm(parent, pos + Vector3(w * 0.5, -w * 0.17, 0.04),
+			Vector3(w * 0.52, w * 0.055, 0.025), MATS["cream"])
+		bone.rotation.z = sx * 0.42
+
+func _mast_at(parent: Node, pos: Vector3, h: float, sail := true) -> void:
+	cylm(parent, pos + Vector3(0, h * 0.5, 0), 0.07, 0.11, h, MATS["wood_dark"],
+		Vector3.ZERO, 12)
+	cylm(parent, pos + Vector3(0, h * 0.78, 0), 0.045, 0.045, h * 0.42,
+		MATS["wood_dark"], Vector3(0, 0, PI / 2), 10)
+	cylm(parent, pos + Vector3(0, h * 0.62, 0), 0.34, 0.26, 0.30,
+		MATS["wood"], Vector3.ZERO, 12)  # crow's nest
+	if sail:
+		var s := boxm(parent, pos + Vector3(0, h * 0.60, 0.10),
+			Vector3(h * 0.36, h * 0.30, 0.05), MATS["canvas"])
+		s.rotation.x = 0.06
+		boxm(parent, pos + Vector3(0, h * 0.60, 0.14),
+			Vector3(h * 0.36, h * 0.07, 0.03), MATS["red_paint"])
+	_pirate_flag(parent, pos + Vector3(0.05, h - 0.35, 0), 1.15)
+	for sx in [-1.0, 1.0]:
+		beam(parent, pos + Vector3(0, h * 0.92, 0),
+			pos + Vector3(sx * h * 0.34, 0.15, 0.55), 0.022, MATS["rope"], 6)
+
+func _build_pirate_overlay(root: Node3D, off: Vector3) -> void:
+	# Pirate Port dressing over the existing station / queue / shop.
+	# Nothing here moves gates, seats, bars or platform heights: it is
+	# cladding, sails, signs and props clear of every walking lane.
+	var teal: Material = MATS["teal_paint"]
+	var red: Material = MATS["red_paint"]
+	# --- station: striped sail awning on the queue-side roof edge ---
+	var awn := boxm(root, off + Vector3(0, PLATFORM_Y + 4.62, 9.35),
+		Vector3(25.6, 0.09, 2.1),
+		_awning_canvas_mat(Color(1.30, 0.42, 0.34), Color(0.72, 0.30, 0.24),
+			0.0, 1.05, 0.4, 0.83))
+	awn.rotation.x = 0.42
+	# ship-hull planking + portholes on the platform south face
+	for i in 5:
+		boxm(root, off + Vector3(0, 0.75 + i * 0.52, 9.24),
+			Vector3(24.0, 0.46, 0.07),
+			MATS["wood_dark"] if i % 2 == 0 else MATS["wood"])
+	boxm(root, off + Vector3(0, 3.05, 9.26), Vector3(24.0, 0.22, 0.09), teal)
+	for px in [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0]:
+		cylm(root, off + Vector3(px, 1.85, 9.30), 0.30, 0.30, 0.06,
+			MATS["gold"], Vector3(PI / 2, 0, 0), 18)
+		cylm(root, off + Vector3(px, 1.85, 9.34), 0.22, 0.22, 0.05,
+			MATS["glass"], Vector3(PI / 2, 0, 0), 18)
+	# mast + pirate flag on the station roof (west end, clear of the sign)
+	_mast_at(root, off + Vector3(-9.5, PLATFORM_Y + 4.45, 3.2), 5.6)
+	# anchors flanking the station name sign + pennants over the platform
+	_anchor_at(root, off + Vector3(-6.4, PLATFORM_Y + 3.55, 9.62), 0.0, 0.62)
+	_anchor_at(root, off + Vector3(6.4, PLATFORM_Y + 3.55, 9.62), 0.0, 0.62)
+	_pennant_string(root, off + Vector3(-12.2, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(0, PLATFORM_Y + 4.35, 9.0))
+	_pennant_string(root, off + Vector3(0, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(12.2, PLATFORM_Y + 4.35, 9.0))
+	# ship's wheel on the platform back wall strip (east end, by the map)
+	_ship_wheel_at(root, off + Vector3(11.3, PLATFORM_Y + 0.15, 8.62), PI, 0.9)
+	# --- entrance arch: flag, anchors, rope ---
+	cylm(root, off + Vector3(10.5, 5.55, 18.1), 0.04, 0.05, 1.5,
+		MATS["wood_dark"], Vector3.ZERO, 10)
+	_pirate_flag(root, off + Vector3(10.55, 6.05, 18.1), 1.35)
+	_anchor_at(root, off + Vector3(9.2, 2.55, 18.42), 0.0, 0.8)
+	_anchor_at(root, off + Vector3(11.8, 2.55, 18.42), 0.0, 0.8)
+	_rope_sag(root, off + Vector3(9.2, 3.65, 18.35),
+		off + Vector3(11.8, 3.65, 18.35), 0.18)
+	# --- queue: teal carpet with red borders + rope on the rails ---
+	var carpet := _flag_cloth_mat(Color(0.20, 0.62, 0.62), Color(0.14, 0.45, 0.46),
+		0.53)
+	for seg in [[Vector3(10.8, 0.07, 18.1), Vector3(4.4, 0.03, 1.25)],
+			[Vector3(8.8, 0.07, 14.25), Vector3(1.25, 0.03, 6.6)],
+			[Vector3(-9.6, 0.07, 17.3), Vector3(1.25, 0.03, 3.4)]]:
+		boxm(root, off + seg[0], seg[1], carpet)
+		var horiz: bool = seg[1].x > seg[1].z
+		for sd in [-1.0, 1.0]:
+			var bp: Vector3 = seg[0] + (Vector3(0, 0.012, sd * 0.68) if horiz
+				else Vector3(sd * 0.68, 0.012, 0))
+			var bs: Vector3 = Vector3(seg[1].x, 0.03, 0.12) if horiz \
+				else Vector3(0.12, 0.03, seg[1].z)
+			boxm(root, off + bp, bs, red)
+	_rope_sag(root, off + Vector3(-6.55, 1.02, 17.6),
+		off + Vector3(0.4, 1.02, 17.6), 0.16)
+	_rope_sag(root, off + Vector3(0.4, 1.02, 17.6),
+		off + Vector3(7.35, 1.02, 17.6), 0.16)
+	_rope_sag(root, off + Vector3(-6.55, 1.02, 10.75),
+		off + Vector3(1.55, 1.02, 10.75), 0.16)
+	_rope_sag(root, off + Vector3(1.55, 1.02, 10.75),
+		off + Vector3(9.65, 1.02, 10.75), 0.16)
+	# barrels / crates on the dressing strips outside the lanes
+	_barrel_at2(root, off + Vector3(10.9, 0, 16.55), red)
+	_barrel_at2(root, off + Vector3(-8.35, 0, 15.65), teal)
+	_crate_at2(root, off + Vector3(-8.3, 0, 11.55), 0.62, 0.25)
+	# --- exit shop: pirate sign over the expedition sign, awning, wheel ---
+	var sp := off + Vector3(-17.2, 0, 15.8)
+	boxm(root, sp + Vector3(3.56, 3.32, 0), Vector3(0.14, 0.98, 4.45),
+		MATS["wood_dark"])
+	_carved_text(root, sp + Vector3(3.68, 3.32, 0),
+		_t("海賊用品店", "PIRATE SHOP"), 0.62, PI / 2, null, 4.0, 0.78)
+	var sawn := boxm(root, sp + Vector3(4.05, 2.92, 0), Vector3(2.0, 0.09, 5.3),
+		_awning_canvas_mat(Color(0.30, 0.85, 0.85), Color(0.16, 0.52, 0.54),
+			1.0, 1.05, 0.2, 0.41))
+	sawn.rotation.z = -0.28
+	_ship_wheel_at(root, sp + Vector3(3.55, 0.35, -2.05), PI / 2, 0.85)
+	_anchor_at(root, sp + Vector3(3.55, 0.30, 2.05), PI / 2, 0.85)
+	_barrel_at2(root, off + Vector3(-13.35, 0, 19.15), red)
+	# --- landmark: wrecked pirate ship where the pyramid stood ---
+	var pc := off + Vector3(1.0, 0, -12.5)
+	var pool := cylm(root, pc + Vector3(0, 0.05, 0), 1.0, 1.0, 0.10,
+		MATS["water"], Vector3.ZERO, 28)
+	pool.scale = Vector3(6.4, 1.0, 3.1)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# hull: planked body, raised bow/stern, teal waterline stripe
+	var hull := boxm(root, pc + Vector3(0, 1.05, 0), Vector3(8.6, 1.7, 3.1),
+		MATS["wood_dark"])
+	hull.rotation.z = 0.045
+	boxm(root, pc + Vector3(0, 0.42, 0), Vector3(8.8, 0.34, 3.3), teal)
+	boxm(root, pc + Vector3(0, 1.98, 0), Vector3(8.9, 0.22, 3.35), MATS["wood_deck"])
+	var bow := boxm(root, pc + Vector3(4.85, 1.55, 0), Vector3(1.7, 1.15, 2.2),
+		MATS["wood_dark"])
+	bow.rotation.z = 0.42
+	beam(root, pc + Vector3(5.3, 2.15, 0), pc + Vector3(7.0, 3.15, 0), 0.09,
+		MATS["wood_dark"], 10)  # bowsprit
+	boxm(root, pc + Vector3(-4.35, 2.35, 0), Vector3(1.5, 1.5, 2.9),
+		MATS["wood"])  # stern castle
+	boxm(root, pc + Vector3(-4.35, 3.22, 0), Vector3(1.7, 0.18, 3.1),
+		MATS["wood_dark"])
+	for wz in [-1.0, 0.0, 1.0]:
+		boxm(root, pc + Vector3(-5.12, 2.45, wz), Vector3(0.06, 0.55, 0.55),
+			MATS["glass"])
+	for px2 in [-3.2, -1.6, 0.0, 1.6, 3.2]:
+		cylm(root, pc + Vector3(px2, 1.25, 1.60), 0.21, 0.21, 0.06,
+			MATS["gold"], Vector3(PI / 2, 0, 0), 16)
+	# masts with sails + flags, rigging to bow/stern
+	_mast_at(root, pc + Vector3(1.6, 2.05, 0), 7.4)
+	_mast_at(root, pc + Vector3(-2.6, 2.05, 0), 5.9)
+	beam(root, pc + Vector3(1.6, 8.9, 0), pc + Vector3(6.9, 3.1, 0), 0.025,
+		MATS["rope"], 6)
+	beam(root, pc + Vector3(-2.6, 7.5, 0), pc + Vector3(-5.0, 3.2, 0), 0.025,
+		MATS["rope"], 6)
+	# deck cargo + dock posts in the shallows
+	_barrel_at2(root, pc + Vector3(3.3, 2.09, 0.9), red)
+	_barrel_at2(root, pc + Vector3(3.3, 2.09, -0.15), teal)
+	_crate_at2(root, pc + Vector3(-0.6, 2.09, 1.0), 0.66, 0.3)
+	_anchor_at(root, pc + Vector3(4.9, 0.10, 2.15), 0.5, 1.05)
+	for dx in [-5.5, -2.5, 0.5, 3.5, 6.0]:
+		cylm(root, pc + Vector3(dx, 0.55, 2.75), 0.09, 0.11, 1.5,
+			MATS["bark_post"], Vector3.ZERO, 10)
+	_rope_sag(root, pc + Vector3(-5.5, 1.28, 2.75), pc + Vector3(0.5, 1.28, 2.75),
+		0.18)
+	_rope_sag(root, pc + Vector3(0.5, 1.28, 2.75), pc + Vector3(6.0, 1.28, 2.75),
+		0.18)
+	# lighthouse stub on the far shore of the pool (east, clear of track)
+	var lh := off + Vector3(11.6, 0, -17.8)
+	cylm(root, lh + Vector3(0, 1.5, 0), 0.85, 1.05, 3.0, MATS["cream"],
+		Vector3.ZERO, 18)
+	cylm(root, lh + Vector3(0, 1.5, 0), 0.94, 1.0, 0.75, red, Vector3.ZERO, 18)
+	cylm(root, lh + Vector3(0, 3.35, 0), 0.55, 0.55, 0.7, MATS["lampshade"],
+		Vector3.ZERO, 14)
+	cylm(root, lh + Vector3(0, 3.95, 0), 0.08, 0.72, 0.55, MATS["wood_dark"],
+		Vector3.ZERO, 14)
+
+# ----- shared theme dressing helpers (2026-12-24, five new themes) -----
+# Every overlay reuses the pirate overlay's proven clear spots (station
+# south face, roof west end, sign flanks, entrance arch, queue carpet
+# segments, dressing strips, exit shop, pyramid landmark footprint), so
+# gates / seats / bars / platform heights / walking lanes never move.
+func _glow_mat(col: Color) -> Material:
+	var key := str(col)
+	if _glow_mat_cache.has(key):
+		return _glow_mat_cache[key]
+	var m := _pmat(col, 0.35)
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = 1.35
+	_glow_mat_cache[key] = m
+	return m
+
+func _torus_at(parent: Node, pos: Vector3, inner: float, outer: float,
+		mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = inner
+	tor.outer_radius = outer
+	tor.rings = 24
+	tor.ring_segments = 10
+	tor.material = mat
+	mi.mesh = tor
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+func _theme_carpet(root: Node3D, off: Vector3, carpet: Material,
+		border: Material) -> void:
+	for seg in [[Vector3(10.8, 0.07, 18.1), Vector3(4.4, 0.03, 1.25)],
+			[Vector3(8.8, 0.07, 14.25), Vector3(1.25, 0.03, 6.6)],
+			[Vector3(-9.6, 0.07, 17.3), Vector3(1.25, 0.03, 3.4)]]:
+		boxm(root, off + seg[0], seg[1], carpet)
+		var horiz: bool = seg[1].x > seg[1].z
+		for sd in [-1.0, 1.0]:
+			var bp: Vector3 = seg[0] + (Vector3(0, 0.012, sd * 0.68) if horiz
+				else Vector3(sd * 0.68, 0.012, 0))
+			var bs: Vector3 = Vector3(seg[1].x, 0.03, 0.12) if horiz \
+				else Vector3(0.12, 0.03, seg[1].z)
+			boxm(root, off + bp, bs, border)
+
+func _theme_queue_ropes(root: Node3D, off: Vector3) -> void:
+	_rope_sag(root, off + Vector3(-6.55, 1.02, 17.6),
+		off + Vector3(0.4, 1.02, 17.6), 0.16)
+	_rope_sag(root, off + Vector3(0.4, 1.02, 17.6),
+		off + Vector3(7.35, 1.02, 17.6), 0.16)
+	_rope_sag(root, off + Vector3(-6.55, 1.02, 10.75),
+		off + Vector3(1.55, 1.02, 10.75), 0.16)
+	_rope_sag(root, off + Vector3(1.55, 1.02, 10.75),
+		off + Vector3(9.65, 1.02, 10.75), 0.16)
+
+func _bulb_string(parent: Node, p1: Vector3, p2: Vector3, mats: Array,
+		n := 9, r := 0.09) -> void:
+	_rope_sag(parent, p1, p2, 0.30)
+	for i in range(1, n):
+		var t := float(i) / float(n)
+		var p := p1.lerp(p2, t) + Vector3(0, -0.30 * 4.0 * t * (1.0 - t) - r, 0)
+		spherem(parent, p, r, mats[i % mats.size()])
+
+func _station_face(root: Node3D, off: Vector3, mat_a: Material,
+		mat_b: Material, stripe: Material, frame: Material,
+		window_mat: Material, square := false) -> void:
+	for i in 5:
+		boxm(root, off + Vector3(0, 0.75 + i * 0.52, 9.24),
+			Vector3(24.0, 0.46, 0.07), mat_a if i % 2 == 0 else mat_b)
+	boxm(root, off + Vector3(0, 3.05, 9.26), Vector3(24.0, 0.22, 0.09), stripe)
+	for px in [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0]:
+		if square:
+			boxm(root, off + Vector3(px, 1.85, 9.30), Vector3(0.72, 0.72, 0.06), frame)
+			boxm(root, off + Vector3(px, 1.85, 9.34), Vector3(0.56, 0.56, 0.05),
+				window_mat)
+			boxm(root, off + Vector3(px, 1.85, 9.37), Vector3(0.06, 0.56, 0.03), frame)
+			boxm(root, off + Vector3(px, 1.85, 9.37), Vector3(0.56, 0.06, 0.03), frame)
+		else:
+			cylm(root, off + Vector3(px, 1.85, 9.30), 0.30, 0.30, 0.06,
+				frame, Vector3(PI / 2, 0, 0), 18)
+			cylm(root, off + Vector3(px, 1.85, 9.34), 0.22, 0.22, 0.05,
+				window_mat, Vector3(PI / 2, 0, 0), 18)
+
+func _shop_sign(root: Node3D, off: Vector3, jp: String, en: String,
+		board: Material) -> Vector3:
+	var sp := off + Vector3(-17.2, 0, 15.8)
+	boxm(root, sp + Vector3(3.56, 3.32, 0), Vector3(0.14, 0.98, 4.45), board)
+	_carved_text(root, sp + Vector3(3.68, 3.32, 0), _t(jp, en), 0.62,
+		PI / 2, null, 4.0, 0.78)
+	return sp
+
+func _gable(parent: Node, pos: Vector3, w: float, d: float, h: float,
+		mat: Material, thick := 0.14) -> void:
+	# ridge along X, pos = centre of the eaves rectangle
+	var slope := sqrt(h * h + (d * 0.5) * (d * 0.5)) + 0.25
+	var ang := atan2(h, d * 0.5)
+	for sd in [-1.0, 1.0]:
+		var slab := boxm(parent, pos + Vector3(0, h * 0.5, sd * d * 0.25),
+			Vector3(w, thick, slope), mat)
+		slab.rotation.x = sd * ang
+	boxm(parent, pos + Vector3(0, h + 0.05, 0), Vector3(w, 0.16, 0.30), mat)
+
+func _pine_at(parent: Node, pos: Vector3, h: float, snow := false) -> void:
+	cylm(parent, pos + Vector3(0, h * 0.14, 0), 0.07, 0.11, h * 0.28,
+		MATS["bark_post"], Vector3.ZERO, 10)
+	for i in 3:
+		var t := float(i)
+		var r := h * (0.30 - t * 0.07)
+		var y := h * (0.36 + t * 0.24)
+		cylm(parent, pos + Vector3(0, y, 0), 0.03, r, h * 0.42,
+			MATS["conifer"], Vector3.ZERO, 14)
+		if snow:
+			cylm(parent, pos + Vector3(0, y + h * 0.10, 0), 0.03, r * 0.72,
+				h * 0.30, MATS["white_paint"], Vector3.ZERO, 14)
+
+func _snowman_at(parent: Node, pos: Vector3, sc: float,
+		accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	spherem(root, Vector3(0, 0.48, 0), 0.52, MATS["white_paint"],
+		Vector3(1, 0.92, 1))
+	spherem(root, Vector3(0, 1.22, 0), 0.38, MATS["white_paint"])
+	spherem(root, Vector3(0, 1.78, 0), 0.27, MATS["white_paint"])
+	_torus_at(root, Vector3(0, 1.52, 0), 0.20, 0.30, accent,
+		Vector3(PI / 2, 0, 0))
+	boxm(root, Vector3(0.16, 1.28, 0.30), Vector3(0.16, 0.42, 0.05), accent)
+	var nose := cylm(root, Vector3(0, 1.76, 0.36), 0.0, 0.055, 0.30,
+		MATS["orange"], Vector3(PI / 2, 0, 0), 10)
+	for sx in [-0.09, 0.09]:
+		spherem(root, Vector3(sx, 1.86, 0.24), 0.035, MATS["black"])
+	for by in [1.30, 1.12]:
+		spherem(root, Vector3(0, by, 0.36), 0.045, MATS["black"])
+	for sx in [-1.0, 1.0]:
+		beam(root, Vector3(sx * 0.34, 1.30, 0), Vector3(sx * 0.82, 1.62, 0.05),
+			0.035, MATS["bark_post"], 7)
+	cylm(root, Vector3(0, 2.10, 0), 0.20, 0.20, 0.24, MATS["black"],
+		Vector3.ZERO, 14)
+	cylm(root, Vector3(0, 1.99, 0), 0.31, 0.31, 0.05, MATS["black"],
+		Vector3.ZERO, 14)
+
+func _skis_at(parent: Node, pos: Vector3, rot_y: float, sc: float,
+		mat_a: Material, mat_b: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	for i in 2:
+		var sx := -0.16 + float(i) * 0.32
+		var ski := boxm(root, Vector3(sx, 0.85, 0), Vector3(0.11, 1.75, 0.04),
+			mat_a if i == 0 else mat_b)
+		ski.rotation.x = -0.10
+		var tip := boxm(root, Vector3(sx, 1.76, 0.10), Vector3(0.11, 0.28, 0.04),
+			mat_a if i == 0 else mat_b)
+		tip.rotation.x = -0.65
+		boxm(root, Vector3(sx, 0.72, 0.06), Vector3(0.16, 0.10, 0.10),
+			MATS["steel_dark"])
+	for sx in [-0.42, 0.42]:
+		beam(root, Vector3(sx, 0.02, 0.10), Vector3(sx, 1.35, -0.04), 0.022,
+			MATS["steel"], 7)
+		spherem(root, Vector3(sx, 1.38, -0.04), 0.05, MATS["red_paint"])
+
+func _firewood_at(parent: Node, pos: Vector3, rot_y: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	parent.add_child(root)
+	var rows := [4, 3, 2]
+	for r in 3:
+		for i in rows[r]:
+			var lx := (float(i) - float(rows[r] - 1) * 0.5) * 0.30
+			cylm(root, Vector3(lx, 0.16 + r * 0.27, 0), 0.14, 0.14, 0.85,
+				MATS["bark_log"], Vector3(PI / 2, 0, 0), 12)
+			cylm(root, Vector3(lx, 0.16 + r * 0.27, 0.44), 0.115, 0.115, 0.03,
+				MATS["wood"], Vector3(PI / 2, 0, 0), 12)
+
+func _sled_at(parent: Node, pos: Vector3, rot_y: float, sc: float,
+		accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	for sz in [-0.34, 0.34]:
+		boxm(root, Vector3(0, 0.10, sz), Vector3(1.55, 0.07, 0.08),
+			MATS["steel_dark"])
+		var curl := boxm(root, Vector3(0.86, 0.22, sz), Vector3(0.34, 0.07, 0.08),
+			MATS["steel_dark"])
+		curl.rotation.z = 0.65
+		for lx in [-0.55, 0.0, 0.55]:
+			boxm(root, Vector3(lx, 0.28, sz), Vector3(0.08, 0.32, 0.08),
+				MATS["wood_dark"])
+	for i in 5:
+		boxm(root, Vector3(-0.62 + i * 0.31, 0.47, 0), Vector3(0.24, 0.06, 0.85),
+			MATS["wood"])
+	boxm(root, Vector3(-0.18, 0.56, 0), Vector3(0.85, 0.12, 0.72), accent)
+	_rope_sag(root, Vector3(0.78, 0.38, -0.3), Vector3(1.25, 0.30, 0), 0.08)
+	_rope_sag(root, Vector3(0.78, 0.38, 0.3), Vector3(1.25, 0.30, 0), 0.08)
+
+func _torii_at(parent: Node, pos: Vector3, rot_y: float, sc: float,
+		mat: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	for sx in [-0.85, 0.85]:
+		cylm(root, Vector3(sx, 1.15, 0), 0.11, 0.13, 2.3, mat, Vector3.ZERO, 14)
+		cylm(root, Vector3(sx, 0.10, 0), 0.20, 0.24, 0.20, MATS["stone_dark"],
+			Vector3.ZERO, 12)
+	var top := boxm(root, Vector3(0, 2.48, 0), Vector3(2.75, 0.20, 0.24), mat)
+	boxm(root, Vector3(0, 2.62, 0), Vector3(2.85, 0.09, 0.30), MATS["wood_dark"])
+	boxm(root, Vector3(0, 2.05, 0), Vector3(2.05, 0.15, 0.18), mat)
+	boxm(root, Vector3(0, 2.27, 0), Vector3(0.16, 0.34, 0.16), mat)
+
+func _stone_lantern_at(parent: Node, pos: Vector3, sc: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	boxm(root, Vector3(0, 0.10, 0), Vector3(0.62, 0.20, 0.62), MATS["stone_dark"])
+	cylm(root, Vector3(0, 0.62, 0), 0.13, 0.16, 0.85, MATS["stone"],
+		Vector3.ZERO, 12)
+	boxm(root, Vector3(0, 1.12, 0), Vector3(0.56, 0.12, 0.56), MATS["stone_dark"])
+	boxm(root, Vector3(0, 1.42, 0), Vector3(0.44, 0.48, 0.44), MATS["stone"])
+	boxm(root, Vector3(0, 1.42, 0.20), Vector3(0.26, 0.30, 0.08),
+		MATS["lampshade"])
+	boxm(root, Vector3(0, 1.42, -0.20), Vector3(0.26, 0.30, 0.08),
+		MATS["lampshade"])
+	cylm(root, Vector3(0, 1.82, 0), 0.04, 0.52, 0.34, MATS["stone_dark"],
+		Vector3.ZERO, 4)
+	spherem(root, Vector3(0, 2.06, 0), 0.11, MATS["stone"])
+
+func _taiko_at(parent: Node, pos: Vector3, rot_y: float, sc: float,
+		accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	for sx in [-0.42, 0.42]:
+		var leg := boxm(root, Vector3(sx, 0.34, 0), Vector3(0.10, 0.72, 0.55),
+			MATS["wood_dark"])
+		leg.rotation.z = sx * 0.35
+	cylm(root, Vector3(0, 1.02, 0), 0.56, 0.56, 0.52, accent,
+		Vector3(PI / 2, 0, 0), 22)
+	for sz in [-0.27, 0.27]:
+		cylm(root, Vector3(0, 1.02, sz), 0.48, 0.48, 0.04, MATS["cream"],
+			Vector3(PI / 2, 0, 0), 22)
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			spherem(root, Vector3(cos(a) * 0.52, 1.02 + sin(a) * 0.52, sz * 1.04),
+				0.035, MATS["black"])
+	for sx in [-0.30, 0.30]:
+		beam(root, Vector3(sx, 0.62, 0.48), Vector3(sx * 0.6, 1.12, 0.34),
+			0.03, MATS["wood"], 7)
+
+func _candy_cane_at(parent: Node, pos: Vector3, h: float, sc: float,
+		mat_a: Material, mat_b: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	var segs := 7
+	for i in segs:
+		cylm(root, Vector3(0, h * (float(i) + 0.5) / float(segs), 0),
+			0.085, 0.085, h / float(segs) + 0.012,
+			mat_a if i % 2 == 0 else mat_b, Vector3.ZERO, 12)
+	var prev := Vector3(0, h, 0)
+	for i in range(1, 7):
+		var a := PI * float(i) / 6.0
+		var p := Vector3(0.34 - cos(a) * 0.34, h + sin(a) * 0.34, 0)
+		beam(root, prev, p, 0.085, mat_a if i % 2 == 0 else mat_b, 10)
+		prev = p
+
+func _lollipop_at(parent: Node, pos: Vector3, h: float, sc: float,
+		mat_a: Material, mat_b: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	cylm(root, Vector3(0, h * 0.5, 0), 0.045, 0.055, h, MATS["cream"],
+		Vector3.ZERO, 10)
+	cylm(root, Vector3(0, h + 0.42, 0), 0.46, 0.46, 0.13, mat_a,
+		Vector3(PI / 2, 0, 0), 24)
+	_torus_at(root, Vector3(0, h + 0.42, 0.075), 0.20, 0.31, mat_b)
+	_torus_at(root, Vector3(0, h + 0.42, 0.08), 0.02, 0.11, mat_b)
+	_torus_at(root, Vector3(0, h + 0.42, -0.075), 0.20, 0.31, mat_b)
+
+func _cupcake_at(parent: Node, pos: Vector3, sc: float,
+		frost: Material, accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	cylm(root, Vector3(0, 0.34, 0), 0.52, 0.38, 0.68, accent, Vector3.ZERO, 18)
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		boxm(root, Vector3(cos(a) * 0.47, 0.34, sin(a) * 0.47),
+			Vector3(0.07, 0.62, 0.07), MATS["cream"])
+	spherem(root, Vector3(0, 0.82, 0), 0.54, frost, Vector3(1, 0.62, 1))
+	spherem(root, Vector3(0, 1.10, 0), 0.38, frost, Vector3(1, 0.68, 1))
+	spherem(root, Vector3(0, 1.34, 0), 0.22, frost, Vector3(1, 0.75, 1))
+	spherem(root, Vector3(0, 1.58, 0), 0.13, MATS["red_paint"])
+	beam(root, Vector3(0, 1.66, 0), Vector3(0.14, 1.86, 0), 0.02,
+		MATS["bark_post"], 6)
+	for i in 10:
+		var a2 := TAU * float(i) / 10.0 + 0.3
+		spherem(root, Vector3(cos(a2) * 0.42, 0.98, sin(a2) * 0.42), 0.045,
+			[MATS["yellow"], MATS["teal_paint"], MATS["red_paint"]][i % 3])
+
+func _cactus_at(parent: Node, pos: Vector3, sc: float,
+		accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	var green: Material = _paint_mat(Color(0.24, 0.52, 0.30))
+	cylm(root, Vector3(0, 0.85, 0), 0.24, 0.28, 1.7, green, Vector3.ZERO, 14)
+	spherem(root, Vector3(0, 1.72, 0), 0.24, green, Vector3(1, 0.8, 1))
+	for sx in [-1.0, 1.0]:
+		beam(root, Vector3(sx * 0.22, 1.05, 0), Vector3(sx * 0.55, 1.05, 0),
+			0.13, green, 10)
+		cylm(root, Vector3(sx * 0.55, 1.32, 0), 0.13, 0.14, 0.62, green,
+			Vector3.ZERO, 12)
+		spherem(root, Vector3(sx * 0.55, 1.64, 0), 0.13, green,
+			Vector3(1, 0.8, 1))
+	spherem(root, Vector3(0, 1.98, 0), 0.11, accent)
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		spherem(root, Vector3(cos(a) * 0.13, 1.93, sin(a) * 0.13), 0.07, accent)
+
+func _robot_at(parent: Node, pos: Vector3, rot_y: float, sc: float,
+		accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	cylm(root, Vector3(0, 0.16, 0), 0.34, 0.40, 0.32, MATS["steel_dark"],
+		Vector3.ZERO, 16)
+	_torus_at(root, Vector3(0, 0.34, 0), 0.30, 0.38, accent,
+		Vector3(PI / 2, 0, 0))
+	var body := spherem(root, Vector3(0, 0.78, 0), 0.42, MATS["white_paint"],
+		Vector3(1, 1.08, 0.92))
+	boxm(root, Vector3(0, 0.82, 0.36), Vector3(0.44, 0.34, 0.08), MATS["glass"])
+	spherem(root, Vector3(0, 0.82, 0.42), 0.09, accent)
+	spherem(root, Vector3(0, 1.42, 0), 0.34, MATS["white_paint"],
+		Vector3(1.12, 0.88, 0.95))
+	boxm(root, Vector3(0, 1.44, 0.28), Vector3(0.52, 0.30, 0.10),
+		MATS["steel_dark"])
+	for sx in [-0.13, 0.13]:
+		spherem(root, Vector3(sx, 1.48, 0.34), 0.065, accent)
+	boxm(root, Vector3(0, 1.34, 0.34), Vector3(0.18, 0.035, 0.03), accent)
+	for sx in [-0.40, 0.40]:
+		cylm(root, Vector3(sx, 1.42, 0), 0.09, 0.09, 0.08, accent,
+			Vector3(0, 0, PI / 2), 12)
+		beam(root, Vector3(sx * 0.95, 0.92, 0), Vector3(sx * 1.45, 0.62, 0.12),
+			0.07, MATS["steel"], 10)
+		spherem(root, Vector3(sx * 1.48, 0.60, 0.13), 0.10, MATS["white_paint"])
+	beam(root, Vector3(0, 1.70, 0), Vector3(0, 2.02, 0), 0.025,
+		MATS["steel"], 7)
+	spherem(root, Vector3(0, 2.08, 0), 0.075, accent)
+
+func _build_snow_overlay(root: Node3D, off: Vector3) -> void:
+	# Snow Lodge: log walls, snow-loaded roof, warm windows, skis.
+	var snow: Material = MATS["white_paint"]
+	var red: Material = MATS["red_paint"]
+	var roof := boxm(root, off + Vector3(0, PLATFORM_Y + 4.66, 9.35),
+		Vector3(25.6, 0.34, 2.3), snow)
+	roof.rotation.x = 0.42
+	var roof_under := boxm(root, off + Vector3(0, PLATFORM_Y + 4.48, 9.30),
+		Vector3(25.6, 0.10, 2.1), MATS["wood_dark"])
+	roof_under.rotation.x = 0.42
+	for i in 13:
+		cylm(root, off + Vector3(-12.0 + i * 2.0, PLATFORM_Y + 4.02, 10.28),
+			0.055, 0.0, 0.42 + 0.10 * float(i % 3),
+			_glow_mat(Color(0.75, 0.88, 0.98)), Vector3.ZERO, 8)
+	_station_face(root, off, MATS["bark_log"], MATS["wood"], red,
+		MATS["wood_dark"], MATS["lampshade"])
+	# chimney + smoke on the station roof west end
+	boxm(root, off + Vector3(-9.5, PLATFORM_Y + 5.15, 3.2),
+		Vector3(0.95, 1.5, 0.95), MATS["stone"])
+	boxm(root, off + Vector3(-9.5, PLATFORM_Y + 5.98, 3.2),
+		Vector3(1.15, 0.18, 1.15), snow)
+	for i in 4:
+		spherem(root, off + Vector3(-9.5 + i * 0.34, PLATFORM_Y + 6.45 + i * 0.42,
+			3.2), 0.30 + i * 0.13, MATS["cream"], Vector3(1, 0.82, 1))
+	_skis_at(root, off + Vector3(-6.4, PLATFORM_Y + 3.45, 9.62), 0.0, 0.72,
+		red, MATS["teal_paint"])
+	_skis_at(root, off + Vector3(6.4, PLATFORM_Y + 3.45, 9.62), 0.0, 0.72,
+		MATS["teal_paint"], red)
+	var bulbs: Array = [MATS["lampshade"], red, MATS["cream"]]
+	_bulb_string(root, off + Vector3(-12.2, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(0, PLATFORM_Y + 4.35, 9.0), bulbs)
+	_bulb_string(root, off + Vector3(0, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(12.2, PLATFORM_Y + 4.35, 9.0), bulbs)
+	_sled_at(root, off + Vector3(11.3, PLATFORM_Y + 0.12, 8.62), -PI / 2, 0.95, red)
+	# entrance arch: snow cap, wreaths, hanging lanterns
+	boxm(root, off + Vector3(10.5, 5.02, 18.1), Vector3(3.4, 0.30, 0.85), snow)
+	for px in [9.2, 11.8]:
+		_torus_at(root, off + Vector3(px, 3.15, 18.42), 0.30, 0.46,
+			MATS["conifer"])
+		for i in 6:
+			var a := TAU * float(i) / 6.0
+			spherem(root, off + Vector3(px + cos(a) * 0.38, 3.15 + sin(a) * 0.38,
+				18.52), 0.06, red)
+		_lantern_post(off + Vector3(px, 2.30, 18.42), 0.55, root)
+	_bulb_string(root, off + Vector3(9.2, 4.55, 18.35),
+		off + Vector3(11.8, 4.55, 18.35), bulbs, 7, 0.08)
+	# queue: deep-red carpet, cream border, garland ropes, firewood
+	_theme_carpet(root, off,
+		_flag_cloth_mat(Color(0.72, 0.24, 0.22), Color(0.52, 0.18, 0.17), 0.61),
+		MATS["cream"])
+	_theme_queue_ropes(root, off)
+	_firewood_at(root, off + Vector3(10.9, 0, 16.55), 0.3)
+	_firewood_at(root, off + Vector3(-8.35, 0, 15.65), -0.2)
+	_sled_at(root, off + Vector3(-8.3, 0.02, 11.55), 0.5, 0.9,
+		MATS["teal_paint"])
+	# exit shop
+	var sp := _shop_sign(root, off, "雪山用品店", "SNOW SHOP", MATS["wood_dark"])
+	var sawn := boxm(root, sp + Vector3(4.05, 2.95, 0), Vector3(2.0, 0.30, 5.3),
+		snow)
+	sawn.rotation.z = -0.28
+	_skis_at(root, sp + Vector3(3.55, 0.25, -2.05), PI / 2, 1.0, red,
+		MATS["yellow"])
+	_lantern_post(sp + Vector3(3.55, 0.30, 2.05), 1.7, root)
+	_firewood_at(root, off + Vector3(-13.35, 0, 19.15), 0.9)
+	# landmark: big lodge where the pyramid stood
+	var pc := off + Vector3(1.0, 0, -12.5)
+	var ground := cylm(root, pc + Vector3(0, 0.05, 0), 1.0, 1.0, 0.10, snow,
+		Vector3.ZERO, 28)
+	ground.scale = Vector3(6.6, 1.0, 3.4)
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boxm(root, pc + Vector3(0, 0.45, 0), Vector3(8.4, 0.9, 3.4), MATS["stone"])
+	for i in 4:
+		boxm(root, pc + Vector3(0, 1.18 + i * 0.52, 0), Vector3(8.0, 0.48, 3.1),
+			MATS["bark_log"] if i % 2 == 0 else MATS["wood_dark"])
+	boxm(root, pc + Vector3(0, 3.32, 0), Vector3(8.3, 0.24, 3.35), red)
+	_gable(root, pc + Vector3(0, 3.42, 0), 9.2, 4.3, 1.9, MATS["wood_dark"], 0.16)
+	_gable(root, pc + Vector3(0, 3.60, 0), 9.3, 4.35, 1.9, snow, 0.22)
+	for px in [-3.0, -1.0, 1.6, 3.4]:
+		boxm(root, pc + Vector3(px, 2.05, 1.58), Vector3(0.85, 0.95, 0.08),
+			MATS["wood_dark"])
+		boxm(root, pc + Vector3(px, 2.05, 1.63), Vector3(0.68, 0.78, 0.05),
+			MATS["lampshade"])
+	boxm(root, pc + Vector3(0.3, 1.65, 1.60), Vector3(1.05, 2.0, 0.10), red)
+	spherem(root, pc + Vector3(0.68, 1.65, 1.68), 0.07, MATS["gold"])
+	_torus_at(root, pc + Vector3(0.3, 2.95, 1.66), 0.24, 0.38, MATS["conifer"])
+	for px in [-3.8, 3.8]:
+		cylm(root, pc + Vector3(px, 1.55, 2.15), 0.09, 0.11, 3.1,
+			MATS["bark_post"], Vector3.ZERO, 10)
+	boxm(root, pc + Vector3(0, 3.18, 2.15), Vector3(8.2, 0.18, 0.30),
+		MATS["wood_dark"])
+	boxm(root, pc + Vector3(2.9, 5.55, -0.4), Vector3(0.85, 1.6, 0.85),
+		MATS["stone"])
+	for i in 3:
+		spherem(root, pc + Vector3(2.9 + i * 0.36, 6.65 + i * 0.44, -0.4),
+			0.32 + i * 0.13, MATS["cream"], Vector3(1, 0.82, 1))
+	_pine_at(root, pc + Vector3(-5.6, 0, 1.6), 4.6, true)
+	_pine_at(root, pc + Vector3(5.9, 0, 1.2), 3.8, true)
+	_pine_at(root, pc + Vector3(-4.9, 0, -1.9), 3.2, true)
+	_firewood_at(root, pc + Vector3(4.7, 0, 2.2), 0.2)
+	_sled_at(root, pc + Vector3(-3.4, 0.02, 2.45), 0.35, 1.0, red)
+	# snowman on the far shore (lighthouse spot)
+	_snowman_at(root, off + Vector3(11.6, 0, -17.8), 1.25, red)
+	_pine_at(root, off + Vector3(13.4, 0, -16.6), 3.4, true)
+
+func _build_future_overlay(root: Node3D, off: Vector3) -> void:
+	# Future City: white shell, glass, cyan/magenta neon (emissive only,
+	# no extra lights), holo rings and a small service robot.
+	var cyan: Material = _glow_mat(Color(0.25, 0.90, 0.95))
+	var magenta: Material = _glow_mat(Color(0.95, 0.40, 0.85))
+	var shell: Material = MATS["white_paint"]
+	var canopy := boxm(root, off + Vector3(0, PLATFORM_Y + 4.62, 9.35),
+		Vector3(25.6, 0.14, 2.2), shell)
+	canopy.rotation.x = 0.30
+	var edge := boxm(root, off + Vector3(0, PLATFORM_Y + 4.28, 10.32),
+		Vector3(25.6, 0.15, 0.12), cyan)
+	edge.rotation.x = 0.30
+	_station_face(root, off, MATS["facade2"], MATS["concrete"], cyan,
+		MATS["steel"], MATS["glass"])
+	for px in [-8.0, 0.0, 8.0]:
+		boxm(root, off + Vector3(px, 2.62, 9.34), Vector3(3.2, 0.07, 0.05),
+			magenta)
+	# antenna + dish on the station roof west end
+	cylm(root, off + Vector3(-9.5, PLATFORM_Y + 6.1, 3.2), 0.04, 0.07, 3.4,
+		MATS["steel"], Vector3.ZERO, 10)
+	for i in 3:
+		_torus_at(root, off + Vector3(-9.5, PLATFORM_Y + 5.5 + i * 0.55, 3.2),
+			0.34 - i * 0.08, 0.42 - i * 0.08, cyan if i % 2 == 0 else magenta,
+			Vector3(PI / 2, 0, 0))
+	spherem(root, off + Vector3(-9.5, PLATFORM_Y + 7.95, 3.2), 0.14,
+		_glow_mat(Color(1.0, 0.30, 0.28)))
+	var dish := spherem(root, off + Vector3(-8.2, PLATFORM_Y + 5.3, 3.2), 0.85,
+		shell, Vector3(1, 1, 0.32))
+	dish.rotation.x = -0.7
+	beam(root, off + Vector3(-8.2, PLATFORM_Y + 5.3, 3.55),
+		off + Vector3(-8.2, PLATFORM_Y + 5.85, 4.05), 0.03, MATS["steel_dark"], 7)
+	spherem(root, off + Vector3(-8.2, PLATFORM_Y + 5.88, 4.08), 0.08, cyan)
+	# holo rings flanking the station name sign
+	for sx in [-6.4, 6.4]:
+		_torus_at(root, off + Vector3(sx, PLATFORM_Y + 4.15, 9.62), 0.42, 0.54,
+			cyan if sx < 0 else magenta)
+		_torus_at(root, off + Vector3(sx, PLATFORM_Y + 4.15, 9.66), 0.16, 0.24,
+			magenta if sx < 0 else cyan)
+		spherem(root, off + Vector3(sx, PLATFORM_Y + 4.15, 9.68), 0.09, shell)
+	var neon: Array = [cyan, magenta, MATS["lamp_bulb"]]
+	_bulb_string(root, off + Vector3(-12.2, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(0, PLATFORM_Y + 4.35, 9.0), neon, 13, 0.07)
+	_bulb_string(root, off + Vector3(0, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(12.2, PLATFORM_Y + 4.35, 9.0), neon, 13, 0.07)
+	_robot_at(root, off + Vector3(11.3, PLATFORM_Y + 0.10, 8.62), PI, 0.92, cyan)
+	# entrance arch: neon posts + holo panel on top
+	for px in [9.2, 11.8]:
+		boxm(root, off + Vector3(px, 3.15, 18.42), Vector3(0.14, 1.9, 0.08),
+			cyan if px < 10.5 else magenta)
+		spherem(root, off + Vector3(px, 4.25, 18.42), 0.11, MATS["lamp_bulb"])
+	boxm(root, off + Vector3(10.5, 5.35, 18.1), Vector3(2.5, 1.05, 0.07),
+		MATS["glass"])
+	boxm(root, off + Vector3(10.5, 5.92, 18.1), Vector3(2.6, 0.09, 0.10), cyan)
+	boxm(root, off + Vector3(10.5, 4.78, 18.1), Vector3(2.6, 0.09, 0.10), magenta)
+	_torus_at(root, off + Vector3(10.5, 5.35, 18.18), 0.26, 0.36, cyan)
+	spherem(root, off + Vector3(10.5, 5.35, 18.20), 0.10, magenta)
+	# queue: dark carpet, neon borders, light ropes, charging pods
+	_theme_carpet(root, off,
+		_flag_cloth_mat(Color(0.20, 0.26, 0.48), Color(0.14, 0.18, 0.36), 0.67),
+		cyan)
+	_theme_queue_ropes(root, off)
+	for spot in [Vector3(10.9, 0, 16.55), Vector3(-8.35, 0, 15.65)]:
+		cylm(root, off + spot + Vector3(0, 0.55, 0), 0.34, 0.42, 1.1,
+			shell, Vector3.ZERO, 16)
+		_torus_at(root, off + spot + Vector3(0, 0.92, 0), 0.30, 0.38, cyan,
+			Vector3(PI / 2, 0, 0))
+		spherem(root, off + spot + Vector3(0, 1.22, 0), 0.13, magenta)
+	boxm(root, off + Vector3(-8.3, 0.42, 11.55), Vector3(0.85, 0.84, 0.85),
+		MATS["steel_dark"])
+	boxm(root, off + Vector3(-8.3, 0.88, 11.55), Vector3(0.90, 0.08, 0.90), cyan)
+	# exit shop
+	var sp := _shop_sign(root, off, "未来用品店", "FUTURE SHOP",
+		MATS["steel_dark"])
+	var sawn := boxm(root, sp + Vector3(4.05, 2.92, 0), Vector3(2.0, 0.09, 5.3),
+		MATS["glass"])
+	sawn.rotation.z = -0.28
+	boxm(root, sp + Vector3(4.92, 2.68, 0), Vector3(0.09, 0.09, 5.3), cyan)
+	_robot_at(root, sp + Vector3(3.55, 0.30, -2.05), PI / 2, 0.9, magenta)
+	cylm(root, sp + Vector3(3.55, 1.05, 2.05), 0.05, 0.07, 2.1, MATS["steel"],
+		Vector3.ZERO, 10)
+	_torus_at(root, sp + Vector3(3.55, 2.35, 2.05), 0.34, 0.46, cyan,
+		Vector3(0, PI / 2, 0))
+	# landmark: spaceport rocket + dome where the pyramid stood
+	var pc := off + Vector3(1.0, 0, -12.5)
+	var pad := cylm(root, pc + Vector3(0, 0.06, 0), 1.0, 1.0, 0.12,
+		MATS["concrete"], Vector3.ZERO, 28)
+	pad.scale = Vector3(6.6, 1.0, 3.4)
+	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring := _torus_at(root, pc + Vector3(-1.2, 0.16, 0), 2.15, 2.35, cyan,
+		Vector3(PI / 2, 0, 0))
+	ring.scale = Vector3(1, 1, 0.72)
+	# rocket
+	var rk := pc + Vector3(-1.2, 0, 0)
+	cylm(root, rk + Vector3(0, 0.45, 0), 1.05, 1.25, 0.9, MATS["steel_dark"],
+		Vector3.ZERO, 20)
+	cylm(root, rk + Vector3(0, 2.65, 0), 0.92, 1.02, 3.6, shell,
+		Vector3.ZERO, 22)
+	cylm(root, rk + Vector3(0, 1.55, 0), 1.04, 1.04, 0.42, MATS["red_paint"],
+		Vector3.ZERO, 22)
+	cylm(root, rk + Vector3(0, 3.85, 0), 0.95, 0.95, 0.30, cyan,
+		Vector3.ZERO, 22)
+	cylm(root, rk + Vector3(0, 5.25, 0), 0.06, 0.92, 1.7, MATS["red_paint"],
+		Vector3.ZERO, 22)
+	spherem(root, rk + Vector3(0, 6.18, 0), 0.13, magenta)
+	for i in 3:
+		var a := TAU * float(i) / 3.0 + 0.5
+		var fin := boxm(root, rk + Vector3(cos(a) * 1.12, 1.25, sin(a) * 1.12),
+			Vector3(0.14, 1.55, 0.85), MATS["red_paint"])
+		fin.rotation.y = -a
+	for wy in [2.6, 3.3]:
+		cylm(root, rk + Vector3(0, wy, 0.98), 0.24, 0.24, 0.08, MATS["glass"],
+			Vector3(PI / 2, 0, 0), 16)
+		_torus_at(root, rk + Vector3(0, wy, 1.02), 0.24, 0.31, MATS["steel"])
+	# gantry tower beside the rocket
+	var gt := pc + Vector3(1.35, 0, -0.6)
+	for dx in [-0.42, 0.42]:
+		for dz in [-0.42, 0.42]:
+			beam(root, gt + Vector3(dx, 0, dz), gt + Vector3(dx, 5.4, dz),
+				0.06, MATS["steel"], 8)
+	for i in 5:
+		boxm(root, gt + Vector3(0, 0.7 + i * 1.15, 0), Vector3(1.0, 0.09, 1.0),
+			MATS["steel_dark"])
+	beam(root, gt + Vector3(-0.4, 4.6, 0.3), rk + Vector3(0.75, 4.35, 0.3),
+		0.07, MATS["steel"], 8)
+	spherem(root, gt + Vector3(0, 5.62, 0), 0.13,
+		_glow_mat(Color(1.0, 0.30, 0.28)))
+	# glass dome habitat
+	var dome := spherem(root, pc + Vector3(4.3, 0.25, 0.7), 1.65, MATS["glass"],
+		Vector3(1, 0.78, 1))
+	cylm(root, pc + Vector3(4.3, 0.22, 0.7), 1.68, 1.78, 0.44, shell,
+		Vector3.ZERO, 22)
+	_torus_at(root, pc + Vector3(4.3, 1.05, 0.7), 1.28, 1.38, cyan,
+		Vector3(PI / 2, 0, 0))
+	boxm(root, pc + Vector3(4.3, 0.75, 2.28), Vector3(0.8, 1.1, 0.14),
+		MATS["steel_dark"])
+	_robot_at(root, pc + Vector3(2.6, 0.10, 2.35), 0.4, 0.85, cyan)
+	# antenna tower on the far shore (lighthouse spot)
+	var at := off + Vector3(11.6, 0, -17.8)
+	cylm(root, at + Vector3(0, 1.9, 0), 0.10, 0.30, 3.8, MATS["steel"],
+		Vector3.ZERO, 12)
+	for i in 3:
+		_torus_at(root, at + Vector3(0, 2.4 + i * 0.7, 0), 0.55 - i * 0.13,
+			0.64 - i * 0.13, cyan if i % 2 == 0 else magenta,
+			Vector3(PI / 2, 0, 0))
+	spherem(root, at + Vector3(0, 4.05, 0), 0.15,
+		_glow_mat(Color(1.0, 0.30, 0.28)))
+	cylm(root, at + Vector3(0, 0.35, 0), 0.75, 0.9, 0.7, MATS["concrete"],
+		Vector3.ZERO, 16)
+
+func _build_japanese_overlay(root: Node3D, off: Vector3) -> void:
+	# Japanese: vermilion + indigo + cream plaster, tile roofs, paper
+	# lanterns, bamboo and a three-storey pagoda landmark.
+	var vermilion: Material = _paint_mat(Color(0.78, 0.24, 0.16))
+	var indigo: Material = _paint_mat(Color(0.18, 0.26, 0.48))
+	var tile: Material = MATS["steel_dark"]
+	var roof := boxm(root, off + Vector3(0, PLATFORM_Y + 4.64, 9.35),
+		Vector3(25.6, 0.16, 2.3), tile)
+	roof.rotation.x = 0.40
+	var eave := boxm(root, off + Vector3(0, PLATFORM_Y + 4.22, 10.34),
+		Vector3(25.6, 0.14, 0.22), vermilion)
+	eave.rotation.x = 0.40
+	for i in 13:
+		cylm(root, off + Vector3(-12.0 + i * 2.0, PLATFORM_Y + 4.10, 10.38),
+			0.11, 0.11, 0.16, MATS["cream"], Vector3(PI / 2, 0, 0), 10)
+	_station_face(root, off, MATS["cream"], MATS["sandstone"], vermilion,
+		MATS["wood_dark"], MATS["lampshade"], true)
+	for px in [-11.0, -7.5, -3.5, 0.5, 4.5, 8.5, 11.5]:
+		boxm(root, off + Vector3(px, 1.80, 9.30), Vector3(0.16, 2.45, 0.07),
+			MATS["wood_dark"])
+	# noren curtains under the eave (clear of the name sign centre)
+	for i in 10:
+		var nx := -11.25 + i * 2.5
+		if absf(nx) < 3.4:
+			continue
+		boxm(root, off + Vector3(nx, PLATFORM_Y + 3.72, 9.72),
+			Vector3(1.15, 0.78, 0.05), indigo if i % 2 == 0 else vermilion)
+		spherem(root, off + Vector3(nx, PLATFORM_Y + 3.78, 9.76), 0.13,
+			MATS["cream"], Vector3(1, 1, 0.35))
+	# small pagoda ornament + gold finial on the station roof west end
+	var pg := off + Vector3(-9.5, PLATFORM_Y + 4.45, 3.2)
+	boxm(root, pg + Vector3(0, 0.55, 0), Vector3(1.5, 1.1, 1.5), MATS["cream"])
+	_gable(root, pg + Vector3(0, 1.10, 0), 2.2, 2.2, 0.55, tile, 0.12)
+	boxm(root, pg + Vector3(0, 1.95, 0), Vector3(1.05, 0.75, 1.05), vermilion)
+	_gable(root, pg + Vector3(0, 2.32, 0), 1.7, 1.7, 0.45, tile, 0.12)
+	cylm(root, pg + Vector3(0, 3.05, 0), 0.03, 0.05, 0.65, MATS["gold"],
+		Vector3.ZERO, 8)
+	spherem(root, pg + Vector3(0, 3.42, 0), 0.10, MATS["gold"])
+	# paper lanterns flanking the station name sign
+	for sx in [-6.4, 6.4]:
+		beam(root, off + Vector3(sx, PLATFORM_Y + 4.85, 9.62),
+			off + Vector3(sx, PLATFORM_Y + 4.45, 9.62), 0.025, MATS["rope"], 6)
+		spherem(root, off + Vector3(sx, PLATFORM_Y + 4.05, 9.62), 0.34,
+			MATS["lampshade"], Vector3(1, 1.18, 1))
+		cylm(root, off + Vector3(sx, PLATFORM_Y + 4.05, 9.62), 0.35, 0.35, 0.10,
+			vermilion, Vector3.ZERO, 16)
+		boxm(root, off + Vector3(sx, PLATFORM_Y + 3.52, 9.62),
+			Vector3(0.16, 0.30, 0.04), vermilion)
+	var lanterns: Array = [MATS["lampshade"], vermilion, MATS["cream"]]
+	_bulb_string(root, off + Vector3(-12.2, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(0, PLATFORM_Y + 4.35, 9.0), lanterns, 11, 0.13)
+	_bulb_string(root, off + Vector3(0, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(12.2, PLATFORM_Y + 4.35, 9.0), lanterns, 11, 0.13)
+	_taiko_at(root, off + Vector3(11.3, PLATFORM_Y + 0.12, 8.62), PI, 0.95,
+		vermilion)
+	# entrance arch: vermilion beam, shimenawa rope, paper streamers
+	boxm(root, off + Vector3(10.5, 4.92, 18.1), Vector3(3.6, 0.22, 0.30),
+		vermilion)
+	boxm(root, off + Vector3(10.5, 5.10, 18.1), Vector3(3.75, 0.10, 0.38),
+		MATS["wood_dark"])
+	_rope_sag(root, off + Vector3(9.2, 4.62, 18.38),
+		off + Vector3(11.8, 4.62, 18.38), 0.20)
+	for i in 5:
+		var sx2 := 9.55 + i * 0.48
+		var streamer := boxm(root, off + Vector3(sx2, 4.28, 18.40),
+			Vector3(0.16, 0.42, 0.03), MATS["cream"])
+		streamer.rotation.z = 0.18 if i % 2 == 0 else -0.18
+	for px in [9.2, 11.8]:
+		spherem(root, off + Vector3(px, 3.15, 18.42), 0.32, MATS["lampshade"],
+			Vector3(1, 1.18, 1))
+		cylm(root, off + Vector3(px, 3.15, 18.42), 0.33, 0.33, 0.10,
+			vermilion, Vector3.ZERO, 16)
+	# queue: indigo carpet, cream border, stone lantern + bamboo
+	_theme_carpet(root, off,
+		_flag_cloth_mat(Color(0.24, 0.32, 0.62), Color(0.16, 0.22, 0.46), 0.73),
+		MATS["cream"])
+	_theme_queue_ropes(root, off)
+	_stone_lantern_at(root, off + Vector3(10.9, 0, 16.55), 0.95)
+	_stone_lantern_at(root, off + Vector3(-8.35, 0, 15.65), 0.95)
+	for i in 5:
+		var bx := -8.3 + (float(i % 3) - 1.0) * 0.28
+		var bz := 11.55 + (float(i / 3) - 0.5) * 0.30
+		cylm(root, off + Vector3(bx, 1.25, bz), 0.055, 0.07, 2.5,
+			MATS["bamboo"], Vector3.ZERO, 10)
+		spherem(root, off + Vector3(bx, 2.65, bz), 0.26, MATS["foliage2"],
+			Vector3(1.15, 0.75, 1.15))
+	# exit shop: noren awning, taiko + stone lantern
+	var sp := _shop_sign(root, off, "和雑貨店", "JAPANESE SHOP",
+		MATS["wood_dark"])
+	for i in 5:
+		boxm(root, sp + Vector3(3.95, 2.55, -2.1 + i * 1.05),
+			Vector3(0.06, 0.85, 0.92), indigo if i % 2 == 0 else vermilion)
+	boxm(root, sp + Vector3(3.95, 3.02, 0), Vector3(0.10, 0.12, 5.3),
+		MATS["wood_dark"])
+	_taiko_at(root, sp + Vector3(3.55, 0.30, -2.05), PI / 2, 0.9, vermilion)
+	_stone_lantern_at(root, sp + Vector3(3.55, 0.30, 2.05), 0.9)
+	# landmark: three-storey pagoda where the pyramid stood
+	var pc := off + Vector3(1.0, 0, -12.5)
+	var gravel := cylm(root, pc + Vector3(0, 0.05, 0), 1.0, 1.0, 0.10,
+		MATS["sandstone"], Vector3.ZERO, 28)
+	gravel.scale = Vector3(6.6, 1.0, 3.4)
+	gravel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boxm(root, pc + Vector3(-0.6, 0.40, 0), Vector3(4.6, 0.8, 3.6),
+		MATS["stone"])
+	var tiers := [[3.6, 1.55], [2.9, 1.35], [2.2, 1.15]]
+	var ty := 0.80
+	for t in tiers:
+		var w: float = t[0]
+		var hh: float = t[1]
+		boxm(root, pc + Vector3(-0.6, ty + hh * 0.5, 0), Vector3(w, hh, w * 0.82),
+			MATS["cream"])
+		for dx in [-w * 0.5, w * 0.5]:
+			for dz in [-w * 0.41, w * 0.41]:
+				cylm(root, pc + Vector3(-0.6 + dx, ty + hh * 0.5, dz),
+					0.11, 0.11, hh, vermilion, Vector3.ZERO, 10)
+		boxm(root, pc + Vector3(-0.6, ty + hh * 0.52, w * 0.42),
+			Vector3(w * 0.55, hh * 0.62, 0.07), MATS["lampshade"])
+		_gable(root, pc + Vector3(-0.6, ty + hh, 0), w + 1.15, w * 0.82 + 1.15,
+			0.72, tile, 0.14)
+		ty += hh + 0.62
+	cylm(root, pc + Vector3(-0.6, ty + 0.55, 0), 0.035, 0.06, 1.25,
+		MATS["gold"], Vector3.ZERO, 8)
+	for i in 4:
+		_torus_at(root, pc + Vector3(-0.6, ty + 0.28 + i * 0.26, 0),
+			0.16 - i * 0.025, 0.22 - i * 0.025, MATS["gold"], Vector3(PI / 2, 0, 0))
+	spherem(root, pc + Vector3(-0.6, ty + 1.28, 0), 0.12, MATS["gold"])
+	_pine_at(root, pc + Vector3(3.6, 0, 1.5), 4.2, false)
+	_pine_at(root, pc + Vector3(-4.6, 0, -1.4), 3.4, false)
+	_stone_lantern_at(root, pc + Vector3(2.9, 0, 2.3), 1.05)
+	_stone_lantern_at(root, pc + Vector3(-3.9, 0, 2.3), 1.05)
+	_torii_at(root, pc + Vector3(4.9, 0, -1.2), -0.5, 1.05, vermilion)
+	# torii on the far shore (lighthouse spot)
+	_torii_at(root, off + Vector3(11.6, 0, -17.8), 0.35, 1.3, vermilion)
+	_stone_lantern_at(root, off + Vector3(13.3, 0, -16.5), 0.95)
+
+func _build_candy_overlay(root: Node3D, off: Vector3) -> void:
+	# Candy Fairytale: pink/cream icing, lollipops, candy canes and a
+	# gingerbread house landmark.
+	var pink: Material = _paint_mat(Color(0.94, 0.55, 0.70))
+	var mint: Material = _paint_mat(Color(0.55, 0.85, 0.72))
+	var choc: Material = _paint_mat(Color(0.42, 0.26, 0.16))
+	var awn := boxm(root, off + Vector3(0, PLATFORM_Y + 4.62, 9.35),
+		Vector3(25.6, 0.10, 2.1),
+		_awning_canvas_mat(Color(1.35, 0.62, 0.78), Color(0.90, 0.54, 0.66),
+			0.0, 1.05, 0.25, 0.91))
+	awn.rotation.x = 0.42
+	for i in 17:
+		spherem(root, off + Vector3(-12.0 + i * 1.5, PLATFORM_Y + 4.14, 10.30),
+			0.17, MATS["cream"], Vector3(1, 1.25, 1))
+	_station_face(root, off, MATS["cream"], pink, mint, MATS["gold"], pink)
+	for i in 12:
+		spherem(root, off + Vector3(-11.0 + i * 2.0, 3.05, 9.38), 0.13,
+			[MATS["red_paint"], MATS["yellow"], MATS["teal_paint"], pink][i % 4])
+	# giant lollipop + cupcake on the station roof west end
+	_lollipop_at(root, off + Vector3(-9.5, PLATFORM_Y + 4.45, 3.2), 2.6, 1.35,
+		pink, MATS["cream"])
+	_cupcake_at(root, off + Vector3(-7.6, PLATFORM_Y + 4.45, 3.4), 0.95, pink,
+		MATS["teal_paint"])
+	for sx in [-6.4, 6.4]:
+		_lollipop_at(root, off + Vector3(sx, PLATFORM_Y + 3.45, 9.62), 0.75,
+			0.85, MATS["teal_paint"] if sx < 0 else pink, MATS["cream"])
+	var candies: Array = [pink, mint, MATS["yellow"], MATS["cream"]]
+	_bulb_string(root, off + Vector3(-12.2, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(0, PLATFORM_Y + 4.35, 9.0), candies, 13, 0.11)
+	_bulb_string(root, off + Vector3(0, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(12.2, PLATFORM_Y + 4.35, 9.0), candies, 13, 0.11)
+	_cupcake_at(root, off + Vector3(11.3, PLATFORM_Y + 0.12, 8.62), 1.0,
+		MATS["cream"], pink)
+	# entrance arch: candy-cane posts + lollipop crest
+	for px in [9.2, 11.8]:
+		_candy_cane_at(root, off + Vector3(px, 2.30, 18.42), 1.55, 0.9,
+			MATS["red_paint"], MATS["cream"])
+	_lollipop_at(root, off + Vector3(10.5, 4.75, 18.1), 0.55, 1.15, pink,
+		MATS["cream"])
+	_bulb_string(root, off + Vector3(9.2, 4.55, 18.35),
+		off + Vector3(11.8, 4.55, 18.35), candies, 9, 0.10)
+	# queue: pink carpet, cream border, gumdrops + cupcake
+	_theme_carpet(root, off,
+		_flag_cloth_mat(Color(1.05, 0.58, 0.72), Color(0.90, 0.54, 0.66), 0.79),
+		MATS["cream"])
+	_theme_queue_ropes(root, off)
+	for spot in [Vector3(10.9, 0, 16.55), Vector3(-8.35, 0, 15.65)]:
+		cylm(root, off + spot + Vector3(0, 0.48, 0), 0.16, 0.52, 0.96,
+			mint if spot.x > 0 else pink, Vector3.ZERO, 16)
+		spherem(root, off + spot + Vector3(0, 1.02, 0), 0.17, MATS["cream"])
+		for i in 6:
+			var a := TAU * float(i) / 6.0
+			spherem(root, off + spot + Vector3(cos(a) * 0.38, 0.42,
+				sin(a) * 0.38), 0.07, MATS["cream"])
+	_cupcake_at(root, off + Vector3(-8.3, 0, 11.55), 1.05, pink, mint)
+	# exit shop
+	var sp := _shop_sign(root, off, "お菓子屋さん", "CANDY SHOP", pink)
+	var sawn := boxm(root, sp + Vector3(4.05, 2.92, 0), Vector3(2.0, 0.09, 5.3),
+		_awning_canvas_mat(Color(1.35, 0.62, 0.78), Color(0.90, 0.54, 0.66),
+			1.0, 1.05, 0.1, 0.37))
+	sawn.rotation.z = -0.28
+	_cupcake_at(root, sp + Vector3(3.55, 0.30, -2.05), 1.05, MATS["cream"],
+		MATS["teal_paint"])
+	_candy_cane_at(root, sp + Vector3(3.55, 0.30, 2.05), 1.7, 1.0,
+		MATS["red_paint"], MATS["cream"])
+	# landmark: gingerbread house where the pyramid stood
+	var pc := off + Vector3(1.0, 0, -12.5)
+	var frosting := cylm(root, pc + Vector3(0, 0.05, 0), 1.0, 1.0, 0.10,
+		MATS["cream"], Vector3.ZERO, 28)
+	frosting.scale = Vector3(6.6, 1.0, 3.4)
+	frosting.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boxm(root, pc + Vector3(0, 0.35, 0), Vector3(7.6, 0.7, 3.5), choc)
+	boxm(root, pc + Vector3(0, 1.95, 0), Vector3(7.2, 2.6, 3.2),
+		_paint_mat(Color(0.58, 0.38, 0.22)))
+	for px in [-3.6, 3.6]:
+		for pz in [-1.6, 1.6]:
+			cylm(root, pc + Vector3(px, 1.95, pz), 0.17, 0.17, 2.7,
+				MATS["cream"], Vector3.ZERO, 12)
+	boxm(root, pc + Vector3(0, 3.32, 0), Vector3(7.5, 0.22, 3.45), pink)
+	_gable(root, pc + Vector3(0, 3.42, 0), 8.6, 4.4, 1.85, choc, 0.16)
+	_gable(root, pc + Vector3(0, 3.60, 0), 8.7, 4.45, 1.85, MATS["cream"], 0.20)
+	for i in 9:
+		spherem(root, pc + Vector3(-3.6 + i * 0.9, 3.42, 2.05), 0.16,
+			[pink, mint, MATS["yellow"], MATS["red_paint"]][i % 4],
+			Vector3(1, 1.2, 1))
+	for px in [-2.6, 2.2]:
+		boxm(root, pc + Vector3(px, 2.25, 1.63), Vector3(0.95, 1.05, 0.08),
+			MATS["cream"])
+		boxm(root, pc + Vector3(px, 2.25, 1.68), Vector3(0.76, 0.86, 0.05),
+			MATS["lampshade"])
+		boxm(root, pc + Vector3(px, 2.25, 1.72), Vector3(0.07, 0.86, 0.03), choc)
+		boxm(root, pc + Vector3(px, 2.25, 1.72), Vector3(0.76, 0.07, 0.03), choc)
+	boxm(root, pc + Vector3(-0.2, 1.72, 1.64), Vector3(1.1, 2.15, 0.10), choc)
+	_torus_at(root, pc + Vector3(-0.2, 2.80, 1.70), 0.42, 0.56, pink)
+	spherem(root, pc + Vector3(0.22, 1.72, 1.74), 0.08, MATS["gold"])
+	_candy_cane_at(root, pc + Vector3(2.9, 4.55, -0.5), 1.15, 1.0,
+		MATS["red_paint"], MATS["cream"])
+	_lollipop_at(root, pc + Vector3(-5.2, 0, 1.7), 2.2, 1.25, pink,
+		MATS["cream"])
+	_lollipop_at(root, pc + Vector3(5.4, 0, 1.4), 1.8, 1.05, mint,
+		MATS["cream"])
+	_cupcake_at(root, pc + Vector3(4.6, 0, 2.45), 1.0, pink, MATS["yellow"])
+	for gx in [-4.4, -3.4, 3.2]:
+		cylm(root, pc + Vector3(gx, 0.42, 2.5), 0.14, 0.46, 0.84,
+			mint if gx < 0 else pink, Vector3.ZERO, 14)
+	# ice-cream tower on the far shore (lighthouse spot)
+	var ic := off + Vector3(11.6, 0, -17.8)
+	cylm(root, ic + Vector3(0, 1.05, 0), 0.78, 0.16, 2.1,
+		_paint_mat(Color(0.78, 0.58, 0.34)), Vector3.ZERO, 16)
+	for i in 3:
+		var ring := _torus_at(root, ic + Vector3(0, 0.55 + i * 0.55, 0),
+			0.30 + i * 0.17, 0.38 + i * 0.17, choc, Vector3(PI / 2, 0, 0))
+	spherem(root, ic + Vector3(0, 2.55, 0), 0.92, pink, Vector3(1, 0.88, 1))
+	spherem(root, ic + Vector3(0, 3.42, 0), 0.62, MATS["cream"],
+		Vector3(1, 0.85, 1))
+	spherem(root, ic + Vector3(0, 4.08, 0), 0.20, MATS["red_paint"])
+	_candy_cane_at(root, ic + Vector3(0.85, 0, 0.55), 1.5, 0.95,
+		MATS["red_paint"], MATS["cream"])
+
+func _windmill_at(parent: Node, pos: Vector3, h: float, sc: float,
+		accent: Material) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * sc
+	parent.add_child(root)
+	for dx in [-0.55, 0.55]:
+		for dz in [-0.55, 0.55]:
+			beam(root, Vector3(dx, 0, dz), Vector3(dx * 0.28, h, dz * 0.28),
+				0.055, MATS["wood_dark"], 8)
+	for i in 3:
+		var y := h * (0.28 + i * 0.26)
+		var w := lerpf(1.05, 0.42, y / h)
+		boxm(root, Vector3(0, y, 0), Vector3(w, 0.07, w), MATS["wood"])
+	var hub := Vector3(0, h + 0.35, 0.42)
+	cylm(root, hub, 0.14, 0.14, 0.22, accent, Vector3(PI / 2, 0, 0), 12)
+	for i in 8:
+		var a := TAU * float(i) / 8.0 + 0.2
+		var blade := boxm(root, hub + Vector3(cos(a) * 0.78, sin(a) * 0.78, 0),
+			Vector3(0.34, 1.05, 0.04), MATS["steel"])
+		blade.rotation.z = a - PI / 2 + 0.28
+	_torus_at(root, hub, 1.18, 1.28, MATS["steel_dark"])
+	beam(root, Vector3(0, h + 0.35, 0.25), Vector3(0, h + 0.35, -1.05), 0.05,
+		MATS["wood_dark"], 8)
+	boxm(root, Vector3(0, h + 0.42, -1.25), Vector3(0.05, 0.55, 0.55), accent)
+
+func _build_western_overlay(root: Node3D, off: Vector3) -> void:
+	# Western: weathered wood, false-front street, water tower, cactus.
+	var red: Material = MATS["red_paint"]
+	var porch := boxm(root, off + Vector3(0, PLATFORM_Y + 4.60, 9.35),
+		Vector3(25.6, 0.12, 2.2), MATS["wood_deck"])
+	porch.rotation.x = 0.34
+	boxm(root, off + Vector3(0, PLATFORM_Y + 4.86, 8.62),
+		Vector3(25.6, 0.42, 0.14), MATS["wood_dark"])
+	for i in 13:
+		boxm(root, off + Vector3(-12.0 + i * 2.0, PLATFORM_Y + 4.86, 8.71),
+			Vector3(0.16, 0.34, 0.04), MATS["cream"])
+	_station_face(root, off, MATS["wood"], MATS["wood_dark"], red,
+		MATS["wood_dark"], MATS["glass"], true)
+	for px in [-8.0, 0.0, 8.0]:
+		boxm(root, off + Vector3(px, 2.45, 9.34), Vector3(0.62, 0.82, 0.05),
+			MATS["cream"])
+		spherem(root, off + Vector3(px, 2.62, 9.38), 0.13, MATS["leather_dark"],
+			Vector3(1, 1.15, 0.35))
+		boxm(root, off + Vector3(px, 2.28, 9.38), Vector3(0.44, 0.07, 0.03),
+			MATS["steel_dark"])
+	_windmill_at(root, off + Vector3(-9.5, PLATFORM_Y + 4.45, 3.2), 2.7, 0.92,
+		red)
+	for sx in [-6.4, 6.4]:
+		_torus_at(root, off + Vector3(sx, PLATFORM_Y + 4.12, 9.62), 0.30, 0.44,
+			MATS["steel_dark"])
+		boxm(root, off + Vector3(sx, PLATFORM_Y + 3.72, 9.64),
+			Vector3(0.55, 0.20, 0.06), MATS["steel_dark"])
+		for i in 5:
+			var a := TAU * float(i) / 5.0 - PI / 2
+			var spike := boxm(root, off + Vector3(sx + cos(a) * 0.30,
+				PLATFORM_Y + 4.12 + sin(a) * 0.30, 9.66),
+				Vector3(0.13, 0.34, 0.05), MATS["gold"])
+			spike.rotation.z = a - PI / 2
+	_pennant_string(root, off + Vector3(-12.2, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(0, PLATFORM_Y + 4.35, 9.0))
+	_pennant_string(root, off + Vector3(0, PLATFORM_Y + 4.35, 9.0),
+		off + Vector3(12.2, PLATFORM_Y + 4.35, 9.0))
+	# saddle on a hitching rail at the platform east end
+	for px in [10.65, 11.95]:
+		boxm(root, off + Vector3(px, PLATFORM_Y + 0.55, 8.62),
+			Vector3(0.11, 1.1, 0.11), MATS["wood_dark"])
+	boxm(root, off + Vector3(11.3, PLATFORM_Y + 1.08, 8.62),
+		Vector3(1.55, 0.11, 0.11), MATS["wood_dark"])
+	boxm(root, off + Vector3(11.3, PLATFORM_Y + 1.28, 8.62),
+		Vector3(0.78, 0.30, 0.52), MATS["leather"])
+	boxm(root, off + Vector3(11.3, PLATFORM_Y + 1.02, 8.38),
+		Vector3(0.70, 0.55, 0.06), red)
+	spherem(root, off + Vector3(10.95, PLATFORM_Y + 1.48, 8.62), 0.09,
+		MATS["gold"])
+	# entrance arch: ranch beam, cow skull, lanterns, horseshoes
+	boxm(root, off + Vector3(10.5, 4.95, 18.1), Vector3(3.7, 0.26, 0.24),
+		MATS["wood_dark"])
+	boxm(root, off + Vector3(10.5, 4.55, 18.28), Vector3(0.52, 0.72, 0.16),
+		MATS["cream"])
+	boxm(root, off + Vector3(10.5, 4.08, 18.30), Vector3(0.30, 0.34, 0.14),
+		MATS["cream"])
+	for sx in [-1.0, 1.0]:
+		beam(root, off + Vector3(10.5 + sx * 0.26, 4.78, 18.28),
+			off + Vector3(10.5 + sx * 0.95, 5.02, 18.28), 0.055, MATS["cream"], 8)
+		beam(root, off + Vector3(10.5 + sx * 0.95, 5.02, 18.28),
+			off + Vector3(10.5 + sx * 1.18, 5.30, 18.28), 0.04, MATS["cream"], 8)
+		spherem(root, off + Vector3(10.5 + sx * 0.15, 4.62, 18.38), 0.07,
+			MATS["black"])
+	for px in [9.2, 11.8]:
+		_lantern_post(off + Vector3(px, 2.35, 18.42), 0.85, root)
+		_torus_at(root, off + Vector3(px, 2.05, 18.44), 0.17, 0.26,
+			MATS["steel_dark"])
+	# queue: dusty-red carpet, rope rails, barrels / cactus / hay
+	_theme_carpet(root, off,
+		_flag_cloth_mat(Color(0.76, 0.38, 0.26), Color(0.58, 0.28, 0.20), 0.83),
+		MATS["cream"])
+	_theme_queue_ropes(root, off)
+	_barrel_at2(root, off + Vector3(10.9, 0, 16.55), red)
+	_cactus_at(root, off + Vector3(-8.35, 0, 15.65), 0.95, MATS["yellow"])
+	cylm(root, off + Vector3(-8.3, 0.48, 11.55), 0.48, 0.48, 0.85,
+		_paint_mat(Color(0.86, 0.70, 0.34)), Vector3(PI / 2, 0, 0.4), 16)
+	# exit shop
+	var sp := _shop_sign(root, off, "西部雑貨店", "WESTERN STORE",
+		MATS["wood_dark"])
+	var sawn := boxm(root, sp + Vector3(4.05, 2.92, 0), Vector3(2.0, 0.09, 5.3),
+		_awning_canvas_mat(Color(0.95, 0.72, 0.48), Color(0.72, 0.52, 0.34),
+			1.0, 1.05, 0.35, 0.43))
+	sawn.rotation.z = -0.28
+	_cactus_at(root, sp + Vector3(3.55, 0.30, -2.05), 0.95,
+		_paint_mat(Color(0.94, 0.55, 0.70)))
+	_barrel_at2(root, sp + Vector3(3.55, 0.30, 2.05), red)
+	_barrel_at2(root, off + Vector3(-13.35, 0, 19.15), MATS["teal_paint"])
+	# landmark: false-front main street where the pyramid stood
+	var pc := off + Vector3(1.0, 0, -12.5)
+	var dirt := cylm(root, pc + Vector3(0, 0.05, 0), 1.0, 1.0, 0.10,
+		MATS["dirt"], Vector3.ZERO, 28)
+	dirt.scale = Vector3(6.6, 1.0, 3.4)
+	dirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shops := [[-3.1, 2.9, 4.3, MATS["cream"], "HOTEL"],
+		[-0.1, 3.1, 5.2, MATS["brick"], "BANK"],
+		[3.0, 2.9, 3.9, _paint_mat(Color(0.38, 0.56, 0.52)), "STORE"]]
+	for sh in shops:
+		var bx: float = sh[0]
+		var bw: float = sh[1]
+		var bh: float = sh[2]
+		boxm(root, pc + Vector3(bx, bh * 0.5, -0.5), Vector3(bw, bh, 2.6), sh[3])
+		boxm(root, pc + Vector3(bx, bh + 0.28, 0.72), Vector3(bw + 0.25, 0.85, 0.16),
+			sh[3])
+		boxm(root, pc + Vector3(bx, bh + 0.76, 0.72), Vector3(bw + 0.4, 0.14, 0.26),
+			MATS["wood_dark"])
+		_carved_text(root, pc + Vector3(bx, bh + 0.28, 0.84), str(sh[4]), 0.52,
+			0.0, null, bw - 0.3, 0.62)
+		var porch2 := boxm(root, pc + Vector3(bx, 2.55, 1.45),
+			Vector3(bw + 0.3, 0.10, 1.5), MATS["wood_deck"])
+		porch2.rotation.x = 0.22
+		for dx in [-bw * 0.46, bw * 0.46]:
+			cylm(root, pc + Vector3(bx + dx, 1.25, 2.05), 0.07, 0.08, 2.5,
+				MATS["wood_dark"], Vector3.ZERO, 10)
+		boxm(root, pc + Vector3(bx, 1.15, 0.84), Vector3(0.85, 2.05, 0.09),
+			MATS["wood_dark"])
+		for dx in [-bw * 0.32, bw * 0.32]:
+			boxm(root, pc + Vector3(bx + dx, 3.35, 0.84),
+				Vector3(0.62, 0.85, 0.08), MATS["wood_dark"])
+			boxm(root, pc + Vector3(bx + dx, 3.35, 0.89),
+				Vector3(0.46, 0.69, 0.05), MATS["lampshade"])
+	boxm(root, pc + Vector3(0, 0.16, 2.15), Vector3(9.4, 0.32, 1.15),
+		MATS["wood_deck"])
+	# water tower behind the street
+	var wt := pc + Vector3(-5.3, 0, -1.5)
+	for dx in [-0.62, 0.62]:
+		for dz in [-0.62, 0.62]:
+			beam(root, wt + Vector3(dx, 0, dz), wt + Vector3(dx * 0.62, 3.4, dz * 0.62),
+				0.07, MATS["wood_dark"], 8)
+	cylm(root, wt + Vector3(0, 4.25, 0), 1.05, 1.15, 1.7, MATS["wood"],
+		Vector3.ZERO, 18)
+	cylm(root, wt + Vector3(0, 5.45, 0), 0.08, 1.22, 0.75, MATS["wood_dark"],
+		Vector3.ZERO, 18)
+	for hy in [3.75, 4.75]:
+		_torus_at(root, wt + Vector3(0, hy, 0), 1.08, 1.17, MATS["steel_dark"],
+			Vector3(PI / 2, 0, 0))
+	_cactus_at(root, pc + Vector3(5.5, 0, 1.9), 1.15, MATS["yellow"])
+	_barrel_at2(root, pc + Vector3(-4.9, 0, 2.2), red)
+	_crate_at2(root, pc + Vector3(4.8, 0, 2.35), 0.66, 0.3)
+	# windmill on the far shore (lighthouse spot)
+	_windmill_at(root, off + Vector3(11.6, 0, -17.8), 3.6, 1.15, red)
+	_cactus_at(root, off + Vector3(13.4, 0, -16.5), 0.9, MATS["yellow"])
+
 
 # ----- decorations -----
+# 58 kinds: ruins 8 + generic 14 + six themes x 6 (theme decor needs
+# that theme unlocked). Colour = accent paint from the 12-colour
+# palette (-1 = the kind's standard look), size 3 steps, rotation in
+# 15-degree steps with snap on. Placed decor merges by material (same
+# kind + same colour collapses into shared groups) so the 120-item cap
+# stays inside the draw-call budget.
 func _decor_defs() -> Array:
 	return [
-		{"id": "statue", "name": _t("石像", "Statue"), "price": 600, "score": 3.0, "desc": _t("遺跡の守り神の石像", "Guardian statue of the ruins")},
-		{"id": "torch", "name": _t("松明", "Torch"), "price": 250, "score": 1.0, "desc": _t("炎が揺れる松明", "Flickering flame torch")},
-		{"id": "flag", "name": _t("旗", "Flag"), "price": 300, "score": 1.0, "desc": _t("探検隊の旗", "Expedition flag")},
-		{"id": "plant", "name": _t("植栽", "Planting"), "price": 350, "score": 1.5, "desc": _t("ジャングルの植栽", "Jungle planting")},
-		{"id": "bench", "name": _t("ベンチ", "Bench"), "price": 400, "score": 1.0, "desc": _t("木のベンチ", "Wooden bench")},
-		{"id": "sign", "name": _t("看板", "Sign"), "price": 450, "score": 1.5, "desc": _t("石板の案内看板", "Stone guide sign")},
-		{"id": "lantern", "name": _t("ランタン", "Lantern"), "price": 300, "score": 1.0, "desc": _t("暖かい光のランタン", "Warm glowing lantern")},
-		{"id": "fountain", "name": _t("噴水", "Fountain"), "price": 1200, "score": 5.0, "desc": _t("遺跡の噴水", "Ruins fountain")},
+		{"id": "statue", "cat": "ruins", "name": _t("石像", "Statue"), "price": 600, "score": 3.0, "desc": _t("遺跡の守り神の石像", "Guardian statue of the ruins")},
+		{"id": "torch", "cat": "ruins", "name": _t("松明", "Torch"), "price": 250, "score": 1.0, "desc": _t("炎が揺れる松明", "Flickering flame torch")},
+		{"id": "flag", "cat": "ruins", "name": _t("旗", "Flag"), "price": 300, "score": 1.0, "desc": _t("探検隊の旗", "Expedition flag")},
+		{"id": "plant", "cat": "ruins", "name": _t("植栽", "Planting"), "price": 350, "score": 1.5, "desc": _t("ジャングルの植栽", "Jungle planting")},
+		{"id": "bench", "cat": "ruins", "name": _t("ベンチ", "Bench"), "price": 400, "score": 1.0, "desc": _t("木のベンチ", "Wooden bench")},
+		{"id": "sign", "cat": "ruins", "name": _t("看板", "Sign"), "price": 450, "score": 1.5, "desc": _t("石板の案内看板", "Stone guide sign")},
+		{"id": "lantern", "cat": "ruins", "name": _t("ランタン", "Lantern"), "price": 300, "score": 1.0, "desc": _t("暖かい光のランタン", "Warm glowing lantern")},
+		{"id": "fountain", "cat": "ruins", "name": _t("噴水", "Fountain"), "price": 1200, "score": 5.0, "desc": _t("遺跡の噴水", "Ruins fountain")},
+		{"id": "crate", "cat": "generic", "name": _t("木箱", "Crate"), "price": 250, "score": 0.8, "desc": _t("積み荷の木箱", "Cargo crate")},
+		{"id": "barrel", "cat": "generic", "name": _t("樽", "Barrel"), "price": 300, "score": 0.8, "desc": _t("木の樽", "Wooden barrel")},
+		{"id": "streetlamp", "cat": "generic", "name": _t("街灯", "Street lamp"), "price": 550, "score": 1.5, "desc": _t("園路の街灯", "Path street lamp")},
+		{"id": "flowerbed", "cat": "generic", "name": _t("花壇", "Flower bed"), "price": 450, "score": 1.8, "desc": _t("季節の花壇", "Seasonal flower bed")},
+		{"id": "rock", "cat": "generic", "name": _t("岩", "Rock"), "price": 350, "score": 1.0, "desc": _t("苔むした岩", "Mossy rock")},
+		{"id": "stump", "cat": "generic", "name": _t("切り株", "Stump"), "price": 250, "score": 0.8, "desc": _t("年輪の切り株", "Tree stump")},
+		{"id": "guidepost", "cat": "generic", "name": _t("案内柱", "Guide post"), "price": 400, "score": 1.2, "desc": _t("矢印の案内柱", "Arrow guide post")},
+		{"id": "arch", "cat": "generic", "name": _t("小さなアーチ", "Garden arch"), "price": 900, "score": 2.5, "desc": _t("旗飾りのアーチ", "Bunting garden arch")},
+		{"id": "fence", "cat": "generic", "name": _t("柵", "Fence"), "price": 300, "score": 0.8, "desc": _t("短い木の柵", "Short wooden fence")},
+		{"id": "parasol", "cat": "generic", "name": _t("パラソル", "Parasol"), "price": 650, "score": 1.8, "desc": _t("日除けパラソル", "Shade parasol")},
+		{"id": "topiary", "cat": "generic", "name": _t("トピアリー", "Topiary"), "price": 700, "score": 2.2, "desc": _t("丸く刈った植木", "Clipped topiary")},
+		{"id": "well", "cat": "generic", "name": _t("井戸", "Well"), "price": 1000, "score": 3.0, "desc": _t("石積みの井戸", "Stone well")},
+		{"id": "cart", "cat": "generic", "name": _t("荷車", "Cart"), "price": 800, "score": 2.0, "desc": _t("荷物を積んだ荷車", "Loaded hand cart")},
+		{"id": "balloons", "cat": "generic", "name": _t("風船スタンド", "Balloon stand"), "price": 500, "score": 1.6, "desc": _t("色とりどりの風船", "Colourful balloons")},
+		{"id": "anchor", "cat": "pirate", "name": _t("錨", "Anchor"), "price": 500, "score": 1.8, "desc": _t("海賊港の錨", "Pirate port anchor")},
+		{"id": "ship_wheel", "cat": "pirate", "name": _t("舵輪", "Ship's wheel"), "price": 650, "score": 2.0, "desc": _t("船の舵輪", "Ship's wheel")},
+		{"id": "treasure_chest", "cat": "pirate", "name": _t("宝箱", "Treasure chest"), "price": 900, "score": 2.8, "desc": _t("金貨の宝箱", "Chest of gold coins")},
+		{"id": "cannon", "cat": "pirate", "name": _t("大砲", "Cannon"), "price": 1100, "score": 3.2, "desc": _t("港を守る大砲", "Harbour cannon")},
+		{"id": "pirate_mast", "cat": "pirate", "name": _t("海賊旗マスト", "Pirate mast"), "price": 800, "score": 2.6, "desc": _t("海賊旗のマスト", "Mast with pirate flag")},
+		{"id": "rum_barrels", "cat": "pirate", "name": _t("ラム樽積み", "Rum barrels"), "price": 550, "score": 1.6, "desc": _t("積み上げたラム樽", "Stacked rum barrels")},
+		{"id": "snowman", "cat": "snow", "name": _t("雪だるま", "Snowman"), "price": 600, "score": 2.0, "desc": _t("マフラーの雪だるま", "Snowman with a scarf")},
+		{"id": "snow_pine", "cat": "snow", "name": _t("雪松", "Snow pine"), "price": 550, "score": 1.8, "desc": _t("雪をかぶった松", "Pine under snow")},
+		{"id": "sled", "cat": "snow", "name": _t("そり", "Sled"), "price": 650, "score": 2.0, "desc": _t("毛布付きのそり", "Sled with a blanket")},
+		{"id": "firewood", "cat": "snow", "name": _t("薪束", "Firewood"), "price": 350, "score": 1.0, "desc": _t("積み上げた薪", "Stacked firewood")},
+		{"id": "ice_lantern", "cat": "snow", "name": _t("氷ランタン", "Ice lantern"), "price": 700, "score": 2.2, "desc": _t("青く光る氷の灯り", "Glowing ice lantern")},
+		{"id": "ski_rack", "cat": "snow", "name": _t("スキー立て", "Ski rack"), "price": 500, "score": 1.6, "desc": _t("スキーとストック", "Skis and poles")},
+		{"id": "holo_sign", "cat": "future", "name": _t("ホロ看板", "Holo sign"), "price": 750, "score": 2.4, "desc": _t("浮かぶホログラム看板", "Floating holo sign")},
+		{"id": "robot", "cat": "future", "name": _t("案内ロボット", "Guide robot"), "price": 1100, "score": 3.2, "desc": _t("まるい案内ロボット", "Round guide robot")},
+		{"id": "rocket_model", "cat": "future", "name": _t("ロケット模型", "Rocket model"), "price": 950, "score": 2.8, "desc": _t("発射台付きロケット", "Rocket on its pad")},
+		{"id": "neon_pylon", "cat": "future", "name": _t("ネオン柱", "Neon pylon"), "price": 600, "score": 1.9, "desc": _t("光るネオンの柱", "Glowing neon pylon")},
+		{"id": "charge_pod", "cat": "future", "name": _t("充電ポッド", "Charge pod"), "price": 550, "score": 1.6, "desc": _t("未来の充電ポッド", "Future charge pod")},
+		{"id": "satellite", "cat": "future", "name": _t("衛星アンテナ", "Satellite dish"), "price": 850, "score": 2.5, "desc": _t("通信アンテナ", "Comms antenna")},
+		{"id": "stone_lantern", "cat": "japanese", "name": _t("石灯籠", "Stone lantern"), "price": 700, "score": 2.2, "desc": _t("庭園の石灯籠", "Garden stone lantern")},
+		{"id": "torii", "cat": "japanese", "name": _t("鳥居", "Torii gate"), "price": 1100, "score": 3.4, "desc": _t("朱色の鳥居", "Vermilion torii gate")},
+		{"id": "taiko", "cat": "japanese", "name": _t("太鼓", "Taiko drum"), "price": 850, "score": 2.6, "desc": _t("祭りの太鼓", "Festival taiko drum")},
+		{"id": "bamboo_cluster", "cat": "japanese", "name": _t("竹林", "Bamboo"), "price": 500, "score": 1.7, "desc": _t("青竹の群生", "Cluster of bamboo")},
+		{"id": "paper_lantern", "cat": "japanese", "name": _t("提灯柱", "Lantern post"), "price": 550, "score": 1.8, "desc": _t("和紙の提灯", "Paper lantern post")},
+		{"id": "bonsai", "cat": "japanese", "name": _t("盆栽", "Bonsai"), "price": 900, "score": 2.7, "desc": _t("台座の盆栽松", "Bonsai pine on a stand")},
+		{"id": "lollipop", "cat": "candy", "name": _t("ロリポップ", "Lollipop"), "price": 600, "score": 2.0, "desc": _t("渦巻きキャンディ", "Swirl lollipop")},
+		{"id": "cupcake", "cat": "candy", "name": _t("カップケーキ", "Cupcake"), "price": 750, "score": 2.4, "desc": _t("チェリー付きカップケーキ", "Cupcake with a cherry")},
+		{"id": "candy_cane", "cat": "candy", "name": _t("キャンディケーン", "Candy cane"), "price": 500, "score": 1.7, "desc": _t("赤白ストライプの杖", "Red-white candy cane")},
+		{"id": "gumdrop", "cat": "candy", "name": _t("グミドロップ", "Gumdrop"), "price": 450, "score": 1.5, "desc": _t("砂糖まぶしのグミ", "Sugar-dusted gumdrop")},
+		{"id": "gingerbread", "cat": "candy", "name": _t("ジンジャーブレッド", "Gingerbread"), "price": 800, "score": 2.5, "desc": _t("クッキーの人形", "Gingerbread figure")},
+		{"id": "ice_cream", "cat": "candy", "name": _t("アイスクリーム", "Ice cream"), "price": 700, "score": 2.2, "desc": _t("二段重ねのアイス", "Double-scoop ice cream")},
+		{"id": "cactus", "cat": "western", "name": _t("サボテン", "Cactus"), "price": 500, "score": 1.7, "desc": _t("花付きサボテン", "Flowering cactus")},
+		{"id": "hay_bale", "cat": "western", "name": _t("干し草", "Hay bale"), "price": 350, "score": 1.0, "desc": _t("丸めた干し草", "Rolled hay bale")},
+		{"id": "water_trough", "cat": "western", "name": _t("水飲み桶", "Water trough"), "price": 550, "score": 1.6, "desc": _t("馬の水飲み桶", "Horse water trough")},
+		{"id": "wanted_board", "cat": "western", "name": _t("指名手配看板", "Wanted board"), "price": 650, "score": 2.0, "desc": _t("手配書の掲示板", "Wanted poster board")},
+		{"id": "windmill", "cat": "western", "name": _t("小型風車", "Windmill"), "price": 1050, "score": 3.0, "desc": _t("牧場の風車", "Ranch windmill")},
+		{"id": "horseshoe_post", "cat": "western", "name": _t("馬蹄柱", "Horseshoe post"), "price": 600, "score": 1.9, "desc": _t("保安官バッジと馬蹄", "Sheriff badge and horseshoe")},
 	]
 func _decor_def(id: String) -> Dictionary:
 	for d in _decor_defs():
 		if d["id"] == id:
 			return d
 	return {}
+
+func _decor_usable(id: String) -> bool:
+	var d := _decor_def(id)
+	if d.is_empty():
+		return false
+	var cat := str(d.get("cat", ""))
+	if cat in ["pirate", "snow", "future", "japanese", "candy", "western"]:
+		return _theme_unlocked(cat)
+	return true
 
 func _decor_score() -> float:
 	var total := 0.0
@@ -17131,21 +18928,50 @@ func _decor_score() -> float:
 
 func _decor_sat_bonus(slot: int) -> float:
 	# placed decorations lift satisfaction (and through it reputation);
-	# the per-coaster decoration level adds on top
+	# the per-coaster decoration level adds on top. Cap unchanged.
 	return minf(8.0, _decor_score() * 0.30) + float(c_decor_lv[slot]) * 2.0
 
-func _build_decor_node(id: String) -> Node3D:
+func _decor_accent(color_idx: int, fallback: Material) -> Material:
+	if color_idx >= 0 and color_idx < DECOR_COLORS.size():
+		return _paint_mat(DECOR_COLORS[color_idx])
+	return fallback
+
+func _decor_feet(id: String) -> Array:
+	match id:
+		"torch", "flag", "lantern", "streetlamp", "guidepost", "parasol", "balloons", "pirate_mast", "ice_lantern", "lollipop", "candy_cane", "neon_pylon", "holo_sign", "paper_lantern":
+			return [[Vector3.ZERO, Vector3(0.52, 0.22, 0.52), 4]]
+		"sign":
+			return [[Vector3(-0.55, 0, 0), Vector3(0.34, 0.22, 0.34), 4],
+				[Vector3(0.55, 0, 0), Vector3(0.34, 0.22, 0.34), 4]]
+		"bench", "fence":
+			return [[Vector3.ZERO, Vector3(1.62, 0.28, 0.70), 1]]
+		"fountain":
+			return [[Vector3.ZERO, Vector3(2.18, 0.34, 2.18), 3]]
+		"arch", "well", "cart", "cannon", "sled", "taiko", "torii", "robot", "rocket_model", "windmill", "wanted_board", "horseshoe_post":
+			return [[Vector3.ZERO, Vector3(1.45, 0.28, 1.05), 2]]
+		_:
+			return [[Vector3.ZERO, Vector3(0.92, 0.28, 0.92), 3]]
+
+func _build_decor_node(id: String, color_idx := -1, with_base := true) -> Node3D:
 	var root := Node3D.new()
+	var accent := _decor_accent(color_idx, MATS["gold"])
+	var cloth_accent: Material = _flag_cloth_mat(
+		DECOR_COLORS[color_idx] * 1.25 if color_idx >= 0 else Color(1.38, 0.44, 0.31),
+		DECOR_COLORS[color_idx] if color_idx >= 0 else Color(0.72, 0.30, 0.20), 0.17)
 	match id:
 		"statue":
 			_statue(Vector3.ZERO, 0.0, 0.85, root)
+			boxm(root, Vector3(0, 1.62, 0.30), Vector3(0.72, 0.16, 0.06), accent)
 		"bench":
 			_bench(Vector3.ZERO, 0.0, root)
+			boxm(root, Vector3(0, 0.52, -0.02), Vector3(2.2, 0.07, 0.52), accent)
 		"lantern":
 			_lantern_post(Vector3.ZERO, 2.5, root)
+			boxm(root, Vector3(0, 2.72, 0), Vector3(0.40, 0.08, 0.40), accent)
 		"torch":
 			cylm(root, Vector3(0, 0.75, 0), 0.05, 0.08, 1.5, MATS["bark_post"])
 			cylm(root, Vector3(0, 1.58, 0), 0.16, 0.09, 0.22, MATS["bronze_dark"], Vector3.ZERO, 12)
+			cylm(root, Vector3(0, 1.34, 0), 0.09, 0.09, 0.10, accent, Vector3.ZERO, 12)
 			var flame_node := spherem(root, Vector3(0, 1.88, 0), 0.17,
 				MATS["flame"], Vector3(0.8, 1.5, 0.8))
 			flame_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -17154,13 +18980,13 @@ func _build_decor_node(id: String) -> Node3D:
 			cylm(root, Vector3(0, 1.7, 0), 0.04, 0.06, 3.4, MATS["bark_post"])
 			spherem(root, Vector3(0, 3.48, 0), 0.09, MATS["gold"])
 			var banner := boxm(root, Vector3(0.55, 2.95, 0), Vector3(1.05, 0.62, 0.04),
-				_flag_cloth_mat(Color(1.38, 0.44, 0.31),
-					Color(0.72, 0.30, 0.20), 0.17))
+				cloth_accent)
 			banner.rotation.y = 0.12
 			boxm(root, Vector3(0.55, 2.95, 0.035), Vector3(0.30, 0.30, 0.02), MATS["gold"]).rotation.z = PI / 4
 			spherem(root, Vector3(0, 0.12, 0), 0.32, MATS["stone_dark"], Vector3(1.1, 0.5, 1.1))
 		"plant":
-			cylm(root, Vector3(0, 0.28, 0), 0.62, 0.48, 0.56, _prop_mat(3), Vector3.ZERO, 14)
+			cylm(root, Vector3(0, 0.28, 0), 0.62, 0.48, 0.56,
+				accent if color_idx >= 0 else _prop_mat(3), Vector3.ZERO, 14)
 			cylm(root, Vector3(0, 0.58, 0), 0.58, 0.58, 0.08, MATS["dirt"], Vector3.ZERO, 14)
 			for i in 5:
 				var a := TAU * float(i) / 5.0
@@ -17175,87 +19001,437 @@ func _build_decor_node(id: String) -> Node3D:
 			for px in [-0.55, 0.55]:
 				cylm(root, Vector3(px, 0.65, 0), 0.05, 0.07, 1.3, MATS["bark_sign_post_snow"])
 			_sign_board(root, Vector3(0, 1.55, 0), 1.7, 0.72)
+			boxm(root, Vector3(0, 1.98, 0.06), Vector3(1.78, 0.10, 0.10), accent)
 			_sign_text(root, Vector3(0, 1.55, 0.10), "探検", "EXPEDITION", 0.48, 0.0, null, "", 1.45, 0.56)
 		"fountain":
 			cylm(root, Vector3(0, 0.35, 0), 1.55, 1.70, 0.70, MATS["stone"], Vector3.ZERO, 22)
+			cylm(root, Vector3(0, 0.74, 0), 1.58, 1.58, 0.10, accent, Vector3.ZERO, 22)
 			var basin_water := cylm(root, Vector3(0, 0.66, 0), 1.38, 1.38,
 				0.08, MATS["water_fountain"], Vector3.ZERO, 22)
 			basin_water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cylm(root, Vector3(0, 1.05, 0), 0.20, 0.30, 1.4, MATS["stone_dark"], Vector3.ZERO, 14)
 			cylm(root, Vector3(0, 1.85, 0), 0.62, 0.42, 0.28, MATS["stone"], Vector3.ZERO, 16)
-			spherem(root, Vector3(0, 2.22, 0), 0.20, MATS["gold"])
+			spherem(root, Vector3(0, 2.22, 0), 0.20, accent)
 			for i in 6:
 				var a := TAU * float(i) / 6.0
 				var jet := beam(root, Vector3(0, 1.95, 0),
 					Vector3(cos(a) * 1.15, 0.72, sin(a) * 1.15),
 					0.035, MATS["water_fall"], 8)
 				jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_merge_subtree(root)
-	# batch 78: mode-4 soil ring at thin decor post feet
-	# (torch / flag pole / sign posts), one MultiMesh per
-	# item so it follows placement and removal; added after
-	# the subtree merge so it is not baked into the prop.
-	# batch 79: the remaining decor (bench / lantern /
-	# statue / plant / fountain) gets the same ring in the
-	# mode and size its fixed counterpart uses (batches
-	# 73/74), so placed props ground like the built-in
-	# ones. Entries are [pos, scale, mode]; the shared
-	# prop-base shader carries season (autumn leaves /
-	# winter snow), wet darkening and day dimming.
-	var feet: Array = []
-	match id:
-		"torch":
-			feet = [[Vector3.ZERO, Vector3(0.50, 0.22, 0.50), 4]]
-		"flag":
-			feet = [[Vector3.ZERO, Vector3(0.52, 0.22, 0.52), 4]]
-		"sign":
-			feet = [[Vector3(-0.55, 0, 0),
-						Vector3(0.34, 0.22, 0.34), 4],
-					[Vector3(0.55, 0, 0),
-						Vector3(0.34, 0.22, 0.34), 4]]
-		"bench":
-			feet = [[Vector3.ZERO, Vector3(1.62, 0.28, 0.70), 1]]
-		"lantern":
-			feet = [[Vector3.ZERO, Vector3(0.50, 0.40, 0.50), 2]]
-		"statue":
-			feet = [[Vector3.ZERO, Vector3(1.02, 0.32, 1.02), 3]]
-		"plant":
-			feet = [[Vector3.ZERO, Vector3(0.88, 0.30, 0.88), 3]]
-		"fountain":
-			feet = [[Vector3.ZERO, Vector3(2.18, 0.34, 2.18), 3]]
-	if not feet.is_empty():
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = _tree_base_mesh()
-		mm.instance_count = feet.size()
-		var ext := 1.4
-		for i in feet.size():
-			var fsc: Vector3 = feet[i][1]
-			ext = maxf(ext, maxf(fsc.x, fsc.z) + 0.25)
-			# round rings rotate for seed variety; the
-			# elliptical bench patch must stay aligned
-			var frot := float(i) * 2.4 \
-					if absf(fsc.x - fsc.z) < 0.01 else 0.0
-			mm.set_instance_transform(i, Transform3D(
-					Basis(Vector3.UP, frot).scaled(fsc),
-					(feet[i][0] as Vector3)
-						+ Vector3(0, 0.012, 0)))
-			mm.set_instance_color(i,
-					Color(1, 1, 1, float(feet[i][2])
-						+ 0.11 + float(i) * 0.37))
-		var ring := MultiMeshInstance3D.new()
-		ring.name = "DecorBaseRing"
-		ring.multimesh = mm
-		ring.material_override = _prop_base_material()
-		ring.cast_shadow = \
-				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ring.custom_aabb = AABB(Vector3(-ext, -0.2, -ext),
-				Vector3(ext * 2.0, 0.6, ext * 2.0))
-		root.add_child(ring)
+		"crate":
+			_crate_at2(root, Vector3.ZERO, 0.78, 0.0)
+			boxm(root, Vector3(0, 0.82, 0), Vector3(0.82, 0.08, 0.82), accent)
+		"barrel":
+			_barrel_at2(root, Vector3.ZERO, accent if color_idx >= 0 else null)
+		"streetlamp":
+			cylm(root, Vector3(0, 1.35, 0), 0.05, 0.07, 2.7, MATS["steel_dark"], Vector3.ZERO, 10)
+			beam(root, Vector3(0, 2.68, 0), Vector3(0.55, 2.82, 0), 0.035, MATS["steel_dark"], 8)
+			spherem(root, Vector3(0.62, 2.68, 0), 0.16, MATS["lampshade"])
+			cylm(root, Vector3(0.62, 2.86, 0), 0.05, 0.22, 0.14, accent, Vector3.ZERO, 12)
+			cylm(root, Vector3(0, 0.12, 0), 0.20, 0.26, 0.24, MATS["stone_dark"], Vector3.ZERO, 12)
+		"flowerbed":
+			boxm(root, Vector3(0, 0.22, 0), Vector3(1.7, 0.44, 1.0), MATS["wood_dark"])
+			boxm(root, Vector3(0, 0.47, 0), Vector3(1.56, 0.08, 0.86), MATS["dirt"])
+			for i in 7:
+				var fx := -0.66 + float(i) * 0.22
+				spherem(root, Vector3(fx, 0.62, 0.22 if i % 2 == 0 else -0.22), 0.16,
+					MATS["foliage%d" % (i % 3 + 1)], Vector3(1.1, 0.7, 1.1))
+				spherem(root, Vector3(fx, 0.78, 0.22 if i % 2 == 0 else -0.22), 0.075,
+					accent if color_idx >= 0 else _flower_mat(Color(0.88, 0.48, 0.55), i % 2))
+		"rock":
+			spherem(root, Vector3(0, 0.38, 0), 0.62, MATS["rock"], Vector3(1.15, 0.75, 1.0))
+			spherem(root, Vector3(0.38, 0.68, 0.15), 0.30, MATS["moss"], Vector3(1.15, 0.5, 1.0))
+			spherem(root, Vector3(-0.45, 0.20, 0.35), 0.30, MATS["rock"], Vector3(1.0, 0.7, 0.9))
+			if color_idx >= 0:
+				spherem(root, Vector3(0.1, 0.82, -0.2), 0.10, accent)
+		"stump":
+			cylm(root, Vector3(0, 0.32, 0), 0.46, 0.56, 0.64, MATS["bark"], Vector3.ZERO, 16)
+			cylm(root, Vector3(0, 0.66, 0), 0.44, 0.44, 0.05, MATS["wood"], Vector3.ZERO, 16)
+			cylm(root, Vector3(0, 0.70, 0), 0.26, 0.26, 0.03, accent, Vector3.ZERO, 16)
+			spherem(root, Vector3(0.42, 0.55, 0.2), 0.16, MATS["moss"], Vector3(1.1, 0.5, 0.9))
+		"guidepost":
+			cylm(root, Vector3(0, 0.85, 0), 0.06, 0.08, 1.7, MATS["bark_post"], Vector3.ZERO, 10)
+			spherem(root, Vector3(0, 1.78, 0), 0.09, accent)
+			var b1 := boxm(root, Vector3(0.42, 1.48, 0), Vector3(0.95, 0.24, 0.06), accent)
+			b1.rotation.y = 0.15
+			var b2 := boxm(root, Vector3(-0.40, 1.14, 0), Vector3(0.90, 0.24, 0.06), MATS["wood"])
+			b2.rotation.y = -0.35
+		"arch":
+			for px in [-1.05, 1.05]:
+				cylm(root, Vector3(px, 1.25, 0), 0.07, 0.09, 2.5, MATS["wood_dark"], Vector3.ZERO, 10)
+				spherem(root, Vector3(px, 2.58, 0), 0.11, accent)
+			boxm(root, Vector3(0, 2.52, 0), Vector3(2.45, 0.16, 0.14), MATS["wood_dark"])
+			_pennant_string(root, Vector3(-1.05, 2.42, 0.10), Vector3(1.05, 2.42, 0.10))
+			for px2 in [-1.05, 1.05]:
+				spherem(root, Vector3(px2, 0.45, 0.25), 0.34, MATS["foliage2"], Vector3(1.0, 1.25, 1.0))
+		"fence":
+			for px in [-1.05, -0.35, 0.35, 1.05]:
+				boxm(root, Vector3(px, 0.45, 0), Vector3(0.11, 0.9, 0.11), MATS["wood_dark"])
+				spherem(root, Vector3(px, 0.95, 0), 0.08, accent)
+			boxm(root, Vector3(0, 0.78, 0), Vector3(2.3, 0.10, 0.06), accent)
+			boxm(root, Vector3(0, 0.38, 0), Vector3(2.3, 0.10, 0.06), MATS["wood"])
+		"parasol":
+			cylm(root, Vector3(0, 1.15, 0), 0.035, 0.045, 2.3, MATS["wood_dark"], Vector3.ZERO, 10)
+			cylm(root, Vector3(0, 2.28, 0), 0.06, 1.25, 0.42, cloth_accent, Vector3.ZERO, 18)
+			spherem(root, Vector3(0, 2.56, 0), 0.08, MATS["gold"])
+			cylm(root, Vector3(0, 0.10, 0), 0.34, 0.40, 0.20, MATS["stone_dark"], Vector3.ZERO, 14)
+		"topiary":
+			cylm(root, Vector3(0, 0.30, 0), 0.52, 0.40, 0.60,
+				accent if color_idx >= 0 else _prop_mat(3), Vector3.ZERO, 14)
+			cylm(root, Vector3(0, 0.85, 0), 0.06, 0.08, 0.55, MATS["bark_post"], Vector3.ZERO, 10)
+			spherem(root, Vector3(0, 1.55, 0), 0.62, MATS["foliage1"])
+			spherem(root, Vector3(0, 2.28, 0), 0.42, MATS["foliage2"])
+		"well":
+			cylm(root, Vector3(0, 0.45, 0), 0.78, 0.88, 0.9, MATS["stone"], Vector3.ZERO, 18)
+			cylm(root, Vector3(0, 0.88, 0), 0.66, 0.66, 0.08, MATS["water"], Vector3.ZERO, 18)
+			for px in [-0.78, 0.78]:
+				cylm(root, Vector3(px, 1.15, 0), 0.06, 0.07, 2.3, MATS["wood_dark"], Vector3.ZERO, 10)
+			var wr1 := boxm(root, Vector3(-0.48, 2.42, 0), Vector3(1.15, 0.09, 1.7), accent)
+			wr1.rotation.z = 0.48
+			var wr2 := boxm(root, Vector3(0.48, 2.42, 0), Vector3(1.15, 0.09, 1.7), accent)
+			wr2.rotation.z = -0.48
+			cylm(root, Vector3(0, 1.95, 0), 0.07, 0.07, 1.5, MATS["wood"], Vector3(0, 0, PI / 2), 10)
+			beam(root, Vector3(0, 1.95, 0), Vector3(0, 1.25, 0), 0.025, MATS["rope"], 6)
+			cylm(root, Vector3(0, 1.12, 0), 0.17, 0.13, 0.26, MATS["wood_dark"], Vector3.ZERO, 12)
+		"cart":
+			boxm(root, Vector3(0, 0.78, 0), Vector3(1.9, 0.14, 1.05), MATS["wood"])
+			for sz in [-0.52, 0.52]:
+				boxm(root, Vector3(0, 1.02, sz), Vector3(1.9, 0.38, 0.07), MATS["wood_dark"])
+			for sx in [-0.92, 0.92]:
+				boxm(root, Vector3(sx, 1.02, 0), Vector3(0.07, 0.38, 1.05), MATS["wood_dark"])
+			for sz2 in [-0.62, 0.62]:
+				cylm(root, Vector3(-0.45, 0.48, sz2), 0.48, 0.48, 0.09,
+					MATS["wood_dark"], Vector3(PI / 2, 0, 0), 18)
+				cylm(root, Vector3(-0.45, 0.48, sz2 * 1.04), 0.13, 0.13, 0.06,
+					accent, Vector3(PI / 2, 0, 0), 12)
+				beam(root, Vector3(0.85, 0.72, sz2 * 0.72), Vector3(1.65, 0.30, sz2 * 0.72),
+					0.04, MATS["wood_dark"], 8)
+			_crate_at2(root, Vector3(-0.42, 0.85, 0), 0.62, 0.15)
+			_barrel_at2(root, Vector3(0.48, 0.85, 0), accent if color_idx >= 0 else null)
+		"balloons":
+			cylm(root, Vector3(0, 0.75, 0), 0.035, 0.05, 1.5, MATS["steel_dark"], Vector3.ZERO, 10)
+			cylm(root, Vector3(0, 0.10, 0), 0.30, 0.36, 0.20, accent, Vector3.ZERO, 14)
+			var bcols: Array = [accent, MATS["teal_paint"], MATS["yellow"],
+				MATS["red_paint"], MATS["cream"]]
+			for i in 5:
+				var a := TAU * float(i) / 5.0
+				var bp := Vector3(cos(a) * 0.34, 2.05 + 0.16 * float(i % 2), sin(a) * 0.34)
+				beam(root, Vector3(0, 1.48, 0), bp + Vector3(0, -0.34, 0), 0.012,
+					MATS["rope"], 5)
+				spherem(root, bp, 0.30, bcols[i], Vector3(0.92, 1.12, 0.92))
+		"anchor":
+			_anchor_at(root, Vector3(0, 0.05, 0), 0.0, 1.0)
+			boxm(root, Vector3(0, 0.10, 0.28), Vector3(0.9, 0.18, 0.5), accent)
+		"ship_wheel":
+			_ship_wheel_at(root, Vector3.ZERO, 0.0, 1.15)
+			boxm(root, Vector3(0, 0.08, 0.30), Vector3(0.8, 0.14, 0.4), accent)
+		"treasure_chest":
+			boxm(root, Vector3(0, 0.34, 0), Vector3(1.25, 0.68, 0.82), MATS["wood_dark"])
+			var lid := cylm(root, Vector3(0, 0.68, 0), 0.42, 0.42, 1.25,
+				MATS["wood"], Vector3(0, 0, PI / 2), 16)
+			lid.scale = Vector3(1.0, 1.0, 0.72)
+			for bx in [-0.42, 0.42]:
+				boxm(root, Vector3(bx, 0.52, 0), Vector3(0.13, 0.95, 0.88), MATS["gold"])
+			boxm(root, Vector3(0, 0.58, 0.45), Vector3(0.30, 0.36, 0.08), accent)
+			spherem(root, Vector3(0, 0.58, 0.52), 0.09, MATS["gold"])
+			for i in 7:
+				spherem(root, Vector3(-0.55 + float(i) * 0.18, 0.07, 0.62), 0.085,
+					MATS["gold"], Vector3(1.0, 0.45, 1.0))
+		"cannon":
+			for sz in [-0.42, 0.42]:
+				boxm(root, Vector3(-0.15, 0.52, sz), Vector3(1.35, 0.62, 0.12),
+					MATS["wood_dark"])
+				cylm(root, Vector3(-0.55, 0.34, sz * 1.18), 0.34, 0.34, 0.10,
+					MATS["wood"], Vector3(PI / 2, 0, 0), 16)
+				cylm(root, Vector3(0.38, 0.26, sz * 1.18), 0.26, 0.26, 0.10,
+					MATS["wood"], Vector3(PI / 2, 0, 0), 16)
+			var barrel_c := cylm(root, Vector3(0.18, 0.92, 0), 0.17, 0.24, 1.85,
+				MATS["steel_dark"], Vector3(0, 0, PI / 2 - 0.16), 18)
+			cylm(root, Vector3(1.02, 1.07, 0), 0.21, 0.21, 0.16, accent,
+				Vector3(0, 0, PI / 2 - 0.16), 18)
+			spherem(root, Vector3(-0.85, 0.20, 0.55), 0.20, MATS["black"])
+			spherem(root, Vector3(-0.85, 0.20, 0.12), 0.20, MATS["black"])
+			spherem(root, Vector3(-0.85, 0.54, 0.34), 0.20, MATS["black"])
+		"pirate_mast":
+			_mast_at(root, Vector3.ZERO, 4.6)
+			_barrel_at2(root, Vector3(0.55, 0, 0.35), accent if color_idx >= 0 else null)
+		"rum_barrels":
+			_barrel_at2(root, Vector3(-0.36, 0, 0), accent if color_idx >= 0 else MATS["red_paint"])
+			_barrel_at2(root, Vector3(0.36, 0, 0.10), MATS["teal_paint"])
+			_barrel_at2(root, Vector3(0, 0.84, 0.05), accent if color_idx >= 0 else MATS["red_paint"])
+		"snowman":
+			_snowman_at(root, Vector3.ZERO, 0.95,
+				accent if color_idx >= 0 else MATS["red_paint"])
+		"snow_pine":
+			_pine_at(root, Vector3.ZERO, 3.1, true)
+			cylm(root, Vector3(0, 0.08, 0), 0.55, 0.65, 0.16, MATS["white_paint"], Vector3.ZERO, 16)
+			spherem(root, Vector3(0, 3.22, 0), 0.10, accent)
+		"sled":
+			_sled_at(root, Vector3.ZERO, 0.0, 1.05,
+				accent if color_idx >= 0 else MATS["red_paint"])
+		"firewood":
+			_firewood_at(root, Vector3.ZERO, 0.0)
+			boxm(root, Vector3(0, 0.92, 0), Vector3(1.05, 0.10, 0.95), MATS["white_paint"])
+			spherem(root, Vector3(0.3, 1.02, 0.2), 0.09, accent)
+		"ice_lantern":
+			cylm(root, Vector3(0, 0.10, 0), 0.42, 0.50, 0.20, MATS["stone_dark"], Vector3.ZERO, 14)
+			cylm(root, Vector3(0, 0.78, 0), 0.30, 0.38, 1.15,
+				_glow_mat(Color(0.62, 0.85, 0.98)), Vector3.ZERO, 8)
+			cylm(root, Vector3(0, 1.52, 0), 0.02, 0.42, 0.36, MATS["white_paint"], Vector3.ZERO, 8)
+			spherem(root, Vector3(0, 1.78, 0), 0.09, accent)
+		"ski_rack":
+			for px in [-0.55, 0.55]:
+				boxm(root, Vector3(px, 0.55, -0.18), Vector3(0.09, 1.1, 0.09), MATS["wood_dark"])
+			boxm(root, Vector3(0, 1.02, -0.18), Vector3(1.25, 0.09, 0.09), MATS["wood_dark"])
+			_skis_at(root, Vector3(-0.28, 0, 0.05), 0.0, 0.92,
+				accent if color_idx >= 0 else MATS["red_paint"], MATS["teal_paint"])
+			_skis_at(root, Vector3(0.34, 0, 0.05), 0.0, 0.92, MATS["teal_paint"],
+				accent if color_idx >= 0 else MATS["yellow"])
+		"holo_sign":
+			cylm(root, Vector3(0, 0.75, 0), 0.05, 0.08, 1.5, MATS["steel_dark"], Vector3.ZERO, 10)
+			boxm(root, Vector3(0, 1.95, 0), Vector3(1.35, 0.85, 0.06), MATS["glass"])
+			boxm(root, Vector3(0, 2.42, 0), Vector3(1.42, 0.08, 0.09), accent)
+			boxm(root, Vector3(0, 1.48, 0), Vector3(1.42, 0.08, 0.09),
+				_glow_mat(Color(0.25, 0.90, 0.95)))
+			_torus_at(root, Vector3(0, 1.95, 0.06), 0.20, 0.29, accent)
+			spherem(root, Vector3(0, 1.95, 0.08), 0.08, MATS["white_paint"])
+		"robot":
+			_robot_at(root, Vector3.ZERO, 0.0, 1.05,
+				accent if color_idx >= 0 else _glow_mat(Color(0.25, 0.90, 0.95)))
+		"rocket_model":
+			cylm(root, Vector3(0, 0.14, 0), 0.62, 0.72, 0.28, MATS["steel_dark"], Vector3.ZERO, 18)
+			_torus_at(root, Vector3(0, 0.30, 0), 0.52, 0.62,
+				_glow_mat(Color(0.25, 0.90, 0.95)), Vector3(PI / 2, 0, 0))
+			cylm(root, Vector3(0, 1.25, 0), 0.34, 0.40, 1.75, MATS["white_paint"], Vector3.ZERO, 18)
+			cylm(root, Vector3(0, 0.72, 0), 0.41, 0.41, 0.24, accent, Vector3.ZERO, 18)
+			cylm(root, Vector3(0, 2.42, 0), 0.03, 0.34, 0.62, MATS["red_paint"], Vector3.ZERO, 18)
+			for i in 3:
+				var a := TAU * float(i) / 3.0 + 0.5
+				var fin := boxm(root, Vector3(cos(a) * 0.44, 0.62, sin(a) * 0.44),
+					Vector3(0.08, 0.72, 0.42), accent)
+				fin.rotation.y = -a
+			cylm(root, Vector3(0, 1.55, 0.37), 0.13, 0.13, 0.06, MATS["glass"],
+				Vector3(PI / 2, 0, 0), 14)
+		"neon_pylon":
+			cylm(root, Vector3(0, 0.14, 0), 0.36, 0.44, 0.28, MATS["steel_dark"], Vector3.ZERO, 14)
+			boxm(root, Vector3(0, 1.35, 0), Vector3(0.20, 2.2, 0.20), MATS["white_paint"])
+			boxm(root, Vector3(0, 1.35, 0.12), Vector3(0.09, 2.05, 0.05), accent)
+			boxm(root, Vector3(0.12, 1.35, 0), Vector3(0.05, 2.05, 0.09),
+				_glow_mat(Color(0.25, 0.90, 0.95)))
+			spherem(root, Vector3(0, 2.58, 0), 0.13, accent)
+		"charge_pod":
+			cylm(root, Vector3(0, 0.62, 0), 0.40, 0.50, 1.24, MATS["white_paint"], Vector3.ZERO, 18)
+			_torus_at(root, Vector3(0, 1.02, 0), 0.36, 0.45, accent, Vector3(PI / 2, 0, 0))
+			boxm(root, Vector3(0, 0.72, 0.44), Vector3(0.34, 0.42, 0.07), MATS["glass"])
+			spherem(root, Vector3(0, 1.42, 0), 0.15,
+				_glow_mat(Color(0.25, 0.90, 0.95)))
+			cylm(root, Vector3(0, 0.10, 0), 0.56, 0.62, 0.20, MATS["steel_dark"], Vector3.ZERO, 18)
+		"satellite":
+			cylm(root, Vector3(0, 0.55, 0), 0.09, 0.16, 1.1, MATS["steel"], Vector3.ZERO, 12)
+			cylm(root, Vector3(0, 0.12, 0), 0.48, 0.56, 0.24, MATS["concrete"], Vector3.ZERO, 16)
+			var dish := spherem(root, Vector3(0, 1.55, 0), 0.78, MATS["white_paint"],
+				Vector3(1, 1, 0.34))
+			dish.rotation.x = -0.65
+			_torus_at(root, Vector3(0, 1.72, 0.22), 0.62, 0.72, accent,
+				Vector3(0.65, 0, 0))
+			beam(root, Vector3(0, 1.55, 0.15), Vector3(0, 2.05, 0.62), 0.03,
+				MATS["steel_dark"], 7)
+			spherem(root, Vector3(0, 2.08, 0.65), 0.09, accent)
+		"stone_lantern":
+			_stone_lantern_at(root, Vector3.ZERO, 1.0)
+			spherem(root, Vector3(0, 2.20, 0), 0.07, accent)
+		"torii":
+			_torii_at(root, Vector3.ZERO, 0.0, 1.05,
+				accent if color_idx >= 0 else _paint_mat(Color(0.78, 0.24, 0.16)))
+		"taiko":
+			_taiko_at(root, Vector3.ZERO, 0.0, 1.05,
+				accent if color_idx >= 0 else _paint_mat(Color(0.78, 0.24, 0.16)))
+		"bamboo_cluster":
+			cylm(root, Vector3(0, 0.14, 0), 0.58, 0.68, 0.28, MATS["stone_dark"], Vector3.ZERO, 14)
+			for i in 7:
+				var bx := (float(i % 3) - 1.0) * 0.30 + (0.12 if i >= 6 else 0.0)
+				var bz := (float(i / 3) - 1.0) * 0.30
+				var bh := 2.3 + 0.35 * float(i % 3)
+				cylm(root, Vector3(bx, bh * 0.5 + 0.2, bz), 0.05, 0.065, bh,
+					MATS["bamboo"], Vector3.ZERO, 10)
+				spherem(root, Vector3(bx, bh + 0.38, bz), 0.32, MATS["foliage2"],
+					Vector3(1.3, 0.55, 1.3))
+			spherem(root, Vector3(0.42, 0.42, 0.42), 0.09, accent)
+		"paper_lantern":
+			cylm(root, Vector3(0, 1.05, 0), 0.05, 0.07, 2.1, MATS["wood_dark"], Vector3.ZERO, 10)
+			boxm(root, Vector3(0.32, 2.08, 0), Vector3(0.72, 0.08, 0.08), MATS["wood_dark"])
+			beam(root, Vector3(0.62, 2.04, 0), Vector3(0.62, 1.82, 0), 0.02, MATS["rope"], 6)
+			spherem(root, Vector3(0.62, 1.42, 0), 0.34, MATS["lampshade"],
+				Vector3(1, 1.18, 1))
+			cylm(root, Vector3(0.62, 1.42, 0), 0.35, 0.35, 0.10, accent, Vector3.ZERO, 16)
+			boxm(root, Vector3(0.62, 0.92, 0), Vector3(0.16, 0.32, 0.04), accent)
+			cylm(root, Vector3(0, 0.10, 0), 0.30, 0.38, 0.20, MATS["stone_dark"], Vector3.ZERO, 12)
+		"bonsai":
+			boxm(root, Vector3(0, 0.42, 0), Vector3(0.95, 0.84, 0.95), MATS["wood_dark"])
+			boxm(root, Vector3(0, 0.88, 0), Vector3(1.10, 0.09, 1.10), MATS["wood"])
+			cylm(root, Vector3(0, 1.08, 0), 0.46, 0.36, 0.32, accent, Vector3.ZERO, 16)
+			beam(root, Vector3(0, 1.20, 0), Vector3(0.22, 1.72, 0.05), 0.07,
+				MATS["bark_post"], 8)
+			beam(root, Vector3(0.22, 1.72, 0.05), Vector3(-0.28, 2.05, 0), 0.05,
+				MATS["bark_post"], 8)
+			spherem(root, Vector3(-0.42, 2.18, 0), 0.42, MATS["conifer"],
+				Vector3(1.35, 0.55, 1.1))
+			spherem(root, Vector3(0.38, 1.92, 0.10), 0.34, MATS["conifer"],
+				Vector3(1.3, 0.55, 1.05))
+			spherem(root, Vector3(0.05, 2.42, -0.05), 0.30, MATS["foliage2"],
+				Vector3(1.25, 0.55, 1.0))
+		"lollipop":
+			_lollipop_at(root, Vector3.ZERO, 1.55, 1.15,
+				accent if color_idx >= 0 else _paint_mat(Color(0.94, 0.55, 0.70)),
+				MATS["cream"])
+			cylm(root, Vector3(0, 0.09, 0), 0.38, 0.46, 0.18, MATS["cream"], Vector3.ZERO, 14)
+		"cupcake":
+			_cupcake_at(root, Vector3.ZERO, 1.15,
+				accent if color_idx >= 0 else _paint_mat(Color(0.94, 0.55, 0.70)),
+				MATS["teal_paint"])
+		"candy_cane":
+			_candy_cane_at(root, Vector3(-0.18, 0, 0), 1.9, 1.1,
+				MATS["red_paint"], MATS["cream"])
+			_candy_cane_at(root, Vector3(0.34, 0, 0.18), 1.35, 0.9, accent,
+				MATS["cream"])
+		"gumdrop":
+			cylm(root, Vector3(0, 0.52, 0), 0.18, 0.58, 1.04,
+				accent if color_idx >= 0 else _paint_mat(Color(0.94, 0.55, 0.70)),
+				Vector3.ZERO, 18)
+			spherem(root, Vector3(0, 1.10, 0), 0.20, MATS["cream"])
+			for i in 9:
+				var a := TAU * float(i) / 9.0
+				spherem(root, Vector3(cos(a) * 0.44, 0.48, sin(a) * 0.44), 0.07,
+					MATS["cream"])
+			cylm(root, Vector3(0.62, 0.34, 0.30), 0.12, 0.38, 0.68,
+				_paint_mat(Color(0.55, 0.85, 0.72)), Vector3.ZERO, 14)
+		"gingerbread":
+			var cookie: Material = _paint_mat(Color(0.62, 0.42, 0.24))
+			spherem(root, Vector3(0, 1.78, 0), 0.36, cookie, Vector3(1, 1, 0.55))
+			boxm(root, Vector3(0, 1.05, 0), Vector3(0.68, 0.85, 0.24), cookie)
+			for sx in [-1.0, 1.0]:
+				var arm := boxm(root, Vector3(sx * 0.55, 1.28, 0),
+					Vector3(0.62, 0.24, 0.22), cookie)
+				arm.rotation.z = sx * -0.35
+				var leg := boxm(root, Vector3(sx * 0.24, 0.36, 0),
+					Vector3(0.28, 0.72, 0.24), cookie)
+				leg.rotation.z = sx * 0.14
+				spherem(root, Vector3(sx * 0.13, 1.86, 0.19), 0.045, MATS["cream"])
+				spherem(root, Vector3(sx * 0.80, 1.16, 0.10), 0.07, MATS["cream"])
+			spherem(root, Vector3(0, 1.70, 0.20), 0.06, MATS["red_paint"])
+			for by in [1.28, 1.05, 0.82]:
+				spherem(root, Vector3(0, by, 0.15), 0.075, accent)
+			_torus_at(root, Vector3(0, 2.10, 0.10), 0.20, 0.29, accent,
+				Vector3(0.5, 0, 0))
+		"ice_cream":
+			cylm(root, Vector3(0, 0.62, 0), 0.46, 0.10, 1.24,
+				_paint_mat(Color(0.78, 0.58, 0.34)), Vector3.ZERO, 16)
+			for i in 2:
+				_torus_at(root, Vector3(0, 0.42 + i * 0.38, 0),
+					0.20 + i * 0.12, 0.27 + i * 0.12,
+					_paint_mat(Color(0.42, 0.26, 0.16)), Vector3(PI / 2, 0, 0))
+			spherem(root, Vector3(0, 1.52, 0), 0.54,
+				accent if color_idx >= 0 else _paint_mat(Color(0.94, 0.55, 0.70)),
+				Vector3(1, 0.88, 1))
+			spherem(root, Vector3(0, 2.05, 0), 0.38, MATS["cream"],
+				Vector3(1, 0.85, 1))
+			spherem(root, Vector3(0, 2.44, 0), 0.13, MATS["red_paint"])
+			cylm(root, Vector3(0, 0.08, 0), 0.40, 0.48, 0.16, MATS["cream"],
+				Vector3.ZERO, 14)
+		"cactus":
+			_cactus_at(root, Vector3.ZERO, 1.05, accent)
+			spherem(root, Vector3(0.62, 0.16, 0.42), 0.22, MATS["rock"],
+				Vector3(1.1, 0.65, 1.0))
+		"hay_bale":
+			var hay: Material = _paint_mat(Color(0.86, 0.70, 0.34))
+			cylm(root, Vector3(0, 0.55, 0), 0.55, 0.55, 0.95, hay,
+				Vector3(PI / 2, 0, 0), 18)
+			for dz in [-0.30, 0.0, 0.30]:
+				_torus_at(root, Vector3(0, 0.55, dz), 0.50, 0.58, accent)
+			cylm(root, Vector3(0, 0.55, 0.49), 0.34, 0.34, 0.04,
+				_paint_mat(Color(0.78, 0.60, 0.26)), Vector3(PI / 2, 0, 0), 16)
+		"water_trough":
+			boxm(root, Vector3(0, 0.42, 0), Vector3(1.75, 0.55, 0.78),
+				MATS["wood_dark"])
+			boxm(root, Vector3(0, 0.68, 0), Vector3(1.58, 0.10, 0.62),
+				MATS["water"])
+			for dx in [-0.72, 0.72]:
+				boxm(root, Vector3(dx, 0.20, 0), Vector3(0.14, 0.42, 0.70),
+					MATS["wood_dark"])
+			boxm(root, Vector3(0, 0.74, 0.42), Vector3(1.82, 0.09, 0.10), accent)
+			boxm(root, Vector3(0, 0.74, -0.42), Vector3(1.82, 0.09, 0.10), accent)
+			_barrel_at2(root, Vector3(1.25, 0, 0.25), accent if color_idx >= 0 else null)
+		"wanted_board":
+			for px in [-0.62, 0.62]:
+				boxm(root, Vector3(px, 0.85, 0), Vector3(0.11, 1.7, 0.11),
+					MATS["wood_dark"])
+			boxm(root, Vector3(0, 1.55, 0), Vector3(1.55, 1.05, 0.09), MATS["wood"])
+			var cap := boxm(root, Vector3(0, 2.16, 0), Vector3(1.75, 0.10, 0.42),
+				accent)
+			cap.rotation.x = 0.18
+			for i in 3:
+				var px2 := -0.48 + i * 0.48
+				boxm(root, Vector3(px2, 1.52, 0.07), Vector3(0.40, 0.72, 0.03),
+					MATS["cream"])
+				spherem(root, Vector3(px2, 1.68, 0.10), 0.10, MATS["leather_dark"],
+					Vector3(1, 1.15, 0.35))
+				boxm(root, Vector3(px2, 1.34, 0.10), Vector3(0.28, 0.06, 0.02),
+					MATS["steel_dark"])
+				boxm(root, Vector3(px2, 1.22, 0.10), Vector3(0.28, 0.06, 0.02),
+					accent)
+		"windmill":
+			_windmill_at(root, Vector3.ZERO, 2.9, 1.0, accent)
+		"horseshoe_post":
+			cylm(root, Vector3(0, 0.95, 0), 0.07, 0.09, 1.9, MATS["wood_dark"],
+				Vector3.ZERO, 10)
+			boxm(root, Vector3(0, 1.92, 0), Vector3(1.05, 0.13, 0.13),
+				MATS["wood_dark"])
+			_torus_at(root, Vector3(-0.28, 1.42, 0.08), 0.20, 0.30,
+				MATS["steel_dark"])
+			boxm(root, Vector3(-0.28, 1.14, 0.08), Vector3(0.42, 0.14, 0.05),
+				MATS["steel_dark"])
+			for i in 5:
+				var a := TAU * float(i) / 5.0 - PI / 2
+				var spike := boxm(root, Vector3(0.32 + cos(a) * 0.22,
+					1.42 + sin(a) * 0.22, 0.08), Vector3(0.11, 0.30, 0.05), accent)
+				spike.rotation.z = a - PI / 2
+			spherem(root, Vector3(0.32, 1.42, 0.10), 0.10, accent)
+			cylm(root, Vector3(0, 0.10, 0), 0.34, 0.42, 0.20, MATS["stone_dark"],
+				Vector3.ZERO, 12)
+	if with_base:
+		_add_decor_base_ring(root, _decor_feet(id))
 	return root
 
-func _decor_valid(pos: Vector3) -> bool:
+func _add_decor_base_ring(root: Node3D, feet: Array) -> void:
+	# soil ring at the prop foot (batches 78/79); one MultiMesh per node,
+	# or one shared MultiMesh for the whole merged decor set
+	if feet.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _tree_base_mesh()
+	mm.instance_count = feet.size()
+	var ext := 1.4
+	for i in feet.size():
+		var fsc: Vector3 = feet[i][1]
+		ext = maxf(ext, maxf(fsc.x, fsc.z) + 0.25)
+		var frot := float(i) * 2.4 if absf(fsc.x - fsc.z) < 0.01 else 0.0
+		mm.set_instance_transform(i, Transform3D(
+			Basis(Vector3.UP, frot).scaled(fsc),
+			(feet[i][0] as Vector3) + Vector3(0, 0.012, 0)))
+		mm.set_instance_color(i,
+			Color(1, 1, 1, float(feet[i][2]) + 0.11 + float(i) * 0.37))
+	var ring := MultiMeshInstance3D.new()
+	ring.name = "DecorBaseRing"
+	ring.multimesh = mm
+	ring.material_override = _prop_base_material()
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.custom_aabb = AABB(Vector3(-ext, -0.2, -ext),
+		Vector3(ext * 2.0, 0.6, ext * 2.0))
+	root.add_child(ring)
+
+func _decor_valid(pos: Vector3, ignore_idx := -1) -> bool:
 	# inside a coaster area, clear of track / station / queue / shop
 	var in1 := pos.x > -19.0 and pos.x < 19.0 and pos.z > -25.0 and pos.z < 19.0
 	var in2: bool = c_lv[1] > 0 and pos.x > 37.0 and pos.x < 75.0 and pos.z > -42.0 and pos.z < 0.0
@@ -17280,14 +19456,37 @@ func _decor_valid(pos: Vector3) -> bool:
 		var cp2 := curve2.get_closest_point(Vector3(pos.x, 1, pos.z))
 		if Vector2(cp2.x - pos.x, cp2.z - pos.z).length() < 2.3:
 			return false
-	for it in decor_items:
-		if (it["pos"] as Vector3).distance_to(pos) < 1.3:
+	for i in decor_items.size():
+		if i == ignore_idx:
+			continue
+		if (decor_items[i]["pos"] as Vector3).distance_to(pos) < 1.3:
 			return false
 	return true
 
-func _place_decor(id: String, pos: Vector3, rot_y: float, free := false) -> bool:
+func _decor_at(pos: Vector3) -> int:
+	var best := -1
+	var best_d := 2.2
+	for i in decor_items.size():
+		var dist: float = (decor_items[i]["pos"] as Vector3).distance_to(pos)
+		if dist < best_d:
+			best_d = dist
+			best = i
+	return best
+
+func _place_decor(id: String, pos: Vector3, rot_y: float, free := false,
+		color_idx := -999, scale_idx := -1) -> bool:
 	var d := _decor_def(id)
 	if d.is_empty():
+		return false
+	if not free and not _decor_usable(id):
+		_play_sfx("denied", -12.0)
+		_show_message(_t("%sは海賊港テーマ解放で使えます" % d["name"],
+			"%s needs the Pirate Port theme" % d["name"]))
+		return false
+	if decor_items.size() >= DECOR_LIMIT:
+		_play_sfx("denied", -12.0)
+		_show_message(_t("装飾は上限 %d個までです（撤去してから配置してください）" % DECOR_LIMIT,
+			"Decoration limit %d reached" % DECOR_LIMIT))
 		return false
 	pos.y = _terrain_height_at(pos.x, pos.z)
 	if not _decor_valid(pos):
@@ -17302,28 +19501,23 @@ func _place_decor(id: String, pos: Vector3, rot_y: float, free := false) -> bool
 		return false
 	if not free:
 		coins -= int(d["price"])
-	var node := _build_decor_node(id)
-	node.position = pos
-	node.rotation.y = rot_y
-	decor_root.add_child(node)
-	decor_items.append({"type": id, "pos": pos, "rot": rot_y, "node": node})
+	var col := decor_color_idx if color_idx == -999 else color_idx
+	var scl := decor_scale_idx if scale_idx < 0 else clampi(scale_idx, 0, 2)
+	decor_items.append({"type": id, "pos": pos, "rot": rot_y, "color": col,
+		"scale": scl, "node": null})
+	_rebuild_decor_visuals()
 	if not free:
 		_play_sfx("purchase", -8.0)
-	_show_message(_t("%sを配置しました（満足度ボーナス 合計 +%.1f）" % [d["name"], _decor_sat_bonus(0)],
-		"Placed %s (satisfaction bonus total +%.1f)" % [d["name"], _decor_sat_bonus(0)]))
+	_show_message(_t("%sを配置しました（%d/%d個・満足度ボーナス 合計 +%.1f）" % [
+		d["name"], decor_items.size(), DECOR_LIMIT, _decor_sat_bonus(0)],
+		"Placed %s (%d/%d)" % [d["name"], decor_items.size(), DECOR_LIMIT]))
 	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
 		_save_game()
 	_refresh_overlay()
 	return true
 
 func _remove_decor_at(pos: Vector3) -> bool:
-	var best := -1
-	var best_d := 2.2
-	for i in decor_items.size():
-		var dist: float = (decor_items[i]["pos"] as Vector3).distance_to(pos)
-		if dist < best_d:
-			best_d = dist
-			best = i
+	var best := _decor_at(pos)
 	if best < 0:
 		_play_sfx("denied", -12.0)
 		_show_message(_t("近くに撤去できる装飾がありません", "No decoration nearby to remove"))
@@ -17331,9 +19525,10 @@ func _remove_decor_at(pos: Vector3) -> bool:
 	var it: Dictionary = decor_items[best]
 	var refund: int = int(_decor_def(it["type"])["price"]) / 2
 	coins += refund
-	if is_instance_valid(it["node"]):
-		it["node"].queue_free()
 	decor_items.remove_at(best)
+	if decor_move_idx == best:
+		decor_move_idx = -1
+	_rebuild_decor_visuals()
 	_play_sfx("coin", -6.0)
 	_show_message(_t("装飾を撤去しました（返金 +%d コイン）" % refund,
 		"Decoration removed (refund +%d coins)" % refund))
@@ -17342,18 +19537,137 @@ func _remove_decor_at(pos: Vector3) -> bool:
 	_refresh_overlay()
 	return true
 
+func _move_decor(idx: int, pos: Vector3, rot_y := -999.0) -> bool:
+	if idx < 0 or idx >= decor_items.size():
+		return false
+	pos.y = _terrain_height_at(pos.x, pos.z)
+	if not _decor_valid(pos, idx):
+		_play_sfx("denied", -12.0)
+		_show_message(_t("そこへは移動できません（コース・駅・待ち列を避けてください）",
+			"Cannot move there"))
+		return false
+	decor_items[idx]["pos"] = pos
+	if rot_y > -900.0:
+		decor_items[idx]["rot"] = rot_y
+	_rebuild_decor_visuals()
+	_show_message(_t("装飾を移動しました（無料）", "Decoration moved (free)"))
+	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
+		_save_game()
+	_refresh_overlay()
+	return true
+
+func _duplicate_decor(idx: int, dest := Vector3.INF) -> bool:
+	if idx < 0 or idx >= decor_items.size():
+		return false
+	var it: Dictionary = decor_items[idx]
+	var target := dest
+	if not target.is_finite():
+		target = Vector3.INF
+		for off in [Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6),
+				Vector3(0, 0, -1.6), Vector3(1.6, 0, 1.6), Vector3(-1.6, 0, -1.6)]:
+			var cand: Vector3 = (it["pos"] as Vector3) + off
+			if _decor_valid(cand):
+				target = cand
+				break
+		if not target.is_finite():
+			_play_sfx("denied", -12.0)
+			_show_message(_t("複製先の空きがありません（複製ツールで場所を指定してください）",
+				"No room to duplicate here"))
+			return false
+	return _place_decor(it["type"], target, float(it["rot"]), false,
+		int(it.get("color", -1)), int(it.get("scale", 1)))
+
+func _recolor_decor(idx: int, color_idx: int, scale_idx := -1) -> bool:
+	if idx < 0 or idx >= decor_items.size():
+		return false
+	decor_items[idx]["color"] = color_idx
+	if scale_idx >= 0:
+		decor_items[idx]["scale"] = clampi(scale_idx, 0, 2)
+	_rebuild_decor_visuals()
+	_show_message(_t("装飾の色・大きさを変更しました（無料）",
+		"Decoration colour/size changed (free)"))
+	if phase == Phase.MANAGEMENT or phase == Phase.SUMMARY:
+		_save_game()
+	_refresh_overlay()
+	return true
+
+func _decor_tool_click(pos: Vector3) -> bool:
+	match decor_tool:
+		"move":
+			if decor_move_idx < 0:
+				decor_move_idx = _decor_at(pos)
+				if decor_move_idx < 0:
+					_show_message(_t("移動する装飾をクリックしてください",
+						"Click a decoration to move"))
+					return false
+				_show_message(_t("移動先をクリックしてください（移動は無料）",
+					"Click the destination (moving is free)"))
+				_refresh_overlay()
+				return true
+			var idx := decor_move_idx
+			decor_move_idx = -1
+			return _move_decor(idx, pos, decor_rot)
+		"duplicate":
+			if decor_move_idx < 0:
+				decor_move_idx = _decor_at(pos)
+				if decor_move_idx < 0:
+					_show_message(_t("複製する装飾をクリックしてください",
+						"Click a decoration to duplicate"))
+					return false
+				_show_message(_t("複製先をクリックしてください（新規購入扱い）",
+					"Click the destination (charged as a new purchase)"))
+				_refresh_overlay()
+				return true
+			var idx2 := decor_move_idx
+			decor_move_idx = -1
+			return _duplicate_decor(idx2, pos)
+		"recolor":
+			var idx3 := _decor_at(pos)
+			if idx3 < 0:
+				_show_message(_t("色を替える装飾をクリックしてください",
+					"Click a decoration to recolour"))
+				return false
+			return _recolor_decor(idx3, decor_color_idx, decor_scale_idx)
+		_:
+			return _place_decor(decor_selected, pos, decor_rot)
+
 func _rebuild_decor_visuals() -> void:
 	if decor_root == null:
 		return
 	for ch in decor_root.get_children():
 		decor_root.remove_child(ch)
 		ch.queue_free()
-	for it in decor_items:
-		var node := _build_decor_node(it["type"])
-		node.position = it["pos"]
-		node.rotation.y = float(it["rot"])
-		decor_root.add_child(node)
-		it["node"] = node
+	if geometry_merge_enabled:
+		# merged build: every placed item goes into one material-grouped
+		# merge (same kind + same colour shares groups) plus ONE shared
+		# base-ring MultiMesh, so 120 items add tens of draw calls,
+		# not hundreds.
+		var feet: Array = []
+		for it in decor_items:
+			var node := _build_decor_node(it["type"], int(it.get("color", -1)),
+				false)
+			node.position = it["pos"]
+			node.rotation.y = float(it["rot"])
+			var sc: float = DECOR_SCALES[clampi(int(it.get("scale", 1)), 0, 2)]
+			node.scale = Vector3.ONE * sc
+			decor_root.add_child(node)
+			it["node"] = null
+			var basis := Basis(Vector3.UP, float(it["rot"])).scaled(
+				Vector3.ONE * sc)
+			for f in _decor_feet(it["type"]):
+				feet.append([basis * (f[0] as Vector3) + (it["pos"] as Vector3),
+					(f[1] as Vector3) * sc, f[2]])
+		_merge_subtree(decor_root, [], true, 0.0, true)
+		_add_decor_base_ring(decor_root, feet)
+	else:
+		for it in decor_items:
+			var node := _build_decor_node(it["type"], int(it.get("color", -1)))
+			node.position = it["pos"]
+			node.rotation.y = float(it["rot"])
+			node.scale = Vector3.ONE * \
+				DECOR_SCALES[clampi(int(it.get("scale", 1)), 0, 2)]
+			decor_root.add_child(node)
+			it["node"] = node
 
 func _buy_decor_lv(slot: int) -> bool:
 	if c_lv[slot] <= 0:
@@ -17430,6 +19744,8 @@ func _buy_prefab(slot: int, lv: int, force := false) -> bool:
 		custom2_active = false
 	c_gimmicks[slot] = []
 	c_custom_cost[slot] = 0
+	c_theme[slot] = "ruins"  # prefab coasters are ruins-fixed
+	_apply_theme_visuals(slot)
 	c_material[slot] = _prefab_material(lv)
 	_refresh_car_bodies(slot)
 	if slot == 0:
@@ -17469,6 +19785,8 @@ func _remove_coaster(slot: int) -> bool:
 	custom2_pts = []
 	c_gimmicks[slot] = []
 	c_custom_cost[slot] = 0
+	c_theme[slot] = "ruins"
+	_apply_theme_visuals(slot)
 	c_material[slot] = "wood"
 	c_decor_lv[slot] = 0
 	remove_armed = -1
@@ -17659,12 +19977,16 @@ func _build_terrain() -> void:
 		terrain_root.add_child(wmi)
 
 func _refresh_decor_heights() -> void:
+	var changed := false
 	for it in decor_items:
 		var pos: Vector3 = it["pos"]
-		pos.y = _terrain_height_at(pos.x, pos.z)
-		it["pos"] = pos
-		if is_instance_valid(it.get("node")):
-			it["node"].position = pos
+		var ny := _terrain_height_at(pos.x, pos.z)
+		if absf(ny - pos.y) > 0.001:
+			pos.y = ny
+			it["pos"] = pos
+			changed = true
+	if changed:
+		_rebuild_decor_visuals()
 
 func _build_gimmick_structures(parent: Node, slot: int, offset: Vector3) -> void:
 	# Physical structures for span elements. Loop/roll elements need no
@@ -17780,6 +20102,8 @@ func _apply_stage3() -> void:
 	_build_c2()
 	_reset_c2()
 	_build_terrain()
+	_apply_theme_visuals(0)
+	_apply_theme_visuals(1)
 	_rebuild_decor_visuals()
 	_refresh_decor_heights()
 	_refresh_name_signs()
@@ -17802,7 +20126,7 @@ func _c2_gate_leaf(hinge: Vector3, dir_sign: float, side: float) -> void:
 		cylm(pivot, Vector3(dir_sign * (0.20 + i * 0.19), 0.61, 0), 0.028, 0.028, 0.94,
 			MATS["bamboo"], Vector3.ZERO, 8)
 	c2_gate_pivots.append({"pivot": pivot, "sign": -dir_sign * side, "side": side})
-	_merge_subtree(pivot, [], true, 90.0)
+	_merge_subtree(pivot, [], true, 90.0, true, true)
 
 func _build_c2() -> void:
 	# drop old name-sign registrations for slot 1 (their nodes are rebuilt)
@@ -17868,7 +20192,8 @@ func _build_c2() -> void:
 	_sign_board(c2_root, Vector3(0, PLATFORM_Y + 2.62, -4.42) + off, 3.1, 1.0)
 	_sign_text(c2_root, Vector3(0, PLATFORM_Y + 2.62, -4.32) + off, "降り場", "ALIGHTING", 0.72, 0.0, null, "c2", 2.8, 0.82)
 	_stairs(c2_root, Vector3(19.9, 0, -3.1) + off, Vector3(12.7, PLATFORM_Y, -3.1) + off, 1.3)
-	# air gates for the four cars in use (both sides) + fence runs
+	# air gates for the four cars in use (boarding side only; the
+	# alighting side is fence with open gaps, no gate) + fence runs
 	for side in [1.0, -1.0]:
 		var z: float = GATE_Z * side + off.z
 		var edges: Array = [-12.0]
@@ -17893,32 +20218,37 @@ func _build_c2() -> void:
 					PLATFORM_Y + 0.61, z), 0.028, 0.028, 0.94, MATS["bamboo"], Vector3.ZERO, 8)
 		for ci in 4:
 			var cx2: float = CAR_OFFSETS[ci] + off.x
-			_c2_gate_leaf(Vector3(cx2 - GATE_HALF, PLATFORM_Y, z), 1.0, side)
-			_c2_gate_leaf(Vector3(cx2 + GATE_HALF, PLATFORM_Y, z), -1.0, side)
+			if side > 0.0:
+				_c2_gate_leaf(Vector3(cx2 - GATE_HALF, PLATFORM_Y, z), 1.0, side)
+				_c2_gate_leaf(Vector3(cx2 + GATE_HALF, PLATFORM_Y, z), -1.0, side)
 			if side > 0.0:
 				_sign_board(c2_root, Vector3(cx2, PLATFORM_Y + 1.50, z), 0.40, 0.40)
 				_carved_text(c2_root, Vector3(cx2, PLATFORM_Y + 1.50, z + 0.085), str(ci + 1), 0.30, 0.0, null, 0.30, 0.32)
 	# switchback queue + entrance arch + wait board
-	_queue_rail(Vector3(-9.7, 0, 16.4) + off, Vector3(9.4, 0, 16.4) + off, c2_root)
-	_queue_rail(Vector3(-9.7, 0, 14.45) + off, Vector3(7.6, 0, 14.45) + off, c2_root)
-	_queue_rail(Vector3(-7.6, 0, 12.55) + off, Vector3(9.7, 0, 12.55) + off, c2_root)
-	_queue_rail(Vector3(-9.7, 0, 10.65) + off, Vector3(9.7, 0, 10.65) + off, c2_root)
-	_queue_rail(Vector3(-9.7, 0, 12.55) + off, Vector3(-9.7, 0, 16.4) + off, c2_root)
-	_queue_rail(Vector3(9.7, 0, 10.65) + off, Vector3(9.7, 0, 14.45) + off, c2_root)
+	# switchback columns + VIP south straight (same layout as coaster 1)
+	boxm(c2_root, Vector3(0.5, 0.025, 14.3) + off, Vector3(26, 0.05, 10.6), MATS["dirt"])
+	_queue_rail(Vector3(-6.55, 0, 10.75) + off, Vector3(9.65, 0, 10.75) + off, c2_root)
+	_queue_rail(Vector3(-6.55, 0, 17.6) + off, Vector3(7.35, 0, 17.6) + off, c2_root)
+	_queue_rail(Vector3(9.65, 0, 10.75) + off, Vector3(9.65, 0, 17.25) + off, c2_root)
+	_queue_rail(Vector3(-6.55, 0, 10.75) + off, Vector3(-6.55, 0, 16.05) + off, c2_root)
+	for dx in [7.35, 1.55, -4.25]:
+		_queue_rail(Vector3(dx, 0, 12.45) + off, Vector3(dx, 0, 17.6) + off, c2_root)
+	for dx2 in [4.45, -1.35]:
+		_queue_rail(Vector3(dx2, 0, 10.75) + off, Vector3(dx2, 0, 16.05) + off, c2_root)
 	for ax in [9.2, 11.8]:
-		cylm(c2_root, Vector3(ax, 1.9, 18.8) + off, 0.14, 0.18, 3.8, MATS["bark_log_snow"])
-		_add_post_base(Vector3(ax, 0, 18.8) + off, true,
+		cylm(c2_root, Vector3(ax, 1.9, 18.1) + off, 0.14, 0.18, 3.8, MATS["bark_log_snow"])
+		_add_post_base(Vector3(ax, 0, 18.1) + off, true,
 				0.62)  # batch 78 log foot
-	cylm(c2_root, Vector3(10.5, 4.92, 18.8) + off, 0.13, 0.13, 4.6, MATS["bark_log_snow"],
+	cylm(c2_root, Vector3(10.5, 4.92, 18.1) + off, 0.13, 0.13, 4.6, MATS["bark_log_snow"],
 		Vector3(0, 0, PI / 2), 12)
-	_sign_board(c2_root, Vector3(10.5, 4.02, 18.8) + off, 4.7, 1.12)
-	_register_name_sign(1, c2_root, Vector3(10.5, 4.02, 18.90) + off, 0.58, 0.0, 4.25, 0.92)
-	_sign_chains(c2_root, 4.86 + off.y, Vector3(10.5, 4.64, 18.8) + off, 1.75)
-	_sign_board(c2_root, Vector3(10.5, 3.12, 18.8) + off, 1.55, 0.60, 0.0, true)
-	_sign_text(c2_root, Vector3(10.5, 3.12, 18.90) + off, "入口", "ENTRANCE", 0.40, 0.0, null, "c2", 1.3, 0.46)
+	_sign_board(c2_root, Vector3(10.5, 4.02, 18.1) + off, 4.7, 1.12)
+	_register_name_sign(1, c2_root, Vector3(10.5, 4.02, 18.20) + off, 0.58, 0.0, 4.25, 0.92)
+	_sign_chains(c2_root, 4.86 + off.y, Vector3(10.5, 4.64, 18.1) + off, 1.75)
+	_sign_board(c2_root, Vector3(10.5, 3.12, 18.1) + off, 1.55, 0.60, 0.0, true)
+	_sign_text(c2_root, Vector3(10.5, 3.12, 18.20) + off, "入口", "ENTRANCE", 0.40, 0.0, null, "c2", 1.3, 0.46)
 	_sign_glow(Vector3(10.5, 3.9, 20.6) + off, 0.6, 7.0)
-	_lantern_post(Vector3(8.9, 0, 18.8) + off, 2.7, c2_root)
-	_lantern_post(Vector3(12.1, 0, 18.8) + off, 2.7, c2_root)
+	_lantern_post(Vector3(10.2, 0, 16.9) + off, 2.7, c2_root)
+	_lantern_post(Vector3(13.9, 0, 17.6) + off, 2.7, c2_root)
 	var wb := Vector3(14.6, 0, 19.6) + off
 	cylm(c2_root, wb + Vector3(0, 0.85, 0), 0.06, 0.07, 1.7, MATS["bark_sign_post_snow"])
 	_add_post_base(wb, true)  # batch 78 sign-post foot
@@ -17926,10 +20256,10 @@ func _build_c2() -> void:
 	_sign_text(c2_root, wb + Vector3(0, 2.30, 0.10), "待ち時間", "WAIT TIME", 0.30, 0.0, null, "c2", 1.2, 0.42)
 	wait2_sign_root = _carved_text(c2_root, wb + Vector3(0, 1.78, 0.10), "約0分", 0.40, 0.0, MATS["vermilion_letter"], 1.20, 0.44)
 	# queue dressing + ramp to the platform
-	_crate_at(c2_root, Vector3(6.6, 0, 14.45) + off)
-	_barrel_at(c2_root, Vector3(0.8, 0, 14.45) + off)
-	_lantern_post(Vector3(-9.7, 0, 14.45) + off, 2.4, c2_root)
-	_lantern_post(Vector3(9.7, 0, 12.55) + off, 2.4, c2_root)
+	_crate_at(c2_root, Vector3(10.8, 0, 11.8) + off)
+	_barrel_at(c2_root, Vector3(10.7, 0, 15.6) + off)
+	_lantern_post(Vector3(7.35, 0, 10.75) + off, 2.4, c2_root)
+	_lantern_post(Vector3(1.55, 0, 10.75) + off, 2.4, c2_root)
 	_stairs(c2_root, Vector3(-11.0, 0, 15.3) + off, Vector3(-11.0, PLATFORM_Y, 8.3) + off, 1.4)
 	_queue_rail(Vector3(-9.8, PLATFORM_Y, 9.05) + off, Vector3(11.9, PLATFORM_Y, 9.05) + off, c2_root)
 	_build_fastpass_lane(c2_root, off)
@@ -17955,16 +20285,22 @@ func _build_c2() -> void:
 		_t("%s %d / 写真 %d" % [_goods_name(0), c_goods_price[0], c_photo_price[0]], "%s %d / Photo %d" % [_goods_name(0), c_goods_price[0], c_photo_price[0]]), 56, Color(0.99, 0.93, 0.72), PI / 2, 3.4)
 	_lantern_post(Vector3(-13.1, 0, 15.8) + off, 2.6, c2_root)
 	# a few ruins inside the new loop so it reads as the same park
-	_statue(Vector3(7.0, 0, -6.2) + off, -0.15, 1.05, c2_root)
-	_statue(Vector3(-7.0, 0, -6.2) + off, 0.15, 1.05, c2_root)
-	var c2_exclude: Array = [wait2_sign_root]
+	# (toggleable root: a non-ruins theme hides them for its landmark)
+	c2_ruins_root = Node3D.new()
+	c2_ruins_root.name = "C2RuinsLandmark"
+	c2_root.add_child(c2_ruins_root)
+	_statue(Vector3(7.0, 0, -6.2) + off, -0.15, 1.05, c2_ruins_root)
+	_statue(Vector3(-7.0, 0, -6.2) + off, 0.15, 1.05, c2_ruins_root)
+	c2_ruins_root.visible = c_theme[1] == "ruins"
+	_merge_subtree(c2_ruins_root, [], true, 0.0, true)
+	var c2_exclude: Array = [wait2_sign_root, c2_ruins_root]
 	for g in c2_gate_pivots:
 		c2_exclude.append(g["pivot"])
 	for e in name_signs:
 		if int(e["slot"]) == 1:
 			c2_exclude.append(e["node"])
 	_build_c2_post_bases()  # batch 77 post-foot rings
-	_merge_subtree(c2_root, c2_exclude, true)
+	_merge_subtree(c2_root, c2_exclude, true, 0.0, true)
 	_place_c2_train()
 
 func _crate_at(parent: Node, pos: Vector3) -> void:
@@ -17997,7 +20333,6 @@ func _reset_c2() -> void:
 	c2_photo_taken = false
 	c2_priority_count = 0
 	c2_gate_target = 0.0
-	c2_gate_target_alight = 0.0
 	for b in c2_bars:
 		_reset_bar(b)
 	_place_c2_train()
@@ -18037,7 +20372,7 @@ func _c2_start_alight() -> void:
 	_plan_after_ride(c2_riders, 1)
 	_merch_roll(c2_riders, c2_photo_taken, 1)
 	_maybe_post_ride_reviews(c2_riders, 1)
-	c2_gate_target_alight = 1.0
+	c2_gate_target = 1.0  # boarding gate opens as the bars rise (item 8)
 	c2_dwell = "alight"
 	c2_timer = 0.0
 	for p in c2_riders:
@@ -18073,11 +20408,11 @@ func _update_c2(delta: float) -> void:
 							and p["node"].global_position.z > -2.75 + C2_OFFSET.z:
 						gone = false
 				if gone or c2_timer > 20.0:
-					c2_gate_target_alight = 0.0
 					c2_riders = []
 					if phase == Phase.OPEN and not queue2.is_empty():
 						_c2_start_board()
 					else:
+						c2_gate_target = 0.0
 						c2_dwell = "wait"
 						c2_timer = 0.0
 			"board":
@@ -18794,6 +21129,8 @@ func _remove_custom_course(slot: int) -> bool:
 		custom2_active = false
 	c_gimmicks[slot] = []
 	c_custom_cost[slot] = 0
+	c_theme[slot] = "ruins"
+	_apply_theme_visuals(slot)
 	c_material[slot] = _prefab_material(maxi(1, c_lv[slot]))
 	c_cost[slot] = _prefab_price(maxi(1, c_lv[slot]))
 	remove_custom_armed = -1
@@ -18862,9 +21199,9 @@ func _ov_editor() -> void:
 	mode_row.add_theme_constant_override("separation", 8)
 	overlay_box.add_child(mode_row)
 	_make_button(mode_row, _t("[ポイント方式]" if editor_mode == "points" else "ポイント方式",
-		"Points"), func() -> void: _editor_set_mode("points"), false, 42, 14)
+		"[Points]" if editor_mode == "points" else "Points"), func() -> void: _editor_set_mode("points"), false, 42, 14)
 	_make_button(mode_row, _t("[パーツ方式]" if editor_mode == "parts" else "パーツ方式",
-		"Parts"), func() -> void: _editor_set_mode("parts"), false, 42, 14)
+		"[Parts]" if editor_mode == "parts" else "Parts"), func() -> void: _editor_set_mode("parts"), false, 42, 14)
 	_make_button(mode_row, _t("[木]" if editor_material == "wood" else "木（安い・上限低め）",
 		"Wood"), func() -> void: _editor_set_material("wood"), false, 42, 14)
 	_make_button(mode_row, _t("[鉄]" if editor_material == "steel" else "鉄（×1.6・上限高め）",
@@ -18948,6 +21285,19 @@ func _ov_editor() -> void:
 		"・鉄専用" if bool(gd.get("steel", false)) else "",
 		editor_gimmick_seg, editor_gimmick_seg + 1, editor_gimmick_seg + 2],
 		"Selected gimmick"), 13)
+	for gi_row in 2:
+		var girow := HBoxContainer.new()
+		girow.add_theme_constant_override("separation", 4)
+		overlay_box.add_child(girow)
+		for gd2 in GIMMICK_DEFS.slice(gi_row * 11, gi_row * 11 + 11):
+			var cap_gid := str(gd2["id"])
+			var ib := _make_button(girow, "[ ]" if editor_gimmick_id == cap_gid else "",
+				func() -> void:
+					editor_gimmick_id = cap_gid
+					_refresh_overlay(), false, 40, 1)
+			ib.icon = _ui_icon(cap_gid, "gimmick")
+			ib.expand_icon = true
+			ib.tooltip_text = _gimmick_name(cap_gid)
 	var grow := HBoxContainer.new()
 	grow.add_theme_constant_override("separation", 8)
 	overlay_box.add_child(grow)
@@ -18977,9 +21327,11 @@ func _ov_editor() -> void:
 	for i in editor_gimmicks.size():
 		var g: Dictionary = editor_gimmicks[i]
 		var captured := i
-		_ov_button(_t("配置済み：%s（区間%d）を取り外す" % [_gimmick_name(str(g["id"])), int(g["seg"])],
+		var gb := _ov_button(_t("配置済み：%s（区間%d）を取り外す" % [_gimmick_name(str(g["id"])), int(g["seg"])],
 			"Remove placed gimmick"),
 			func() -> void: _editor_remove_gimmick(captured), editor_mode == "parts")
+		gb.icon = _ui_icon(str(g["id"]), "gimmick")
+		gb.expand_icon = true
 	_ov_button(_t("実走行試運転（空の列車を実際に走らせる）", "Real test run"),
 		func() -> void: _editor_test_run(), editor_test_active)
 	if editor_test_text != "":
@@ -19012,7 +21364,8 @@ func _update_build_camera(delta: float) -> void:
 	camera.global_position = build_target + Vector3(sin(build_yaw), 0, cos(build_yaw)) * build_height * 0.62 \
 		+ Vector3(0, build_height, 0)
 	camera.look_at(build_target)
-	# hover point on the ground plane, snapped to 0.5m (last tap on touch)
+	# hover point on the ground plane, snapped to 0.5m with snap on
+	# (last tap on touch); snap off = free position
 	var mouse := build_hover_screen if touch_mode and build_hover_screen.x >= 0.0 \
 		else get_viewport().get_mouse_position()
 	var origin := camera.project_ray_origin(mouse)
@@ -19020,12 +21373,15 @@ func _update_build_camera(delta: float) -> void:
 	if dir.y < -0.02:
 		var t := -origin.y / dir.y
 		var hit := origin + dir * t
-		build_hover = Vector3(round(hit.x * 2.0) / 2.0, 0, round(hit.z * 2.0) / 2.0)
-	build_hover_ok = _decor_valid(build_hover)
+		build_hover = Vector3(round(hit.x * 2.0) / 2.0, 0, round(hit.z * 2.0) / 2.0) \
+			if decor_snap or editor_active or terrain_mode else Vector3(hit.x, 0, hit.z)
+	build_hover_ok = _decor_valid(build_hover,
+		decor_move_idx if decor_tool in ["move", "duplicate"] else -1)
 	if build_ghost:
 		build_ghost.visible = true
 		build_ghost.position = build_hover
 		build_ghost.rotation.y = decor_rot
+		build_ghost.scale = Vector3.ONE * DECOR_SCALES[decor_scale_idx]
 		var col := Color(0.35, 0.90, 0.40, 0.55) if build_hover_ok else Color(0.92, 0.30, 0.24, 0.55)
 		build_ghost_mat.albedo_color = col
 		build_ghost_mat.emission = col
@@ -19053,14 +21409,15 @@ func _build_input(event: InputEvent) -> bool:
 					_show_message(_t("そこは保護エリアです（駅・待ち列・歩行路・コース下）",
 						"Protected area (station/queue/paths/track)"))
 			else:
-				_place_decor(decor_selected, build_hover, decor_rot)
+				_decor_tool_click(build_hover)
 			return true
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			_remove_decor_at(build_hover)
 			return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
-			decor_rot = fmod(decor_rot + PI / 4.0, TAU)
+			decor_rot = fmod(decor_rot + (PI / 12.0 if decor_snap else PI / 36.0), TAU)
+			_refresh_overlay()
 			return true
 		if event.keycode == KEY_Q:
 			build_yaw -= PI / 8.0
@@ -20094,14 +22451,11 @@ func _tutorial_body() -> String:
 				"Dispatched. You will mount the bicycle at the slope; after the crest the train completes the circuit on its own. While running, press C (or the Front view button) for a front-car view.")
 		8:
 			if phase == Phase.OPEN and state == State.WAIT_ALIGHT_OPEN:
-				return _t("到着しました。操作盤でゲートを開けて降車案内しましょう。降りたお客さまは出口の探検用品店を通ります。",
-					"Arrived. Open the gate from the panel; guests leave past the expedition shop.")
+				return _t("到着しました。操作盤で乗車ゲートを開けましょう。安全バーが上がって、そのまま降車します。降りたお客さまは出口の探検用品店を通ります。",
+					"Arrived. Open the boarding gate from the panel; the bars rise and guests step straight out, past the expedition shop.")
 			if phase == Phase.OPEN and state == State.ALIGHTING:
 				return _t("降車中です。お土産やライド写真が売れると物販収入になります。",
 					"Guests are alighting. Souvenirs and ride photos add shop income.")
-			if phase == Phase.OPEN and state == State.WAIT_ALIGHT_CLOSE:
-				return _t("降車完了。操作盤でゲートを閉めましょう。",
-					"Alighting done. Close the gate from the panel.")
 			return _t("1サイクル完了です。閉園時刻まで同じ流れを繰り返しましょう。満足したお客さまの分だけ評判ptが積み上がっていきます。",
 				"One cycle complete. Repeat until closing time; happy guests build up reputation points.")
 		9:
@@ -20194,10 +22548,13 @@ func _record_day_stats() -> void:
 
 func _ov_mgmt_stats() -> void:
 	_ov_label(_t("統計・記録", "Statistics"), 18)
-	_ov_label(_t("営業日数 %d日　累計売上 %d コイン" % [total_days, total_income],
-		"Days open %d   Lifetime sales %d coins" % [total_days, total_income]), 16)
-	_ov_label(_t("累計来客 %d人　累計乗車 %d人" % [total_visitors, total_riders],
-		"Lifetime guests %d   Lifetime riders %d" % [total_visitors, total_riders]), 16)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 10)
+	overlay_box.add_child(srow)
+	_ov_big_stat(srow, _t("累計売上", "Lifetime sales"), str(total_income),
+		_t("%d日営業", "%d days open") % total_days)
+	_ov_big_stat(srow, _t("累計来客", "Lifetime guests"), str(total_visitors),
+		_t("乗車 %d人", "%d riders") % total_riders)
 	var best := 0
 	for e in stats_history:
 		best = maxi(best, int(e.get("income", 0)))
@@ -20234,13 +22591,13 @@ func _ov_mgmt_stats() -> void:
 		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var bar_bg := ColorRect.new()
 		bar_bg.color = Color(0.88, 0.84, 0.76)
-		bar_bg.custom_minimum_size = Vector2(92, 12)
+		bar_bg.custom_minimum_size = Vector2(92, 18)
 		bar_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar_bg)
 		var bar_fill := ColorRect.new()
-		bar_fill.color = Color(0.55, 0.42, 0.22)
+		bar_fill.color = Color(0.62, 0.45, 0.20)
 		var frac := float(int(e.get("income", 0))) / float(maxi(1, best))
-		bar_fill.size = Vector2(maxf(2.0, 92.0 * frac), 12)
+		bar_fill.size = Vector2(maxf(2.0, 92.0 * frac), 18)
 		bar_bg.add_child(bar_fill)
 	if stats_history.size() > shown:
 		_ov_label(_t("ほか %d日分の記録（直近60日まで保存）" % (stats_history.size() - shown),
@@ -20262,9 +22619,12 @@ func _ov_settings() -> void:
 		false, 38, 14)
 	_make_button(row, _t("ミュート中（M）", "Muted (M)") if muted else _t("ミュート（M）", "Mute (M)"),
 		func() -> void: _toggle_mute(), false, 38, 14)
-	_make_button(row, "English" if lang == "ja" else "日本語",
+	var row1b := HBoxContainer.new()
+	row1b.add_theme_constant_override("separation", 8)
+	overlay_box.add_child(row1b)
+	_make_button(row1b, "English" if lang == "ja" else "日本語",
 		func() -> void: _toggle_lang(), false, 38, 14)
-	_make_button(row, _t("口コミ表示：ON", "Reviews: ON") if review_overlay_enabled
+	_make_button(row1b, _t("口コミ表示：ON", "Reviews: ON") if review_overlay_enabled
 		else _t("口コミ表示：OFF", "Reviews: OFF"),
 		func() -> void: _toggle_review_overlay(), false, 38, 14)
 	var row2 := HBoxContainer.new()
@@ -20585,7 +22945,142 @@ func _build_hud() -> void:
 	tutorial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tutorial_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tutorial_skip_button = _make_button(tbox, "", func() -> void: _skip_tutorial(), false, 34, 13)
+	_build_context_panel(layer)
 	_build_touch_ui()
+	_build_radial()
+
+
+func _build_context_panel(layer: CanvasLayer) -> void:
+	context_panel = PanelContainer.new()
+	context_panel.anchor_left = 1.0
+	context_panel.anchor_right = 1.0
+	context_panel.offset_left = -358
+	context_panel.offset_right = -18
+	context_panel.offset_top = 84
+	context_panel.offset_bottom = 196
+	context_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.98, 0.96, 0.91, 0.95)
+	sb.border_color = Color(0.72, 0.55, 0.25)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	context_panel.add_theme_stylebox_override("panel", sb)
+	context_panel.visible = false
+	layer.add_child(context_panel)
+	context_label = _hud_label(context_panel, "", 14)
+	context_label.add_theme_color_override("font_color", Color(0.16, 0.13, 0.10))
+	context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _update_context_panel() -> void:
+	if context_panel == null:
+		return
+	var text := ""
+	if phase == Phase.OPEN and complaint.is_empty() and not guide_panel.visible:
+		if interact_kind == "guide":
+			var gm := _guide_members(0, interact_index)
+			text = _t("客グループ %d人\n%sへ案内できます" % [gm.size(), c_name[0]],
+				"Guest group of %d\nReady to guide to %s" % [gm.size(), c_name[0]])
+		elif interact_kind == "bar" and interact_index >= 0 and interact_index < bars.size():
+			var b: Dictionary = bars[interact_index]
+			text = _t("%d号車 安全バー\n%s" % [int(b["car"]) + 1,
+				"未施錠：押し込んでください" if b.get("unlatched", false)
+				else "引っ張って確認"],
+				"Car %d safety bar\n%s" % [int(b["car"]) + 1,
+				"Unlatched: push it home" if b.get("unlatched", false)
+				else "Pull to check"])
+		elif panel_buttons.has(interact_kind):
+			text = _t("%s 操作盤\n待ち %d人　乗車中 %d人" % [c_name[0],
+				queue.size(), riders.size()],
+				"%s panel\n%d waiting, %d riding" % [c_name[0],
+				queue.size(), riders.size()])
+		else:
+			# nearest staff member under the crosshair
+			var cam := player_pos + Vector3(0, 1.62, 0)
+			var fwd := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+			var best := 0.20
+			for st in staff:
+				var node: Node3D = st.get("node")
+				if node == null or not is_instance_valid(node):
+					continue
+				var pos: Vector3 = node.global_position + Vector3(0, 1.1, 0)
+				if cam.distance_to(pos) > 18.0:
+					continue
+				var ang := fwd.angle_to((pos - cam).normalized())
+				if ang < best:
+					best = ang
+					text = _t("スタッフ %s %s\n配置：%s　日給 %d" % [st["name"],
+						"★".repeat(int(st["stars"])), _post_name(str(st["post"])),
+						int(STAFF_WAGES[int(st["stars"])])],
+						"Staff %s %s\nPost: %s  Wage %d" % [st["name"],
+						"★".repeat(int(st["stars"])), _post_name(str(st["post"])),
+						int(STAFF_WAGES[int(st["stars"])])])
+	context_panel.visible = text != "" and not movie_mode
+	if text != "" and context_label.text != text:
+		context_label.text = text
+
+func _build_radial() -> void:
+	radial_layer = Control.new()
+	radial_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	radial_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radial_layer.visible = false
+	hud_layer.add_child(radial_layer)
+	var defs := [
+		[_t("情報", "Info"), func() -> void: _toggle_info()],
+		[_t("音量＋", "Vol+"), func() -> void: _set_volume(volume_pct + 10)],
+		[_t("音量−", "Vol-"), func() -> void: _set_volume(volume_pct - 10)],
+		[_t("ミュート", "Mute"), func() -> void: _toggle_mute()],
+		[_t("先頭視点", "Front"), func() -> void: _toggle_ride_cam()],
+		[_t("閉じる", "Close"), func() -> void: _toggle_radial()],
+	]
+	for i in defs.size():
+		var ang := -PI * 0.5 + TAU * float(i) / float(defs.size())
+		var b := Button.new()
+		b.text = str(defs[i][0])
+		b.focus_mode = Control.FOCUS_NONE
+		b.anchor_left = 0.72
+		b.anchor_right = 0.72
+		b.anchor_top = 0.55
+		b.anchor_bottom = 0.55
+		var cx := cos(ang) * 128.0
+		var cy := sin(ang) * 128.0
+		b.offset_left = cx - 52
+		b.offset_right = cx + 52
+		b.offset_top = cy - 30
+		b.offset_bottom = cy + 30
+		b.add_theme_font_size_override("font_size", 16)
+		if font:
+			b.add_theme_font_override("font", font)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.45, 0.32, 0.18, 0.94)
+		sb.border_color = Color(0.72, 0.55, 0.25)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(30)
+		var pb := sb.duplicate() as StyleBoxFlat
+		pb.bg_color = Color(0.33, 0.23, 0.12, 0.97)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", pb)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92))
+		var act: Callable = defs[i][1]
+		b.pressed.connect(func() -> void:
+			act.call()
+			if radial_open:
+				_toggle_radial())
+		radial_layer.add_child(b)
+
+func _toggle_radial() -> void:
+	radial_open = not radial_open
+	if radial_layer:
+		radial_layer.visible = radial_open and touch_mode and not movie_mode
+		if radial_layer.visible:
+			radial_layer.modulate = Color(1, 1, 1, 0.3)
+			create_tween().tween_property(radial_layer, "modulate:a", 1.0, 0.15)
 
 # ---------- touch controls ----------
 # Left virtual stick moves (tilt = speed, deep tilt = dash); dragging on
@@ -20696,10 +23191,10 @@ func _build_touch_ui() -> void:
 	# (place / remove / rotate item / rotate camera / zoom / exit)
 	var build_defs := [
 		["b_place", _t("配置", "Place"), func() -> void:
-			_place_decor(decor_selected, build_hover, decor_rot)],
+			_decor_tool_click(build_hover)],
 		["b_remove", _t("撤去", "Remove"), func() -> void: _remove_decor_at(build_hover)],
 		["b_rot", _t("向き", "Rotate"), func() -> void:
-			decor_rot = fmod(decor_rot + PI / 4.0, TAU)],
+			decor_rot = fmod(decor_rot + (PI / 12.0 if decor_snap else PI / 36.0), TAU)],
 		["b_yaw_l", "◀", func() -> void: build_yaw -= PI / 8.0],
 		["b_yaw_r", "▶", func() -> void: build_yaw += PI / 8.0],
 		["b_zoom_in", _t("拡大", "Zoom+"), func() -> void:
@@ -20712,6 +23207,8 @@ func _build_touch_ui() -> void:
 		var d: Array = build_defs[i]
 		_touch_button(d[0], d[1], Vector2(0, 1),
 			Vector4(16 + i * 94, -84, 16 + i * 94 + 86, -20), brown, 18, d[2])
+	_touch_button("radial", _t("操作", "Menu"), Vector2(1, 1),
+		Vector4(-226, -238, -150, -162), brown, 18, func() -> void: _toggle_radial())
 	touch_layer.visible = touch_mode
 	_update_touch_ui()
 
@@ -20764,6 +23261,10 @@ func _update_touch_ui() -> void:
 	stick_knob.position = center + stick_vec * STICK_KNOB_TRAVEL - Vector2(37, 37)
 	stick_caption.position = center + Vector2(-60, STICK_RADIUS + 2)
 	stick_caption.size = Vector2(120, 24)
+	touch_buttons["radial"].visible = not build_mode and not pedal_active
+	if radial_layer and not touch_mode:
+		radial_layer.visible = false
+		radial_open = false
 	touch_buttons["pedal"].visible = pedal_active
 	touch_buttons["ride_cam"].visible = state == State.RUNNING and not pedal_active
 	touch_buttons["ride_cam"].text = _t("通常視点に戻る", "Back to normal") if ride_cam \
@@ -20800,6 +23301,10 @@ func _touch_over_ui(pos: Vector2) -> bool:
 		var b: Button = touch_buttons[n]
 		if b.visible and b.get_global_rect().has_point(pos):
 			return true
+	if radial_layer and radial_layer.visible:
+		for c in radial_layer.get_children():
+			if c is Button and (c as Button).get_global_rect().has_point(pos):
+				return true
 	return false
 
 func _handle_touch_event(event: InputEvent) -> void:
@@ -20949,20 +23454,59 @@ func _stick_speed(mag: float) -> float:
 
 func _ov_label(text: String, size: int, bold_color := Color(0.16, 0.13, 0.10),
 		parent: Node = null) -> Label:
+	var host: Node = parent if parent else overlay_box
+	# long explanations fold behind a small toggle (stage 2)
+	if parent == null and size <= 13 and text.length() > 90:
+		var key := str(text.hash())
+		var open: bool = bool(ui_help_open.get(key, false))
+		var head := text.substr(0, 42) + "…"
+		var l0 := _ov_label_raw(head if not open else text, size, bold_color, host)
+		var tb := _make_button(host, _t("説明を閉じる", "Hide help") if open
+			else _t("？ 説明を見る", "? Show help"), func() -> void:
+				ui_help_open[key] = not open
+				_refresh_overlay(), false, 30, 12)
+		tb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		return l0
+	return _ov_label_raw(text, size, bold_color, host)
+
+func _ov_label_raw(text: String, size: int, bold_color: Color, host: Node) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY if lang == "ja" \
+		else TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.custom_minimum_size = Vector2(0, 0)
+	var col := bold_color
+	if size >= 18 and bold_color == Color(0.16, 0.13, 0.10):
+		col = Color(0.30, 0.19, 0.09)  # heading tier: deep brown
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", bold_color)
+	l.add_theme_color_override("font_color", col)
 	if font:
 		l.add_theme_font_override("font", font)
-	(parent if parent else overlay_box).add_child(l)
+	host.add_child(l)
 	return l
 
 func _make_button(parent: Node, text: String, action: Callable, disabled := false,
 		height := 42, font_size := 17) -> Button:
 	var b := Button.new()
-	b.text = text
+	# selection is shown by colour inversion, not [ ] brackets (stage 1)
+	var selected := false
+	var shown := text
+	if shown.begins_with("[") and shown.ends_with("]") and shown.length() > 2:
+		selected = true
+		shown = shown.substr(1, shown.length() - 2)
+	elif shown.begins_with("[") and "]" in shown:
+		selected = true
+		shown = shown.replace("[", "").replace("]", "")
+	elif shown.begins_with("● "):
+		selected = true
+		shown = shown.substr(2)
+	b.text = shown
+	b.clip_text = true
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.x = 0
 	b.disabled = disabled
 	# finger-sized targets on touch devices; never grab keyboard focus
 	# (Space / Enter are game actions, not button activation)
@@ -20972,19 +23516,40 @@ func _make_button(parent: Node, text: String, action: Callable, disabled := fals
 	if font:
 		b.add_theme_font_override("font", font)
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.45, 0.32, 0.18) if not disabled else Color(0.78, 0.74, 0.68)
+	if selected and not disabled:
+		# inverted: cream ground, deep-brown text, brass underline
+		normal.bg_color = Color(0.97, 0.92, 0.80)
+		normal.border_color = Color(0.72, 0.55, 0.25)
+		normal.border_width_left = 2
+		normal.border_width_right = 2
+		normal.border_width_top = 2
+		normal.border_width_bottom = 4
+	else:
+		normal.bg_color = Color(0.45, 0.32, 0.18) if not disabled else Color(0.78, 0.74, 0.68)
+		normal.border_color = Color(0.36, 0.25, 0.13)
+		normal.set_border_width_all(1)
 	normal.set_corner_radius_all(8)
 	normal.content_margin_top = 6
 	normal.content_margin_bottom = 6
 	normal.content_margin_left = 10
 	normal.content_margin_right = 10
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.55, 0.40, 0.22)
+	if not selected:
+		hover.bg_color = Color(0.55, 0.40, 0.22)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.88, 0.80, 0.64) if selected else Color(0.33, 0.23, 0.12)
+	pressed.content_margin_top = 8
+	pressed.content_margin_bottom = 4
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("disabled", normal)
-	b.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92))
+	b.add_theme_color_override("font_color",
+		Color(0.30, 0.19, 0.09) if selected and not disabled else Color(0.99, 0.97, 0.92))
+	b.add_theme_color_override("font_hover_color",
+		Color(0.30, 0.19, 0.09) if selected and not disabled else Color(0.99, 0.97, 0.92))
+	b.add_theme_color_override("font_pressed_color",
+		Color(0.30, 0.19, 0.09) if selected else Color(0.99, 0.97, 0.92))
 	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.42, 0.38))
 	b.pressed.connect(action)
 	b.pressed.connect(func() -> void: _play_sfx("click", -16.0))
@@ -21054,16 +23619,9 @@ func _ov_price_row() -> void:
 	row.add_theme_constant_override("separation", 10)
 	overlay_box.add_child(row)
 	for spec in [["-5", -5], ["+5", 5]]:
-		var b := Button.new()
-		b.text = spec[0]
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(80, 54) if touch_mode else Vector2(64, 40)
-		b.add_theme_font_size_override("font_size", 19 if touch_mode else 17)
-		if font:
-			b.add_theme_font_override("font", font)
 		var delta: int = spec[1]
-		b.pressed.connect(func() -> void: _set_price(ticket_price + delta))
-		row.add_child(b)
+		_make_button(row, spec[0], func() -> void: _set_price(ticket_price + delta),
+			false, 40, 17)
 		if spec[0] == "-5":
 			var l := Label.new()
 			l.text = _t("%d コイン（%s／標準 %d）" % [ticket_price, _price_label_disp(), _standard_price()],
@@ -21076,6 +23634,267 @@ func _ov_price_row() -> void:
 	_ov_label(_t("安めだと来客と満足が上がり、高めだと逆になります。",
 		"Cheaper fares bring more, happier guests; pricier ones do the opposite."),
 		13, Color(0.42, 0.38, 0.32))
+
+func _layout_ui() -> void:
+	if overlay_panel == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var w := minf(492.0, vp.x * 0.94)
+	overlay_panel.offset_left = -w - 18.0
+	if info_panel:
+		info_panel.offset_right = minf(430.0, vp.x - 32.0)
+	if tutorial_panel:
+		tutorial_panel.offset_right = minf(404.0, vp.x - 28.0)
+	if complaint_panel:
+		complaint_panel.offset_left = -minf(452.0, vp.x * 0.94) - 18.0
+	if guide_panel:
+		guide_panel.offset_left = -minf(392.0, vp.x * 0.94) - 18.0
+	if context_panel:
+		context_panel.offset_left = -minf(340.0, vp.x * 0.9) - 18.0
+	# objective sits above the prompt on touch so they never overlap
+	if hud_objective:
+		hud_objective.offset_right = minf(640.0, vp.x * 0.62)
+		if touch_mode:
+			hud_objective.anchor_top = 0.0
+			hud_objective.anchor_bottom = 0.0
+			hud_objective.offset_top = 78.0
+			hud_objective.offset_bottom = 130.0
+		else:
+			hud_objective.anchor_top = 1.0
+			hud_objective.anchor_bottom = 1.0
+			hud_objective.offset_top = -58.0
+			hud_objective.offset_bottom = -30.0
+		hud_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if hud_prompt:
+		hud_prompt.offset_left = -minf(300.0, vp.x * 0.48)
+		hud_prompt.offset_right = minf(300.0, vp.x * 0.48)
+
+func _animate_overlay() -> void:
+	if overlay_box == null or shot_mode > 0:
+		return
+	overlay_box.modulate = Color(1, 1, 1, 0.25)
+	var tw := create_tween()
+	tw.tween_property(overlay_box, "modulate:a", 1.0, 0.15)
+
+func _ov_big_stat(parent: Node, caption: String, value: String, sub: String) -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 1)
+	parent.add_child(box)
+	_ov_label_raw(caption, 12, Color(0.48, 0.40, 0.30), box)
+	_ov_label_raw(value, 26, Color(0.30, 0.19, 0.09), box)
+	if sub != "":
+		_ov_label_raw(sub, 12, Color(0.48, 0.40, 0.30), box)
+
+func _ov_overview() -> void:
+	# management overview: money / reputation / yesterday / guest voice / next fix
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	overlay_box.add_child(row)
+	_ov_big_stat(row, _t("所持コイン", "Coins"), str(coins), "")
+	_ov_big_stat(row, _t("評判", "Reputation"), "Lv%d" % _rep_lv_disp(),
+		"%d pt" % int(rep_pt))
+	var yest := _t("記録なし", "No record")
+	var ysub := ""
+	if not stats_history.is_empty():
+		var e: Dictionary = stats_history[stats_history.size() - 1]
+		var net := int(e.get("income", 0)) - int(e.get("wages", 0))
+		yest = ("+" if net >= 0 else "-") + str(absi(net))
+		ysub = _t("%d日目 売上%d 来客%d" % [int(e.get("day", 0)),
+			int(e.get("income", 0)), int(e.get("visitors", 0))],
+			"Day %d sales %d guests %d" % [int(e.get("day", 0)),
+			int(e.get("income", 0)), int(e.get("visitors", 0))])
+		if stats_history.size() >= 2:
+			var pe: Dictionary = stats_history[stats_history.size() - 2]
+			var diff := int(e.get("income", 0)) - int(pe.get("income", 0))
+			ysub += _t("　売上 前日比 %s%d" % ["+" if diff >= 0 else "-", absi(diff)],
+				"  sales vs prev %s%d" % ["+" if diff >= 0 else "-", absi(diff)])
+	_ov_big_stat(row, _t("昨日の収支", "Yesterday net"), yest, ysub)
+	var voice := ""
+	if not last_reviews.is_empty():
+		voice = str(last_reviews[0])
+	elif not live_reviews.is_empty():
+		voice = str(live_reviews[live_reviews.size() - 1].get("text", ""))
+	if voice != "":
+		_ov_label_raw(_t("客の声：", "Guests: ") + voice, 13,
+			Color(0.42, 0.38, 0.32), overlay_box)
+	var fix := _t("今のところ大きな問題はありません。装飾や強化で満足度を上げましょう。",
+		"No big problems. Raise satisfaction with decor or upgrades.")
+	if not complaint.is_empty():
+		fix = _t("クレーム対応が残っています。", "A complaint still needs handling.")
+	elif queue.size() + queue2.size() >= 24:
+		fix = _t("待ち列が長めです。案内係の配置や2編成目を検討しましょう。",
+			"The queue is long. Consider guide staff or a second train.")
+	elif ticket_price > _standard_price() + 20:
+		fix = _t("料金が標準より高めです。来客が減っていないか統計で確認しましょう。",
+			"Fares are well above standard. Check guest numbers in Stats.")
+	elif staff.is_empty() and unlocked_lv >= 3:
+		fix = _t("スタッフ未雇用です。スタッフタブで候補者を見てみましょう。",
+			"No staff hired yet. Check candidates in the Staff tab.")
+	_ov_label_raw(_t("次に直す所：", "Next fix: ") + fix, 13,
+		Color(0.55, 0.34, 0.16), overlay_box)
+
+
+# ---------- stage 3: hand-drawn pictogram icons (self-made, no emoji) ----------
+func _icon_px(img: Image, x: int, y: int, c: Color) -> void:
+	if x >= 0 and x < 48 and y >= 0 and y < 48:
+		img.set_pixel(x, y, c)
+
+func _icon_rect(img: Image, x0: int, y0: int, x1: int, y1: int, c: Color) -> void:
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			_icon_px(img, x, y, c)
+
+func _icon_circle(img: Image, cx: float, cy: float, r: float, c: Color) -> void:
+	for y in range(int(cy - r - 1), int(cy + r + 2)):
+		for x in range(int(cx - r - 1), int(cx + r + 2)):
+			if Vector2(x - cx, y - cy).length() <= r:
+				_icon_px(img, x, y, c)
+
+func _icon_ring(img: Image, cx: float, cy: float, r: float, w: float, c: Color) -> void:
+	for y in range(int(cy - r - w), int(cy + r + w + 1)):
+		for x in range(int(cx - r - w), int(cx + r + w + 1)):
+			if absf(Vector2(x - cx, y - cy).length() - r) <= w * 0.5:
+				_icon_px(img, x, y, c)
+
+func _icon_line(img: Image, a: Vector2, b: Vector2, w: float, c: Color) -> void:
+	var steps := int(a.distance_to(b)) + 1
+	for i in steps + 1:
+		var pt := a.lerp(b, float(i) / float(maxi(1, steps)))
+		_icon_circle(img, pt.x, pt.y, w * 0.5, c)
+
+func _icon_tri(img: Image, a: Vector2, b: Vector2, cc: Vector2, c: Color) -> void:
+	for y in 48:
+		for x in 48:
+			var pt := Vector2(x, y)
+			var d := (b.y - cc.y) * (a.x - cc.x) + (cc.x - b.x) * (a.y - cc.y)
+			if absf(d) < 0.001:
+				continue
+			var u := ((b.y - cc.y) * (pt.x - cc.x) + (cc.x - b.x) * (pt.y - cc.y)) / d
+			var v := ((cc.y - a.y) * (pt.x - cc.x) + (a.x - cc.x) * (pt.y - cc.y)) / d
+			if u >= 0.0 and v >= 0.0 and u + v <= 1.0:
+				_icon_px(img, x, y, c)
+
+func _ui_icon(id: String, cat: String) -> Texture2D:
+	var key := cat + "/" + id
+	if ui_icon_cache.has(key):
+		return ui_icon_cache[key]
+	var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	# cream plaque with brown edge, like a small wooden sign
+	_icon_rect(img, 3, 3, 45, 45, Color(0.45, 0.32, 0.18))
+	_icon_rect(img, 5, 5, 43, 43, Color(0.98, 0.95, 0.88))
+	var ink := Color(0.36, 0.25, 0.13)
+	var accent := Color(0.62, 0.45, 0.20)
+	match cat:
+		"pirate": accent = Color(0.16, 0.45, 0.48)
+		"snow": accent = Color(0.35, 0.55, 0.72)
+		"future": accent = Color(0.10, 0.62, 0.72)
+		"japanese": accent = Color(0.78, 0.28, 0.18)
+		"candy": accent = Color(0.88, 0.42, 0.58)
+		"western": accent = Color(0.72, 0.48, 0.22)
+		"gimmick": accent = Color(0.55, 0.30, 0.16)
+	var k := id
+	if "loop" in k or "cobra" in k or "pretzel" in k or "batwing" in k or "interlocking" in k:
+		_icon_line(img, Vector2(8, 38), Vector2(18, 38), 3, ink)
+		_icon_ring(img, 26, 24, 11, 3.5, accent)
+		_icon_line(img, Vector2(34, 38), Vector2(42, 38), 3, ink)
+	elif "roll" in k or "corkscrew" in k or "helix" in k or "cutback" in k or "immelmann" in k or "stall" in k:
+		for i in 24:
+			var t := float(i) / 23.0
+			_icon_circle(img, 9 + t * 30, 24 + sin(t * TAU * 1.5) * 9, 2.2, accent)
+	elif "launch" in k or "drop" in k or "hill" in k or "overbank" in k:
+		_icon_line(img, Vector2(8, 36), Vector2(24, 14), 4, accent)
+		_icon_line(img, Vector2(24, 14), Vector2(40, 34), 4, ink)
+		_icon_circle(img, 24, 12, 4, Color(0.85, 0.48, 0.14))
+	elif "tunnel" in k:
+		_icon_rect(img, 10, 16, 38, 40, ink)
+		_icon_circle(img, 24, 30, 8, Color(0.98, 0.95, 0.88))
+		_icon_rect(img, 16, 30, 32, 40, Color(0.98, 0.95, 0.88))
+	elif "splash" in k:
+		_icon_line(img, Vector2(10, 16), Vector2(24, 32), 4, ink)
+		for dx in [-9, -4, 0, 5, 10]:
+			_icon_circle(img, 26 + dx, 36 - absi(dx) / 2, 3, Color(0.25, 0.55, 0.80))
+	elif "spin" in k:
+		_icon_ring(img, 24, 24, 12, 3, accent)
+		_icon_circle(img, 24, 12, 4, ink)
+		_icon_circle(img, 24, 36, 4, ink)
+	elif "torch" in k or "lantern" in k or "lamp" in k or "neon" in k or "holo" in k:
+		_icon_line(img, Vector2(24, 26), Vector2(24, 40), 4, ink)
+		_icon_circle(img, 24, 18, 8, Color(0.98, 0.72, 0.25))
+		_icon_circle(img, 24, 18, 4, Color(0.99, 0.90, 0.55))
+	elif "flag" in k or "mast" in k or "sign" in k or "guidepost" in k or "board" in k:
+		_icon_line(img, Vector2(16, 8), Vector2(16, 40), 4, ink)
+		_icon_tri(img, Vector2(17, 9), Vector2(38, 15), Vector2(17, 22), accent)
+	elif "tree" in k or "pine" in k or "plant" in k or "bamboo" in k or "bonsai" in k or "topiary" in k or "cactus" in k:
+		_icon_tri(img, Vector2(24, 7), Vector2(12, 30), Vector2(36, 30), Color(0.32, 0.52, 0.28))
+		_icon_rect(img, 21, 30, 27, 40, ink)
+	elif "flower" in k or "balloon" in k or "lollipop" in k or "gumdrop" in k:
+		for a in 6:
+			var ang := TAU * float(a) / 6.0
+			_icon_circle(img, 24 + cos(ang) * 8, 20 + sin(ang) * 8, 5.5, accent)
+		_icon_circle(img, 24, 20, 5, Color(0.98, 0.80, 0.30))
+		_icon_line(img, Vector2(24, 28), Vector2(24, 41), 3, Color(0.32, 0.52, 0.28))
+	elif "barrel" in k or "crate" in k or "chest" in k or "hay" in k or "firewood" in k or "trough" in k or "pod" in k:
+		_icon_rect(img, 12, 14, 36, 38, accent)
+		_icon_rect(img, 12, 20, 36, 23, ink)
+		_icon_rect(img, 12, 30, 36, 33, ink)
+		_icon_line(img, Vector2(12, 14), Vector2(36, 38), 2.5, ink)
+	elif "anchor" in k:
+		_icon_ring(img, 24, 13, 5, 3, ink)
+		_icon_line(img, Vector2(24, 18), Vector2(24, 38), 4, ink)
+		_icon_line(img, Vector2(14, 24), Vector2(34, 24), 4, ink)
+		_icon_line(img, Vector2(12, 30), Vector2(24, 40), 4, ink)
+		_icon_line(img, Vector2(36, 30), Vector2(24, 40), 4, ink)
+	elif "wheel" in k or "windmill" in k or "satellite" in k:
+		_icon_ring(img, 24, 24, 13, 3.5, accent)
+		for a in 4:
+			var ang2 := PI * float(a) / 4.0
+			_icon_line(img, Vector2(24 - cos(ang2) * 13, 24 - sin(ang2) * 13),
+				Vector2(24 + cos(ang2) * 13, 24 + sin(ang2) * 13), 3, ink)
+	elif "cannon" in k:
+		_icon_line(img, Vector2(14, 30), Vector2(38, 18), 8, ink)
+		_icon_circle(img, 18, 36, 6, accent)
+	elif "snowman" in k or "robot" in k or "gingerbread" in k or "statue" in k:
+		_icon_circle(img, 24, 16, 7, accent)
+		_icon_circle(img, 24, 32, 10, accent)
+		_icon_circle(img, 21, 15, 1.6, ink)
+		_icon_circle(img, 27, 15, 1.6, ink)
+	elif "rocket" in k:
+		_icon_tri(img, Vector2(24, 6), Vector2(15, 30), Vector2(33, 30), accent)
+		_icon_circle(img, 24, 20, 4, Color(0.98, 0.95, 0.88))
+		_icon_tri(img, Vector2(19, 32), Vector2(29, 32), Vector2(24, 42), Color(0.95, 0.55, 0.18))
+	elif "torii" in k or "arch" in k or "fence" in k or "well" in k:
+		_icon_rect(img, 9, 12, 39, 16, accent)
+		_icon_rect(img, 13, 16, 17, 40, ink)
+		_icon_rect(img, 31, 16, 35, 40, ink)
+		_icon_rect(img, 13, 24, 35, 27, accent)
+	elif "taiko" in k or "cupcake" in k or "ice_cream" in k or "parasol" in k:
+		_icon_circle(img, 24, 20, 11, accent)
+		_icon_tri(img, Vector2(15, 28), Vector2(33, 28), Vector2(24, 42), ink)
+	elif "candy_cane" in k or "ski" in k or "sled" in k or "cart" in k or "bench" in k or "stump" in k or "rock" in k or "fountain" in k or "horseshoe" in k:
+		_icon_circle(img, 24, 22, 10, accent)
+		_icon_rect(img, 12, 34, 36, 38, ink)
+		_icon_line(img, Vector2(16, 34), Vector2(20, 24), 3, ink)
+		_icon_line(img, Vector2(32, 34), Vector2(28, 24), 3, ink)
+	else:
+		_icon_ring(img, 24, 24, 12, 4, accent)
+		_icon_circle(img, 24, 24, 5, ink)
+	var tex := ImageTexture.create_from_image(img)
+	ui_icon_cache[key] = tex
+	return tex
+
+func _ov_icon(id: String, cat: String, parent: Node) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = _ui_icon(id, cat)
+	tr.custom_minimum_size = Vector2(44, 44)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(tr)
+	return tr
+
 func _refresh_overlay() -> void:
 	if overlay_panel == null:
 		return
@@ -21118,13 +23937,30 @@ func _refresh_overlay() -> void:
 		_ov_button(_t("開園する（Enter）" if test_done else "開園する（テスト走行が先です）",
 			"Open the park (Enter)" if test_done else "Open (test run first)"),
 			func() -> void: _open_park(), state!= State.WAIT_GATE or not test_done)
-		_ov_settings()
+		if settings_open:
+			_ov_settings()
+			_ov_button(_t("設定を閉じる", "Close settings"), func() -> void:
+				settings_open = false
+				_refresh_overlay())
+		else:
+			_ov_button(_t("設定（音・言語・画質）", "Settings (sound / language / quality)"),
+				func() -> void:
+					settings_open = true
+					_refresh_overlay())
 		_ov_label(_t("操作：左スティック移動（深く倒すとダッシュ）/ 右側ドラッグで視点 / 操作ボタン / 連打ボタンで巻き上げ。",
 				"Controls: left stick moves (deep tilt dashes) / drag right side to look / Use button / mash button to haul up.") if touch_mode else _t("操作：クリックで視点 / WASD 移動 / E 操作 / Space連打で巻き上げ。Escでマウス解除。Mでミュート、[]で音量。",
 				"Controls: click mouse-look / WASD move / E interact / mash Space to haul up. Esc releases the mouse. M mutes, [] volume."),
 			12, Color(0.42, 0.38, 0.32))
 	elif phase == Phase.SUMMARY:
 		_ov_label(_t("%d日目　閉園" % day, "Day %d - Closing" % day), 24)
+		var sumrow := HBoxContainer.new()
+		sumrow.add_theme_constant_override("separation", 10)
+		overlay_box.add_child(sumrow)
+		_ov_big_stat(sumrow, _t("本日の収支", "Today net"),
+			("+" if day_income - day_wages >= 0 else "-") + str(absi(day_income - day_wages)),
+			_t("売上 %d", "Sales %d") % day_income)
+		_ov_big_stat(sumrow, _t("来客", "Guests"), str(spawned_visitors),
+			_t("乗車 %d人", "%d riders") % day_riders)
 		_ov_label(_t("来客 %d人　乗車 %d人（うち優先パス %d人）" % [spawned_visitors, day_riders, day_priority_riders],
 			"Guests %d Riders %d (priority pass %d)" % [spawned_visitors, day_riders, day_priority_riders]), 16)
 		_ov_label(_t("乗車料金 %d　優先パス追加 %d" % [day_fare_income, day_priority_income],
@@ -21177,8 +24013,7 @@ func _refresh_overlay() -> void:
 		_ov_editor()
 	elif phase == Phase.MANAGEMENT:
 		_ov_label(_t("閉園後　管理", "After closing - Management"), 24)
-		_ov_label(_t("所持 %d コイン　評判 Lv%d（%d pt）" % [coins, _rep_lv_disp(), int(rep_pt)],
-			"Coins %d Reputation Lv%d (%d pt)" % [coins, _rep_lv_disp(), int(rep_pt)]), 16)
+		_ov_overview()
 		var tab_row:= HBoxContainer.new()
 		tab_row.add_theme_constant_override("separation", 6)
 		overlay_box.add_child(tab_row)
@@ -21198,6 +24033,13 @@ func _refresh_overlay() -> void:
 				tsb2.content_margin_left = 3
 				tsb2.content_margin_right = 3
 				tb.add_theme_stylebox_override(style_name, tsb2)
+		if settings_open:
+			_ov_settings()
+			_ov_button(_t("管理に戻る", "Back to management"), func() -> void:
+				settings_open = false
+				_refresh_overlay())
+			_animate_overlay()
+			return
 		match mgmt_tab:
 			0: _ov_mgmt_prices()
 			1: _ov_mgmt_upgrades()
@@ -21205,12 +24047,17 @@ func _refresh_overlay() -> void:
 			3: _ov_mgmt_decor()
 			4: _ov_mgmt_coasters()
 			5: _ov_mgmt_stats()
+		_ov_button(_t("設定（音・言語・画質）", "Settings (sound / language / quality)"),
+			func() -> void:
+				settings_open = true
+				_refresh_overlay())
 		_ov_button(_t("次の日へ（Enter）", "Next day (Enter)"), func() -> void: _next_day())
 		_ov_button(_t("ニューゲーム（もう一度押すと初期化）" if newgame_armed else "ニューゲーム",
 				"New game (press again to reset)" if newgame_armed else "New game"),
 			func() -> void: _request_newgame())
 		_ov_label(_t("1日の終わりに自動でセーブされています。",
 			"Progress auto-saves at the end of each day."), 12, Color(0.42, 0.38, 0.32))
+	_animate_overlay()
 func _ov_mgmt_prices() -> void:
 	_ov_price_row()
 	if c_lv[1] > 0:
@@ -21302,6 +24149,7 @@ func _ov_mgmt_upgrades() -> void:
 		var row:= HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		overlay_box.add_child(row)
+		_ov_icon(str(d["id"]), str(d.get("cat", "")), row)
 		var texts:= VBoxContainer.new()
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(texts)
@@ -21407,10 +24255,11 @@ func _ov_mgmt_decor() -> void:
 	_ov_label(_t("描画部品数 約%d（表示中 %d）%s" % [geo_counts[0], geo_counts[1], geo_warn],
 		"Geometry parts about %d (visible %d)%s" % [geo_counts[0], geo_counts[1], geo_warn]),
 		13, Color(0.72, 0.30, 0.20) if geo_warn != "" else Color(0.42, 0.38, 0.32))
-	_ov_label(_t("配置済み %d個　満足度ボーナス +%0.1f（1台目）／ +%0.1f（2台目）" % [
-			decor_items.size(), _decor_sat_bonus(0), _decor_sat_bonus(1)],
-		"Placed %d Satisfaction bonus +%0.1f (coaster 1) / +%0.1f (coaster 2)" % [
-			decor_items.size(), _decor_sat_bonus(0), _decor_sat_bonus(1)]), 14)
+	_ov_label(_t("配置済み %d/%d個　満足度ボーナス +%0.1f（1台目）／ +%0.1f（2台目）%s" % [
+		decor_items.size(), DECOR_LIMIT, _decor_sat_bonus(0), _decor_sat_bonus(1),
+		"　※上限到達" if decor_items.size() >= DECOR_LIMIT else ""],
+		"Placed %d/%d Satisfaction bonus +%0.1f / +%0.1f" % [
+		decor_items.size(), DECOR_LIMIT, _decor_sat_bonus(0), _decor_sat_bonus(1)]), 14)
 	_ov_label(_t("地形編集（担当エリア全体：盛り土・掘り下げ・丘・水辺）", "Terrain editing"), 16)
 	_ov_label(_t("地形モード中は左画面クリックでブラシ適用。駅・待ち列・店・歩行路・コース下は保護されます。",
 		"Click the scene to brush terrain; station/queue/paths/track are protected."),
@@ -21418,7 +24267,7 @@ func _ov_mgmt_decor() -> void:
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 6)
 	overlay_box.add_child(trow)
-	_make_button(trow, _t("[地形モード]" if terrain_mode else "地形モード", "Terrain"),
+	_make_button(trow, _t("[地形モード]" if terrain_mode else "地形モード", "[Terrain]" if terrain_mode else "Terrain"),
 		func() -> void:
 			terrain_mode = not terrain_mode
 			_refresh_overlay(), false, 42, 14)
@@ -21426,7 +24275,7 @@ func _ov_mgmt_decor() -> void:
 			["hill", "丘", "Hill"], ["water", "水辺", "Water"], ["flat", "平らに", "Flatten"]]:
 		var tid := str(tool_def[0])
 		_make_button(trow, _t(("[%s]" % tool_def[1]) if terrain_tool == tid else str(tool_def[1]),
-			str(tool_def[2])), func() -> void:
+			("[%s]" % tool_def[2]) if terrain_tool == tid else str(tool_def[2])), func() -> void:
 			terrain_tool = tid
 			terrain_mode = true
 			_refresh_overlay(), false, 42, 14)
@@ -21441,20 +24290,114 @@ func _ov_mgmt_decor() -> void:
 	_make_button(brow, _t("ブラシ ＋", "Brush +"), func() -> void:
 		terrain_brush = clampf(terrain_brush + 1.0, 2.0, 9.0)
 		_refresh_overlay(), false, 42, 14)
+	# tools: place / move (free) / duplicate (new purchase) / recolour (free)
+	_ov_label(_t("道具（移動・色替えは無料、複製は新規購入扱い）",
+		"Tools (move/recolour free, duplicate = new purchase)"), 15)
+	var tool_row := HBoxContainer.new()
+	tool_row.add_theme_constant_override("separation", 6)
+	overlay_box.add_child(tool_row)
+	for tool_def in [["place", "配置", "Place"], ["move", "移動", "Move"],
+			["duplicate", "複製", "Duplicate"], ["recolor", "色替え", "Recolour"]]:
+		var tid2 := str(tool_def[0])
+		_make_button(tool_row,
+			_t(("[%s]" % tool_def[1]) if decor_tool == tid2 else str(tool_def[1]),
+				("[%s]" % tool_def[2]) if decor_tool == tid2 else str(tool_def[2])),
+			func() -> void:
+				decor_tool = tid2
+				decor_move_idx = -1
+				_refresh_overlay(), false, 40, 14)
+	_make_button(tool_row, _t("[スナップON]" if decor_snap else "スナップOFF",
+		"[Snap ON]" if decor_snap else "Snap OFF"), func() -> void:
+			decor_snap = not decor_snap
+			_refresh_overlay(), false, 40, 14)
+	# colour swatches: standard + 12-colour palette
+	_ov_label(_t("色（配置・色替えに使う）", "Colour"), 15)
+	var sw_row := HBoxContainer.new()
+	sw_row.add_theme_constant_override("separation", 4)
+	overlay_box.add_child(sw_row)
+	for ci in range(-1, DECOR_COLORS.size()):
+		var cap_ci := ci
+		var sw := _make_button(sw_row,
+			"標準" if ci < 0 else DECOR_COLOR_NAMES[ci],
+			func() -> void:
+				decor_color_idx = cap_ci
+				_refresh_overlay(), false, 36, 12)
+		sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if ci >= 0:
+			for style_name in ["normal", "hover", "pressed"]:
+				var sb := sw.get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
+				sb.bg_color = DECOR_COLORS[ci]
+				sb.content_margin_left = 2
+				sb.content_margin_right = 2
+				if decor_color_idx == ci:
+					sb.set_border_width_all(3)
+					sb.border_color = Color(0.16, 0.13, 0.10)
+				sw.add_theme_stylebox_override(style_name, sb)
+			sw.add_theme_color_override("font_color",
+				Color(0.16, 0.13, 0.10) if ci in [2, 7, 8, 11] else Color.WHITE)
+		elif decor_color_idx < 0:
+			sw.text = _t("標準", "Std")
+	# size steps
+	var size_row := HBoxContainer.new()
+	size_row.add_theme_constant_override("separation", 6)
+	overlay_box.add_child(size_row)
+	_ov_label(_t("大きさ", "Size"), 14, Color(0.16, 0.13, 0.10), size_row)
+	for si in 3:
+		var cap_si := si
+		var sname: String = ["小", "標準", "大"][si]
+		_make_button(size_row,
+			("[%s]" % sname) if decor_scale_idx == si else sname,
+			func() -> void:
+				decor_scale_idx = cap_si
+				_refresh_overlay(), false, 38, 14)
+	_ov_label(_t("向き %d°（Rキーで%s刻み）" % [int(round(rad_to_deg(decor_rot))) % 360,
+		"15°" if decor_snap else "5°"], "Rotation"), 13, Color(0.42, 0.38, 0.32))
+	# category filter
+	var cat_counts := {}
+	for d0 in _decor_defs():
+		var c0 := str(d0.get("cat", ""))
+		cat_counts[c0] = int(cat_counts.get(c0, 0)) + 1
+	var cat_defs: Array = [["all", _t("全部%d種" % _decor_defs().size(),
+			"All %d" % _decor_defs().size())],
+		["ruins", _t("遺跡%d種" % int(cat_counts.get("ruins", 0)), "Ruins")],
+		["generic", _t("汎用%d種" % int(cat_counts.get("generic", 0)), "Generic")]]
+	for tid in ["pirate", "snow", "future", "japanese", "candy", "western"]:
+		cat_defs.append([tid, _t("%s%d種" % [_theme_name(tid),
+			int(cat_counts.get(tid, 0))], _theme_name(tid))])
+	for row_i in 2:
+		var cat_row := HBoxContainer.new()
+		cat_row.add_theme_constant_override("separation", 6)
+		overlay_box.add_child(cat_row)
+		for cat_def in cat_defs.slice(row_i * 5, row_i * 5 + 5):
+			var cap_cat := str(cat_def[0])
+			_make_button(cat_row,
+				("[%s]" % cat_def[1]) if decor_category == cap_cat else str(cat_def[1]),
+				func() -> void:
+					decor_category = cap_cat
+					_refresh_overlay(), false, 40, 14)
 	for d in _decor_defs():
+		if decor_category != "all" and str(d.get("cat", "")) != decor_category:
+			continue
 		var row:= HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		overlay_box.add_child(row)
+		_ov_icon(str(d["id"]), str(d.get("cat", "")), row)
 		var texts:= VBoxContainer.new()
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(texts)
 		_ov_label(str(d["name"]), 16, Color(0.16, 0.13, 0.10), texts)
 		_ov_label(str(d["desc"]), 12, Color(0.42, 0.38, 0.32), texts)
 		var id: String = d["id"]
-		var label := (_t("[選択中] %d", "[Selected] %d") % int(d["price"])) if decor_selected == id else (_t("%d で選ぶ", "Select %d") % int(d["price"]))
+		var usable := _decor_usable(id)
+		var label: String = (_t("[選択中] %d", "[Selected] %d") % int(d["price"])) if decor_selected == id else (_t("%d で選ぶ", "Select %d") % int(d["price"]))
+		if not usable:
+			label = _t("%s解放で使用可" % _theme_name(str(d.get("cat", ""))),
+				"Needs %s" % _theme_name(str(d.get("cat", ""))))
 		_make_button(row, label, func() -> void:
 			decor_selected = id
-			_refresh_overlay(), coins < int(d["price"]), 44, 14)
+			decor_tool = "place"
+			_refresh_overlay(), not usable or coins < int(d["price"])
+			or decor_items.size() >= DECOR_LIMIT, 44, 14)
 	_ov_label(_t("装飾レベル（台ごと、満足度 +2/Lv）", "Decoration level (per coaster, satisfaction +2/Lv)"), 16)
 	for slot in 2:
 		if c_lv[slot] <= 0:
@@ -21553,6 +24496,58 @@ func _ov_coaster_slot(slot: int) -> void:
 		var captured_ci:= ci
 		_make_button(color_row, ("[%s]" % _color_name(ci)) if c_color[slot] == ci else _color_name(ci),
 			func() -> void: _set_car_color(captured2, captured_ci), false, 36, 13)
+	# theme selection (custom coasters only; prefab stays ruins)
+	_ov_label(_t("%d台目のテーマ：%s%s" % [slot + 1, _theme_name(c_theme[slot]),
+		"（既製は遺跡固定）" if not _course_is_custom(slot) else ""],
+		"Coaster %d theme: %s" % [slot + 1, _theme_name(c_theme[slot])]), 15)
+	for td in THEME_DEFS:
+		var tid3 := str(td["id"])
+		if tid3 == c_theme[slot]:
+			continue
+		var sel := _theme_selectable(slot, tid3)
+		var tlabel := _theme_name(tid3)
+		if not bool(td["built"]):
+			tlabel += _t("（近日・評判 Lv%d で解放予定）" % _theme_unlock_lv(tid3),
+				" (soon)")
+		elif not _theme_unlocked(tid3):
+			var up := _theme_unlock_price(tid3)
+			tlabel += _t("（解放 %s・評判 Lv%d）" % [
+				"無料" if up == 0 else "%d コイン" % up, _theme_unlock_lv(tid3)],
+				" (unlock)")
+		else:
+			tlabel += _t("（建て替え %d コイン）" % _theme_change_price(),
+				" (rebuild)")
+		if not bool(sel[0]) and bool(td["built"]) and _course_is_custom(slot):
+			tlabel += "　" + str(sel[1])
+		var cap_slot := slot
+		_ov_button(tlabel, func() -> void: _set_theme(cap_slot, tid3),
+			not bool(sel[0]))
+	# rail / support / car accent colours (cycle: theme -> palette -> theme)
+	for kind_def in [["rail", "レール色"], ["support", "支柱色"],
+			["accent", "車両アクセント色"]]:
+		var kind := str(kind_def[0])
+		var cur_idx := -1
+		if kind == "rail":
+			cur_idx = c_rail_color[slot]
+		elif kind == "support":
+			cur_idx = c_support_color[slot]
+		else:
+			cur_idx = c_car_color2[slot]
+		var cur_name: String = _t("テーマ推奨", "Theme") if cur_idx < 0 \
+			else DECOR_COLOR_NAMES[cur_idx]
+		var cap_slot2 := slot
+		var cap_kind := kind
+		var cap_next := cur_idx + 1
+		if cap_next >= DECOR_COLORS.size():
+			cap_next = -1
+		_ov_button(_t("%s：%s（押すと次の色）" % [kind_def[1], cur_name],
+			"%s colour" % kind), func() -> void:
+				if cap_kind == "rail":
+					_set_rail_color(cap_slot2, cap_next)
+				elif cap_kind == "support":
+					_set_support_color(cap_slot2, cap_next)
+				else:
+					_set_car_color2(cap_slot2, cap_next))
 	if slot == 1:
 		if remove_armed == 1:
 			_ov_button(_t("本当に撤去する（売却返金 +%d コイン）" % (c_cost[1] / 2),
@@ -22597,7 +25592,6 @@ func _start_day() -> void:
 	for b in bars + train2_bars + c2_bars:
 		_reset_bar(b)
 	gate_target = 0.0
-	gate_target_alight = 0.0
 	train_s = station_s
 	train_v = 0.0
 	_reset_train2()
@@ -22760,6 +25754,12 @@ func _request_newgame() -> void:
 	custom_pts = []
 	custom2_active = false
 	custom2_pts = []
+	c_theme = ["ruins", "ruins"]
+	unlocked_themes = ["ruins"]
+	theme_free_used = false
+	c_rail_color = [-1, -1]
+	c_support_color = [-1, -1]
+	c_car_color2 = [-1, -1]
 	unlocked_lv = 1
 	ticket_price = 30
 	up_motor = false
@@ -23006,7 +26006,9 @@ func _save_game() -> void:
 	var decor_data: Array = []
 	for it in decor_items:
 		var pos: Vector3 = it["pos"]
-		decor_data.append({"type": it["type"], "x": pos.x, "z": pos.z, "rot": float(it["rot"])})
+		decor_data.append({"type": it["type"], "x": pos.x, "z": pos.z,
+			"rot": float(it["rot"]), "color": int(it.get("color", -1)),
+			"scale": int(it.get("scale", 1))})
 	_terrain_init()
 	var terrain_data: Array = []
 	for idx in terrain_heights.size():
@@ -23014,7 +26016,7 @@ func _save_game() -> void:
 			terrain_data.append([idx, snappedf(terrain_heights[idx], 0.001),
 				int(terrain_water[idx])])
 	var data := {
-		"version": 8, "day": save_day, "coins": coins, "rep_pt": rep_pt,
+		"version": 9, "day": save_day, "coins": coins, "rep_pt": rep_pt,
 		"c_rep_pt": c_rep_pt,
 		"unlocked_lv": unlocked_lv, "ticket_price": ticket_price,
 		"custom_active": custom_active,
@@ -23038,6 +26040,10 @@ func _save_game() -> void:
 		"demo_mode": demo_mode, "c_lv": c_lv, "c_name": c_name,
 		"c_color": c_color, "c_price": c_price, "c_decor_lv": c_decor_lv,
 		"c_cost": c_cost, "decor": decor_data,
+		"c_theme": c_theme, "unlocked_themes": unlocked_themes,
+		"theme_free_used": theme_free_used,
+		"c_rail_color": c_rail_color, "c_support_color": c_support_color,
+		"c_car_color2": c_car_color2,
 		"lang": lang, "volume_pct": volume_pct, "muted": muted,
 		"review_overlay_enabled": review_overlay_enabled,
 		"tutorial_done": tutorial_done, "stats_history": stats_history,
@@ -23195,12 +26201,36 @@ func _load_game() -> void:
 			var tidx := clampi(int(entry[0]), 0, terrain_heights.size() - 1)
 			terrain_heights[tidx] = clampf(float(entry[1]), -1.6, 4.5)
 			terrain_water[tidx] = 1 if int(entry[2]) == 1 else 0
+	# Lv6 themes (absent in v8 and earlier: ruins theme, default colours;
+	# unknown theme/decor ids are skipped, prefab slots stay ruins)
+	unlocked_themes = ["ruins"]
+	for tid in parsed.get("unlocked_themes", []):
+		var tname := str(tid)
+		if tname != "ruins" and not unlocked_themes.has(tname) \
+				and _theme_def(tname)["id"] == tname:
+			unlocked_themes.append(tname)
+	theme_free_used = bool(parsed.get("theme_free_used", _theme_new_count() > 0))
+	var theme_data: Array = parsed.get("c_theme", [])
+	for slot in 2:
+		var tid2 := str(theme_data[slot]) if slot < theme_data.size() else "ruins"
+		c_theme[slot] = tid2 if (_course_is_custom(slot)
+			and bool(_theme_def(tid2).get("built", false))
+			and _theme_unlocked(tid2)) else "ruins"
+	for pair in [["c_rail_color", c_rail_color], ["c_support_color", c_support_color],
+			["c_car_color2", c_car_color2]]:
+		var arr: Array = parsed.get(pair[0], [])
+		for slot in 2:
+			if slot < arr.size():
+				pair[1][slot] = clampi(int(arr[slot]), -1, DECOR_COLORS.size() - 1)
 	decor_items = []
 	for entry in parsed.get("decor", []):
-		if typeof(entry) == TYPE_DICTIONARY and not _decor_def(str(entry.get("type", ""))).is_empty():
+		if typeof(entry) == TYPE_DICTIONARY and not _decor_def(str(entry.get("type", ""))).is_empty() \
+				and decor_items.size() < DECOR_LIMIT:
 			decor_items.append({"type": str(entry["type"]),
 				"pos": Vector3(float(entry.get("x", 0.0)), 0, float(entry.get("z", 0.0))),
-				"rot": float(entry.get("rot", 0.0)), "node": null})
+				"rot": float(entry.get("rot", 0.0)),
+				"color": clampi(int(entry.get("color", -1)), -1, DECOR_COLORS.size() - 1),
+				"scale": clampi(int(entry.get("scale", 1)), 0, 2), "node": null})
 
 	# stage 4 (absent in v1-v3 saves: tutorial only for a fresh day 1)
 	if not lang_forced:
@@ -23418,7 +26448,7 @@ func _circulation_allowed() -> bool:
 
 func _queue_entrance(slot: int, priority: bool) -> Vector3:
 	var off := C2_OFFSET if slot == 1 else Vector3.ZERO
-	return (Vector3(12.6, 0, 21.8) if priority else Vector3(10.5, 0, 18.8)) + off
+	return (Vector3(12.6, 0, 21.8) if priority else Vector3(12.8, 0, 18.1)) + off
 
 func _promenade_route(from_pos: Vector3, from_slot: int, target_slot: int, priority: bool) -> Array:
 	var entrance := _queue_entrance(target_slot, priority)
@@ -23586,10 +26616,13 @@ func _exit_waypoints(p: Dictionary) -> Array:
 # ---------- flow ----------
 func _open_gate() -> void:
 	if state == State.WAIT_ALIGHT_OPEN:
+		# No alighting gate (item 8): opening the BOARDING gate is
+		# what releases the safety bars; riders step straight out
+		# of the far notch while the boarding gate stands open.
 		_play_sfx("gate_open", -5.0)
 		for b in bars:
 			_reset_bar(b)
-		gate_target_alight = 1.0
+		gate_target = 1.0
 		state = State.ALIGHTING
 		if not test_run and not riders.is_empty():
 			_plan_after_ride(riders, 0)
@@ -23601,11 +26634,11 @@ func _open_gate() -> void:
 					"Alighting... Shop +%d coins (goods %d / photos %d)" % [
 						int(merch[0]) + int(merch[1]), int(merch[0]), int(merch[1])]))
 			else:
-				_show_message(_t("降り場のゲートを開けました。降車中…",
-				"Alighting gate open. Guests leaving..."))
+				_show_message(_t("乗車ゲートを開けました。安全バーが上がって降車中…",
+				"Boarding gate open; bars up, guests alighting..."))
 		else:
-			_show_message(_t("降り場のゲートを開けました。降車中…",
-				"Alighting gate open. Guests leaving..."))
+			_show_message(_t("乗車ゲートを開けました。安全バーが上がって降車中…",
+				"Boarding gate open; bars up, guests alighting..."))
 		for i in riders.size():
 			var p: Dictionary = riders[i]
 			var seat: int = p["seat"]
@@ -23681,11 +26714,6 @@ func _do_signal() -> bool:
 	return true
 
 func _close_gate() -> void:
-	if state == State.WAIT_ALIGHT_CLOSE:
-		_play_sfx("gate_close", -5.0)
-		gate_target_alight = 0.0
-		_reset_cycle()
-		return
 	if state != State.WAIT_CLOSE:
 		_play_sfx("denied", -14.0)
 		_show_message(_t("今はゲートを閉められません", "The gate cannot close now"))
@@ -23917,8 +26945,8 @@ func _all_seated() -> bool:
 	return not riders.is_empty()
 
 func _all_off_train() -> bool:
-	# every rider has stepped off and passed through the alighting gate,
-	# so the gate can close without waiting for them to leave the exit
+	# every rider has stepped off and cleared the alighting side,
+	# so boarding can start without waiting for them to leave
 	for p in riders:
 		if p["phase"] == "gone":
 			continue
@@ -23934,15 +26962,18 @@ func _reset_cycle() -> void:
 	if test_run:
 		test_run = false
 		test_done = true
+		gate_target = 0.0
 		_refresh_overlay()
 		_show_message(_t("テスト走行OK。開園できます", "Test run OK. Ready to open"))
 		return
 	if closing and phase == Phase.OPEN and queue.is_empty() and queue2.is_empty() \
 			and not _guests_remaining():
+		gate_target = 0.0
 		_close_day()
 		return
 	if phase == Phase.OPEN:
-		_show_message(_t("次のお客さまをご案内できます", "Ready for the next guests"))
+		_show_message(_t("降車完了。ゲートは開いたままです。次のお客さまをご案内して乗車を開始してください",
+			"Alighting done; gate stays open. Guide the next guests and start boarding"))
 
 # people LOD helpers (commit 507f872): one place decides the
 # 18m far state for guests and staff alike; staff person dicts
@@ -23957,6 +26988,14 @@ func _apply_person_lod(p: Dictionary) -> void:
 	_set_shadow_recursive(p["node"], not far)
 	if p.has("badge"):
 		p["badge"].visible = p["priority"] and not far
+	# blackout fix: far people keep only the body model visible;
+	# contact disc / shopping bag / umbrella hide beyond 18m
+	if p.has("disc") and is_instance_valid(p["disc"]):
+		p["disc"].visible = not far
+	if p.has("bag") and is_instance_valid(p["bag"]):
+		p["bag"].visible = p["bag"].visible and not far
+	if p.has("umbrella") and is_instance_valid(p["umbrella"]):
+		p["umbrella"].visible = weather == "rain" and not far
 	for hn in p.get("hair_nodes", []):
 		if is_instance_valid(hn):
 			hn.visible = not far
@@ -24019,6 +27058,18 @@ func _process(delta: float) -> void:
 	# distance. Manual advance runs at ~10Hz with the accumulated
 	# step capped at 0.25s, and people behind the camera are not
 	# advanced at all until they come back into view.
+	# blackout fix: periodic visible-instance count log on merged
+	# (Web/Android) builds; the Web renderer stops drawing 3D
+	# entirely around 512, so warn well before that
+	if geometry_merge_enabled:
+		vis_log_timer -= delta
+		if vis_log_timer <= 0.0:
+			vis_log_timer = 10.0
+			var vc := [0, 0]
+			_count_geometry(self, vc)
+			print("[vis] visible_instances=", vc[1],
+				" total=", vc[0],
+				" WARNING over 450" if vc[1] > 450 else "")
 	lod_timer -= delta
 	if lod_timer <= 0.0:
 		lod_timer = 0.5
@@ -24038,9 +27089,8 @@ func _process(delta: float) -> void:
 			_advance_person_manual(st["person"], delta, cam_fwd)
 	# air gates animate: each car's pair of doors swings toward the platform
 	gate_open = move_toward(gate_open, gate_target, delta * 1.4)
-	gate_open_alight = move_toward(gate_open_alight, gate_target_alight, delta * 1.4)
 	for g in gate_pivots:
-		var amt: float = gate_open if g["side"] > 0.0 else gate_open_alight
+		var amt: float = gate_open
 		var swing := amt * amt * (3.0 - 2.0 * amt)  # smoothstep
 		g["pivot"].rotation.y = g["sign"] * swing * 1.78
 	# guests walking (boarding / alighting / heading home)
@@ -24058,9 +27108,9 @@ func _process(delta: float) -> void:
 		_show_message(_t("全員乗車しました。ゲートを閉めてください",
 			"Everyone aboard. Please close the gate"))
 	if state == State.ALIGHTING and _all_off_train():
-		state = State.WAIT_ALIGHT_CLOSE
-		_show_message(_t("降車完了。操作盤でゲートを閉めてください",
-			"Alighting done. Close the gate at the panel"))
+		# alighting done: straight back to guiding/boarding with
+		# the boarding gate already open (no alighting-gate close)
+		_reset_cycle()
 	# Lap bars, real flow: the guest pulls the bar down after sitting
 	# (ratchet clicks tooth by tooth, pawl blocks any swing back);
 	# staff then pull-test it (short tug against the pawl) to confirm.
@@ -24136,10 +27186,9 @@ func _process(delta: float) -> void:
 		_update_complaint(delta)
 	# second coaster air gates
 	c2_gate_open = move_toward(c2_gate_open, c2_gate_target, delta * 1.4)
-	c2_gate_open_alight = move_toward(c2_gate_open_alight, c2_gate_target_alight, delta * 1.4)
 	for g in c2_gate_pivots:
 		if is_instance_valid(g["pivot"]):
-			var amt2: float = c2_gate_open if g["side"] > 0.0 else c2_gate_open_alight
+			var amt2: float = c2_gate_open
 			var swing2 := amt2 * amt2 * (3.0 - 2.0 * amt2)
 			g["pivot"].rotation.y = g["sign"] * swing2 * 1.78
 	_update_staff_idle(now_s)
@@ -24573,7 +27622,7 @@ func _update_interact() -> void:
 	interact_index = -1
 	if pedal_active:
 		return
-	if shot_mode > 0 and shot_mode > 2 and shot_mode != 30:
+	if shot_mode > 0 and shot_mode > 2 and shot_mode != 30 and shot_mode != 253:
 		return
 	var pp := player_pos
 	# panel buttons: nearest to the view direction while standing at the panel
@@ -24716,7 +27765,8 @@ func _update_hud() -> void:
 		match state:
 			State.WAIT_GATE:
 				if staged_seats[0].is_empty() and not queue.is_empty():
-					obj = _t("待ち列のグループに照準を合わせてEキーで号車へ案内（待ち %d人）" % queue.size(),
+					obj = _t("待ち列のグループをタップして号車へ案内（待ち %d人）" % queue.size(),
+						"Tap a waiting group to guide them to a car (%d waiting)" % queue.size()) if touch_mode else _t("待ち列のグループに照準を合わせてEキーで号車へ案内（待ち %d人）" % queue.size(),
 						"Aim at a waiting group and press E to guide them to a car (%d waiting)" % queue.size())
 				elif not queue.is_empty():
 					obj = _t("操作盤でゲートを開けて乗車案内（ゲート前 %d人・待ち %d人）" % [staged_seats[0].size(), queue.size()],
@@ -24754,8 +27804,7 @@ func _update_hud() -> void:
 				else:
 					obj = _t("走行中　坂に来たら自転車で巻き上げ　[C] 先頭車両視点", "Running - pedal at the slope  [C] front-car view")
 			State.ALIGHTING: obj = _t("降車が終わるまで待つ", "Wait for alighting to finish")
-			State.WAIT_ALIGHT_OPEN: obj = _t("操作盤でゲートを開けて降車案内", "Open the gate for alighting")
-			State.WAIT_ALIGHT_CLOSE: obj = _t("操作盤でゲートを閉める", "Close the gate at the panel")
+			State.WAIT_ALIGHT_OPEN: obj = _t("操作盤で乗車ゲートを開ける（安全バーが上がって降車）", "Open the boarding gate (bars rise, guests alight)")
 	if closing and phase == Phase.OPEN:
 		obj = _t("閉園時間を過ぎていますが、最後のお客さままでご案内中｜", "Past closing - last guests | ") + obj
 	if hud_objective.text != obj:
@@ -24798,6 +27847,8 @@ func _update_hud() -> void:
 			and (phase == Phase.OPEN or phase == Phase.PREOPEN)
 		hud_cross.modulate = Color(0.45, 1.0, 0.55, 1.0) if interact_kind != "" \
 			else Color(1, 1, 1, 1)
+	_layout_ui()
+	_update_context_panel()
 	_update_touch_ui()
 func _debug_add_staff(name: String, stars: int, post: String) -> void:
 	staff.append({"name": name, "stars": stars, "post": post, "look": _next_unique_look()})
@@ -24806,8 +27857,6 @@ func _debug_add_staff(name: String, stars: int, post: String) -> void:
 func _setup_seated(bars_closed: bool) -> void:
 	gate_open = 0.0
 	gate_target = 0.0
-	gate_open_alight = 0.0
-	gate_target_alight = 0.0
 	if riders.is_empty():
 		_spawn_burst(_capacity(), true)
 		riders = queue.duplicate()
@@ -24890,6 +27939,12 @@ func _setup_shot(n: int) -> void:
 	c_price = [40, 35]
 	c_decor_lv = [0, 0]
 	c_cost = [76500, 0]
+	c_theme = ["ruins", "ruins"]
+	unlocked_themes = ["ruins"]
+	theme_free_used = false
+	c_rail_color = [-1, -1]
+	c_support_color = [-1, -1]
+	c_car_color2 = [-1, -1]
 	decor_items = []
 	tutorial_done = true
 	tutorial_step = -1
@@ -24946,11 +28001,10 @@ func _setup_shot(n: int) -> void:
 		3:
 			# alighting platform + exit ramp toward the shop path
 			state = State.ALIGHTING
-			gate_open_alight = 1.0
-			gate_target_alight = 1.0
+			gate_open = 1.0
+			gate_target = 1.0
 			for g in gate_pivots:
-				if g["side"] < 0.0:
-					g["pivot"].rotation.y = g["sign"] * 1.78
+				g["pivot"].rotation.y = g["sign"] * 1.78
 			_setup_seated(true)
 			for i in riders.size():
 				var p: Dictionary = riders[i]
@@ -24968,7 +28022,7 @@ func _setup_shot(n: int) -> void:
 			# ride through the ruins: drop under the broken arch
 			_setup_seated(true)
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(10.5, 3.2, -21))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			train_v = 6.0
 			_update_train_transform()
@@ -24996,7 +28050,7 @@ func _setup_shot(n: int) -> void:
 			# 9 = mashing smoothly, 10 = stopped on the slope
 			_setup_seated(true)
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(19.5, 4.3, -13.5))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			in_lift = true
 			pedal_active = true
@@ -25170,7 +28224,7 @@ func _setup_shot(n: int) -> void:
 			_apply_upgrades_visual()
 			_setup_seated(true)
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(19.5, 4.3, -13.5))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			in_lift = true
 			train_v = 2.5
@@ -25420,6 +28474,7 @@ func _setup_shot(n: int) -> void:
 		34:
 			# settings: renderer + graphics quality auto-detection
 			phase = Phase.PREOPEN
+			settings_open = true
 			test_done = false
 			state = State.WAIT_GATE
 			camera.global_position = Vector3(10.5, 3.6, 14.5)
@@ -25432,7 +28487,7 @@ func _setup_shot(n: int) -> void:
 			spawned_visitors = 34
 			_update_wait_sign()
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(19.5, 4.3, -13.5))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			train_v = 2.2
 			in_lift = true
@@ -25490,7 +28545,7 @@ func _setup_shot(n: int) -> void:
 			_spawn_burst(20, true)
 			spawned_visitors = 28
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(19.5, 4.3, -13.5))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			train_v = 2.2
 			in_lift = true
@@ -25708,7 +28763,7 @@ func _setup_shot(n: int) -> void:
 				g["phase"] = "walk"
 				g["node"].global_position = Vector3(-10.0 + float(pi) * 4.2, 0, 21.8)
 				g["node"].rotation = Vector3(0, PI / 2.0, 0)
-				g["wp"] = [Vector3(10.5, 0, 21.8), Vector3(10.5, 0, 18.8)]
+				g["wp"] = [Vector3(12.8, 0, 21.8), Vector3(12.8, 0, 18.1)]
 				_pose_walk(g, 0.7 + float(pi) * 1.3)
 				pi += 1
 			_show_message("降車後の回遊：もう一度並ぶ客・園内を歩く客・帰る客")
@@ -27798,6 +30853,198 @@ func _setup_shot(n: int) -> void:
 			camera.global_position = Vector3(17.4, 0.95, 28.7)
 			camera.look_at(Vector3(13.8, 0.28, 25.0))
 			_update_daylight(true)
+		222:
+			# reset item 7: queue layout from above south-east,
+			# general switchbacks + VIP lane + merge + stairs
+			_spawn_burst(36, true)
+			spawned_visitors = 36
+			_snap_queue_to_rows(0)
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			camera.global_position = Vector3(13.5, 14.5, 27.5)
+			camera.look_at(Vector3(-1.5, 0.0, 13.8))
+			_update_daylight(true)
+		223:
+			# reset item 8: alighting side, seated riders, bars
+			# closed, boarding gates open behind the train
+			_setup_seated(true)
+			state = State.ALIGHTING
+			gate_open = 1.0
+			gate_target = 1.0
+			for g in gate_pivots:
+				if g["side"] > 0.0:
+					g["pivot"].rotation.y = g["sign"] * 1.78
+			hud_layer.visible = false
+			camera.global_position = Vector3(9.5, 6.4, -10.5)
+			camera.look_at(Vector3(-1.0, 3.3, 0.8))
+			_update_daylight(true)
+		224:
+			# reset item 9: bogie / wheel / rail close-up on the
+			# east climb, low from the south-east
+			_setup_seated(true)
+			state = State.RUNNING
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
+			travelled = fmod(train_s - station_s + track_length, track_length)
+			train_v = 0.0
+			_update_train_transform()
+			hud_layer.visible = false
+			var fr224 := _frame_at(0, train_s + CAR_OFFSETS[2])
+			var c224: Vector3 = fr224["pos"] + (fr224["up"] as Vector3) * 0.16
+			camera.global_position = c224 + (fr224["side"] as Vector3) * -3.6 - (fr224["tan"] as Vector3) * 2.4 + Vector3(0, -0.55, 0)
+			camera.look_at(c224 + Vector3(0, 0.05, 0))
+			_update_daylight(true)
+		225:
+			# reset item 9: car side at the station (notch, sill,
+			# bogies, platform relationship)
+			_setup_seated(true)
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			camera.global_position = Vector3(6.4, PLATFORM_Y + 1.9, 7.4)
+			camera.look_at(Vector3(3.2, PLATFORM_Y + 0.45, 0.0))
+			_update_daylight(true)
+		226, 227, 228, 229, 230:
+			# Lv6 decor batch: 226 ruins (before-equivalent),
+			# 227 pirate station/entrance/queue, 228 pirate landmark,
+			# 229 pirate exit shop, 230 pirate queue close-up
+			if n != 226:
+				unlocked_themes = ["ruins", "pirate"]
+				theme_free_used = true
+				c_theme[0] = "pirate"
+				c_color[0] = 2
+				c_car_color2[0] = 0
+				_apply_theme_visuals(0)
+				_build_track_mesh()
+				_apply_car_colors()
+			_spawn_burst(24, true)
+			spawned_visitors = 29
+			_snap_queue_to_rows(0)
+			_update_wait_sign()
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			if n in [226, 227]:
+				camera.global_position = Vector3(18.5, 7.5, 29.5)
+				camera.look_at(Vector3(-2.5, 1.2, 11.0))
+			elif n == 228:
+				camera.global_position = Vector3(7.0, 21.0, -25.0)
+				camera.look_at(Vector3(0.0, 0.5, -11.5))
+			elif n == 229:
+				camera.global_position = Vector3(-6.5, 4.2, 21.5)
+				camera.look_at(Vector3(-15.5, 1.6, 15.0))
+			else:
+				camera.global_position = Vector3(12.5, 5.5, 24.5)
+				camera.look_at(Vector3(0.0, 0.4, 13.5))
+			_update_daylight(true)
+		234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248:
+			# five new themes: station / landmark / exit shop each
+			var theme_ids := ["snow", "future", "japanese", "candy", "western"]
+			var tid: String = theme_ids[(n - 234) / 3]
+			unlocked_themes = ["ruins", tid]
+			theme_free_used = true
+			c_theme[0] = tid
+			var tdef := _theme_def(tid)
+			c_color[0] = int(tdef["car"])
+			c_car_color2[0] = int(tdef["accent"])
+			_apply_theme_visuals(0)
+			_build_track_mesh()
+			_apply_car_colors()
+			_spawn_burst(24, true)
+			spawned_visitors = 29
+			_snap_queue_to_rows(0)
+			_update_wait_sign()
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			if n % 3 == 0:
+				camera.global_position = Vector3(18.5, 7.5, 29.5)
+				camera.look_at(Vector3(-2.5, 1.2, 11.0))
+			elif n % 3 == 1:
+				camera.global_position = Vector3(21.0, 10.5, -6.0)
+				camera.look_at(Vector3(-1.5, 1.4, -12.5))
+			else:
+				camera.global_position = Vector3(-6.5, 4.2, 21.5)
+				camera.look_at(Vector3(-15.5, 1.6, 15.0))
+			_update_daylight(true)
+		249:
+			# all 30 new theme decor kinds in two rows south of the queue
+			unlocked_themes = ["ruins", "pirate", "snow", "future",
+				"japanese", "candy", "western"]
+			theme_free_used = true
+			var kinds := ["snowman", "snow_pine", "sled", "firewood",
+				"ice_lantern", "ski_rack", "holo_sign", "robot",
+				"rocket_model", "neon_pylon", "charge_pod", "satellite",
+				"stone_lantern", "torii", "taiko", "bamboo_cluster",
+				"paper_lantern", "bonsai", "lollipop", "cupcake",
+				"candy_cane", "gumdrop", "gingerbread", "ice_cream",
+				"cactus", "hay_bale", "water_trough", "wanted_board",
+				"windmill", "horseshoe_post"]
+			for i in kinds.size():
+				decor_items.append({"type": kinds[i],
+					"pos": Vector3(-21.0 + float(i % 15) * 3.0, 0,
+						30.5 + float(i / 15) * 4.4),
+					"rot": 0.3, "color": -1, "scale": 1, "node": null})
+			_rebuild_decor_visuals()
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			camera.global_position = Vector3(0.0, 15.0, 50.0)
+			camera.look_at(Vector3(0.0, 0.6, 31.5))
+			_update_daylight(true)
+		250:
+			# decor UI with all theme categories (snow tab open)
+			unlocked_themes = ["ruins", "pirate", "snow", "future",
+				"japanese", "candy", "western"]
+			theme_free_used = true
+			coins = 60000
+			decor_category = "snow"
+			decor_color_idx = 0
+			phase = Phase.MANAGEMENT
+			mgmt_tab = 3
+			_refresh_overlay()
+			camera.global_position = Vector3(24, 22, 30)
+			camera.look_at(Vector3(-2, 0, -4))
+			_update_daylight(true)
+		231:
+			# decor placement UI (pirate unlocked, category/tools)
+			unlocked_themes = ["ruins", "pirate"]
+			theme_free_used = true
+			coins = 60000
+			decor_category = "pirate"
+			decor_color_idx = 5
+			phase = Phase.MANAGEMENT
+			mgmt_tab = 3
+			_refresh_overlay()
+			camera.global_position = Vector3(24, 22, 30)
+			camera.look_at(Vector3(-2, 0, -4))
+			_update_daylight(true)
+		232:
+			# decor colour / size examples in a row south of the queue
+			unlocked_themes = ["ruins", "pirate"]
+			theme_free_used = true
+			var demo := [["flag", 0, 1], ["flag", 5, 2], ["parasol", 7, 1],
+				["anchor", 9, 2], ["treasure_chest", -1, 1], ["cannon", 10, 1],
+				["topiary", 3, 2], ["balloons", 6, 0], ["ship_wheel", 11, 1]]
+			for i in demo.size():
+				decor_items.append({"type": demo[i][0],
+					"pos": Vector3(-12.0 + i * 3.0, 0, 28.5), "rot": 0.4,
+					"color": demo[i][1], "scale": demo[i][2], "node": null})
+			_rebuild_decor_visuals()
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			camera.global_position = Vector3(-7.0, 8.0, 39.0)
+			camera.look_at(Vector3(1.0, 0.5, 27.5))
+			_update_daylight(true)
+		233:
+			# two coasters, different themes: 1 pirate / 2 ruins
+			unlocked_themes = ["ruins", "pirate"]
+			theme_free_used = true
+			c_theme[0] = "pirate"
+			c_lv[1] = 3
+			_apply_stage3()
+			_apply_theme_visuals(0)
+			_build_track_mesh()
+			state = State.WAIT_GATE
+			hud_layer.visible = false
+			camera.global_position = Vector3(30.0, 16.0, 38.0)
+			camera.look_at(Vector3(8.0, 1.0, 4.0))
+			_update_daylight(true)
 		63:
 			# opening hours with no always-on status bar (objective only)
 			_spawn_burst(18, true)
@@ -27879,7 +31126,7 @@ func _setup_shot(n: int) -> void:
 			_build_track_mesh()
 			_setup_seated(true)
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(19.5, 4.3, -13.5))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			train_v = 2.2
 			in_lift = true
@@ -27898,6 +31145,50 @@ func _setup_shot(n: int) -> void:
 			_refresh_overlay()
 			camera.global_position = Vector3(0.0, 34.0, 16.0)
 			camera.look_at(Vector3(0.0, 0.0, -11.0))
+		251:
+			# management overview + prices
+			phase = Phase.MANAGEMENT
+			mgmt_tab = 0
+			stats_history = [{"day": 2, "income": 4200, "visitors": 96, "riders": 88, "rep": 12, "lv": 3, "wages": 900}, {"day": 3, "income": 5100, "visitors": 110, "riders": 102, "rep": 15, "lv": 3, "wages": 900}]
+			total_days = 3
+			last_reviews = [_t("待ち時間は短くて快適でした", "Short queue, very comfortable")]
+			_refresh_overlay()
+			camera.global_position = Vector3(24, 22, 30)
+			camera.look_at(Vector3(-2, 0, -4))
+		252:
+			# touch radial menu
+			phase = Phase.OPEN
+			touch_mode = true
+			_refresh_overlay()
+			_update_touch_ui()
+			_toggle_radial()
+			camera.global_position = Vector3(16, 8, 26)
+			camera.look_at(Vector3(0, 3, 0))
+		253:
+			# context panel (panel aim)
+			phase = Phase.OPEN
+			player_pos = PANEL_POS + Vector3(0, 0, 1.7)
+			yaw = 0.0
+			pitch = -0.10
+			interact_kind = "gate_open"
+			_update_context_panel()
+			camera.global_position = PANEL_POS + Vector3(0, 1.62, 1.7)
+			camera.look_at(PANEL_POS + Vector3(0, 1.0, 0))
+		254:
+			# decor icons list (scrolled)
+			phase = Phase.MANAGEMENT
+			mgmt_tab = 3
+			decor_category = "pirate"
+			unlocked_themes = ["pirate"]
+			_refresh_overlay()
+			get_tree().create_timer(1.2).timeout.connect(func() -> void:
+				(overlay_box.get_parent() as ScrollContainer).scroll_vertical = 2400)
+			camera.global_position = Vector3(24, 22, 30)
+			camera.look_at(Vector3(-2, 0, -4))
+		259:
+			# control panel (operator view)
+			camera.global_position = PANEL_POS + Vector3(0, 1.62, 1.7)
+			camera.look_at(PANEL_POS + Vector3(-0.45, 1.45, 0.2))
 		43:
 			# management decor tab: part-count display
 			phase = Phase.MANAGEMENT
@@ -27905,11 +31196,62 @@ func _setup_shot(n: int) -> void:
 			_refresh_overlay()
 			camera.global_position = Vector3(24, 22, 30)
 			camera.look_at(Vector3(-2, 0, -4))
+		290, 291, 292:
+			# blackout worst case: extra cars + second train + coaster 2,
+			# 12 riders, 30 queued, 6 staff, 120 decor (all kinds/colours)
+			unlocked_themes = ["ruins", "pirate", "snow", "future",
+				"japanese", "candy", "western"]
+			theme_free_used = true
+			unlocked_lv = 6
+			c_lv = [5, 3]
+			up_motor = true
+			up_extra_car = true
+			up_second_train = true
+			_apply_stage3()
+			_apply_upgrades_visual()
+			for post in STAFF_POSTS:
+				_debug_add_staff("検証", 2, post)
+			_rebuild_staff_visuals()
+			var defs := _decor_defs()
+			for i in DECOR_LIMIT:
+				decor_items.append({"type": defs[i % defs.size()]["id"],
+					"pos": Vector3(-33.0 + float(i % 20) * 3.5, 0,
+						30.5 + float(i / 20) * 3.6),
+					"rot": 0.3, "color": i % 12, "scale": i % 3,
+					"node": null})
+			_rebuild_decor_visuals()
+			_setup_seated(true)
+			_spawn_burst(30, true)
+			_snap_queue_to_rows(0)
+			_snap_queue_to_rows(1)
+			_update_wait_sign()
+			_update_wait2_sign()
+			state = State.RUNNING
+			train_s = fmod(lift_top_s + track_length * 0.08, track_length)
+			travelled = fmod(train_s - station_s + track_length, track_length)
+			train_v = 6.0
+			train2_s = fmod(station_s + track_length * 0.5, track_length)
+			_update_train_transform()
+			hud_layer.visible = false
+			if n == 290:
+				camera.global_position = Vector3(34, 28, 42)
+				camera.look_at(Vector3(4, 0, 2))
+			elif n == 291:
+				camera.global_position = Vector3(9.5, 6.4, 12.5)
+				camera.look_at(Vector3(-1.0, 3.3, 0.8))
+			else:
+				var fr292 := _frame_at(0, train_s + CAR_OFFSETS[5])
+				camera.global_position = (fr292["pos"] as Vector3) \
+					+ (fr292["up"] as Vector3) * 2.4 \
+					- (fr292["tan"] as Vector3) * 3.0
+				camera.look_at((fr292["pos"] as Vector3) \
+					+ (fr292["tan"] as Vector3) * 12.0)
+			_update_daylight(true)
 		5:
 			# wide: queue, station, ruins, park attractions
 			_setup_seated(true)
 			state = State.RUNNING
-			train_s = curve.get_closest_offset(Vector3(19.5, 4.3, -13.5))
+			train_s = fmod(lift_start_s + fmod(lift_top_s - lift_start_s + track_length, track_length) * 0.45, track_length)
 			travelled = fmod(train_s - station_s + track_length, track_length)
 			train_v = 2.2
 			in_lift = true
@@ -27936,6 +31278,56 @@ func _capture_shot() -> void:
 		_count_geometry(ch, cc)
 		if cc[1] > 25:
 			print("[shot-count] ", ch.name, " visible=", cc[1])
+	# blackout-fix breakdown: where the visible instances live
+	var cats := {}
+	var named := {"track": track_root, "decor": decor_root,
+		"c2": c2_root, "ferris": ferris_wheel, "ruins": ruins_root,
+		"theme0": theme_roots[0], "theme1": theme_roots[1],
+		"pc_detail": pc_detail_root, "cloud": cloud_root,
+		"snow_ground": snow_ground_root, "terrain": terrain_root,
+		"motor": motor_node, "crank": crank_node, "drum": drum_node}
+	for k in named:
+		if named[k] != null and is_instance_valid(named[k]):
+			var cc2 := [0, 0]
+			_count_geometry(named[k], cc2)
+			cats[k] = cc2[1]
+	var car_n := 0
+	for car in cars + train2_cars:
+		var cc3 := [0, 0]
+		_count_geometry(car, cc3)
+		car_n += cc3[1]
+	cats["cars_all"] = car_n
+	var gate_n := 0
+	for g in gate_pivots + c2_gate_pivots:
+		var cc4 := [0, 0]
+		_count_geometry(g["pivot"], cc4)
+		gate_n += cc4[1]
+	cats["gate_leaves"] = gate_n
+	var sign_n := 0
+	for e in dynamic_signs:
+		if is_instance_valid(e["node"]):
+			var cc5 := [0, 0]
+			_count_geometry(e["node"], cc5)
+			sign_n += cc5[1]
+	cats["dynamic_signs"] = sign_n
+	var ppl_n := 0
+	var ppl_c := 0
+	for person in passengers:
+		if person.has("node") and is_instance_valid(person["node"]) \
+				and (person["node"] as Node3D).is_visible_in_tree():
+			var cc6 := [0, 0]
+			_count_geometry(person["node"], cc6)
+			ppl_n += cc6[1]
+			ppl_c += 1
+	cats["people_%d" % ppl_c] = ppl_n
+	var staff_n := 0
+	for st in staff:
+		if st.has("node") and is_instance_valid(st["node"]):
+			var cc7 := [0, 0]
+			_count_geometry(st["node"], cc7)
+			staff_n += cc7[1]
+	cats["staff"] = staff_n
+	print("[vis-breakdown] ", cats)
 	if shot_mode == 184 and not _proof_anim_start.is_empty():
 		for who in ["guest", "staff"]:
 			if _proof_anim_start.has(who):
@@ -28054,7 +31446,9 @@ func _run_autotest(delta: float) -> void:
 		_autotest_prev_phase = phase
 	match autotest_step:
 		0:  # pre-open: gate must not open, then test run via the panel
-			if autotest_timer > 1.0:
+			# BGM synthesis is deferred after boot (stage 3): wait for
+			# playback to start before the audio check below
+			if autotest_timer > 1.0 and (bgm_player.playing or autotest_timer > 60.0):
 				if phase != Phase.PREOPEN or coins != 800 or rep_pt != 0.0:
 					_autotest_fail("bad initial state phase=%d coins=%d rep=%f" % [phase, coins, rep_pt])
 					return
@@ -28241,8 +31635,7 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("gate_open")
 				autotest_step = 2
 		2:
-			if state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
+			if state == State.WAIT_GATE and test_done:
 				autotest_step = 3
 		3:  # test done -> open the park
 			if test_done and state == State.WAIT_GATE:
@@ -28398,8 +31791,7 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("gate_open")
 				autotest_step = 9
 		9:
-			if state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
+			if state == State.WAIT_GATE:
 				autotest_force_unlatch = true  # next cycle: rush past it
 				autotest_step = 10
 		10:  # shortened day ends -> serve remaining guests, then summary
@@ -28420,8 +31812,6 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("dispatch")
 			elif phase == Phase.OPEN and state == State.WAIT_ALIGHT_OPEN:
 				_press_panel_button("gate_open")
-			elif phase == Phase.OPEN and state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
 			if phase == Phase.SUMMARY:
 				if day_unlatch_missed < 1:
 					_autotest_fail("missed unlatched bar never stopped the train")
@@ -28520,8 +31910,7 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("gate_open")
 				autotest_step = 14
 		14:
-			if state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
+			if state == State.WAIT_GATE and test_done:
 				autotest_step = 15
 		15:  # open day 2, force a priority guest, board 12
 			if test_done and state == State.WAIT_GATE:
@@ -28600,8 +31989,7 @@ func _run_autotest(delta: float) -> void:
 					day_goods_income, day_photo_income, _saved_photo_count()])
 				autotest_step = 19
 		19:
-			if state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
+			if state == State.WAIT_GATE:
 				autotest_step = 20
 		20:  # second train must carry its own riders, then close the day
 			if day_riders > 12:
@@ -28624,8 +32012,6 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("dispatch")
 			elif state == State.WAIT_ALIGHT_OPEN:
 				_press_panel_button("gate_open")
-			elif state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
 			if phase == Phase.SUMMARY:
 				var expect_wages := _daily_wages()
 				if day_wages != expect_wages or expect_wages <= 0:
@@ -28814,8 +32200,6 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("dispatch")  # main coaster test run
 			elif state == State.WAIT_ALIGHT_OPEN:
 				_press_panel_button("gate_open")
-			elif state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
 			elif test_done and c2_test_done and state == State.WAIT_GATE:
 				day_length = 240.0
 				_open_park()
@@ -28838,8 +32222,6 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("gate_close")
 			elif state == State.WAIT_ALIGHT_OPEN:
 				_press_panel_button("gate_open")
-			elif state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
 			# BAR_CHECK / READY are left to the dispatch operator on purpose
 			if day_unlatch_found > autotest_found_before and state == State.RUNNING:
 				autotest_op_cycle_done = true
@@ -28867,8 +32249,6 @@ func _run_autotest(delta: float) -> void:
 				_press_panel_button("gate_close")
 			elif state == State.WAIT_ALIGHT_OPEN:
 				_press_panel_button("gate_open")
-			elif state == State.WAIT_ALIGHT_CLOSE:
-				_press_panel_button("gate_close")
 			if phase == Phase.SUMMARY:
 				_to_management()
 			elif phase == Phase.MANAGEMENT:
@@ -29179,6 +32559,157 @@ func _run_autotest(delta: float) -> void:
 						str(custom_active), custom_pts.size(), c_custom_cost[0]])
 					return
 				print("[autotest] batch4 legacy v7 custom course migration ok")
+				# Lv6 decor batch: themes / decor ops / cap / save v9+v8
+				coins = 200000
+				decor_items = []
+				_rebuild_decor_visuals()
+				custom_active = false
+				if _set_theme(0, "pirate") or c_theme[0] != "ruins":
+					_autotest_fail("prefab coaster accepted a theme")
+					return
+				custom_active = true
+				if _place_decor("anchor", Vector3(16, 0, 16), 0.0):
+					_autotest_fail("pirate decor placed before unlock")
+					return
+				var coins_th := coins
+				if not _set_theme(0, "pirate") or coins != coins_th \
+						or c_theme[0] != "pirate" or not _theme_unlocked("pirate") \
+						or (ruins_root and ruins_root.visible) \
+						or theme_roots[0] == null \
+						or theme_roots[0].get_child_count() == 0:
+					_autotest_fail("pirate free pick wrong coins=%d theme=%s" % [coins, c_theme[0]])
+					return
+				if _set_theme(0, "snow"):
+					_autotest_fail("second theme selectable below rep Lv7")
+					return
+				coins_th = coins
+				if not _place_decor("flag", Vector3(16, 0, 16), 0.0, false, 5, 2) \
+						or coins >= coins_th or int(decor_items[0]["color"]) != 5 \
+						or int(decor_items[0]["scale"]) != 2:
+					_autotest_fail("decor place colour/scale wrong")
+					return
+				coins_th = coins
+				if not _move_decor(0, Vector3(16, 0, 13)) or coins != coins_th:
+					_autotest_fail("decor move not free")
+					return
+				if not _duplicate_decor(0, Vector3(16, 0, 10)) or coins >= coins_th \
+						or decor_items.size() != 2:
+					_autotest_fail("decor duplicate not charged")
+					return
+				coins_th = coins
+				if not _recolor_decor(0, 0, 0) or coins != coins_th \
+						or int(decor_items[0]["color"]) != 0 \
+						or int(decor_items[0]["scale"]) != 0:
+					_autotest_fail("decor recolour/resize wrong")
+					return
+				if not _place_decor("anchor", Vector3(16, 0, 7), 0.0, false, 11, 1):
+					_autotest_fail("pirate decor after unlock failed")
+					return
+				coins_th = coins
+				if not _set_theme(0, "ruins") or coins != coins_th - _theme_change_price() \
+						or not ruins_root.visible or decor_items.size() != 3:
+					_autotest_fail("theme switch back wrong coins=%d" % coins)
+					return
+				coins_th = coins
+				if not _set_theme(0, "pirate") \
+						or coins != coins_th - _theme_change_price():
+					_autotest_fail("theme switch charge wrong")
+					return
+				# cap 120: fill directly, next placement must be refused
+				while decor_items.size() < DECOR_LIMIT:
+					decor_items.append({"type": "crate",
+						"pos": Vector3(-30.0 + float(decor_items.size() % 20) * 3.0, 0,
+							28.0 + float(decor_items.size() / 20) * 3.0),
+						"rot": 0.0, "color": 1, "scale": 1, "node": null})
+				_rebuild_decor_visuals()
+				if _place_decor("crate", Vector3(16, 0, 4), 0.0):
+					_autotest_fail("decor cap 120 not enforced")
+					return
+				decor_items = decor_items.slice(0, 3)
+				_rebuild_decor_visuals()
+				# second coaster keeps its own (ruins) theme
+				c_lv[1] = 3
+				_apply_stage3()
+				if c_theme[0] != "pirate" or c_theme[1] != "ruins" \
+						or _set_theme(1, "pirate"):
+					_autotest_fail("per-coaster theme wrong %s/%s" % [c_theme[0], c_theme[1]])
+					return
+				custom2_active = true
+				var sel2 := _theme_selectable(1, "pirate")
+				custom2_active = false
+				if not bool(sel2[0]):
+					_autotest_fail("custom coaster 2 cannot select theme")
+					return
+				# save v9 round-trip (theme/colours/decor colour+scale)
+				_set_rail_color(0, 5)
+				_set_support_color(0, 9)
+				_save_game()
+				c_theme = ["ruins", "ruins"]
+				unlocked_themes = ["ruins"]
+				c_rail_color = [-1, -1]
+				c_support_color = [-1, -1]
+				decor_items = []
+				_load_game()
+				_apply_stage3()
+				if c_theme[0] != "pirate" or not _theme_unlocked("pirate") \
+						or c_rail_color[0] != 5 or c_support_color[0] != 9 \
+						or decor_items.size() != 3 \
+						or int(decor_items[2]["color"]) != 11 \
+						or int(decor_items[0]["scale"]) != 0:
+					_autotest_fail("save v9 round-trip wrong theme=%s decor=%d" % [
+						c_theme[0], decor_items.size()])
+					return
+				# old v8 save: ruins + default colour/scale, unknown id skipped
+				var f8 := FileAccess.open(save_path, FileAccess.WRITE)
+				f8.store_string(JSON.stringify({"version": 8, "day": 20,
+					"coins": 99999, "rep_pt": 900.0, "unlocked_lv": 6,
+					"ticket_price": 40, "custom_active": true,
+					"custom_pts": legacy_pts, "c_lv": [1, 0],
+					"decor": [{"type": "flag", "x": -16.0, "z": 24.0, "rot": 0.0},
+						{"type": "no_such_decor", "x": 0.0, "z": 24.0, "rot": 0.0}]}))
+				f8.close()
+				_load_game()
+				_apply_stage3()
+				if c_theme[0] != "ruins" or decor_items.size() != 1 \
+						or int(decor_items[0]["color"]) != -1 \
+						or int(decor_items[0]["scale"]) != 1:
+					_autotest_fail("v8 save compat wrong theme=%s decor=%d" % [
+						c_theme[0], decor_items.size()])
+					return
+				# all seven themes: unlock ladder by acquisition order
+				coins = 1000000
+				unlocked_lv = 10
+				custom_active = true
+				var coins_ladder := coins
+				for tid in ["snow", "future", "japanese", "candy",
+						"western", "pirate"]:
+					if not _set_theme(0, tid) or c_theme[0] != tid \
+							or not _theme_unlocked(tid) \
+							or theme_roots[0] == null \
+							or theme_roots[0].get_child_count() == 0:
+						_autotest_fail("theme ladder failed tid=%s" % tid)
+						return
+					for d in _decor_defs():
+						if str(d.get("cat", "")) == tid \
+								and not _decor_usable(str(d["id"])):
+							_autotest_fail("theme decor locked tid=%s id=%s" % [
+								tid, str(d["id"])])
+							return
+				if coins >= coins_ladder or _decor_defs().size() != 58:
+					_autotest_fail("theme ladder price/decor count wrong coins=%d kinds=%d" % [
+						coins, _decor_defs().size()])
+					return
+				# per-coaster: slot 2 custom can take a different theme
+				c_lv[1] = 3
+				custom2_active = true
+				_apply_stage3()
+				if not _set_theme(1, "snow") or c_theme[1] != "snow" \
+						or c_theme[0] != "pirate":
+					_autotest_fail("per-coaster different themes wrong %s/%s" % [
+						c_theme[0], c_theme[1]])
+					return
+				print("[autotest] lv6 all-theme ladder/decor58/per-coaster ok")
+				print("[autotest] lv6 theme/decor/cap/save-v9+v8 ok")
 				print("[autotest] PASS stage1+2+3+4 in %.1f game-sec (day=%d coins=%d rep=%.1f staff=%d decor=%d audio_init=%dms)" % [
 					autotest_timer, day, coins, rep_pt, staff.size(), decor_items.size(), audio_init_ms])
 				get_tree().quit()
@@ -29345,8 +32876,6 @@ func _run_movie() -> void:
 			if movie_phase_frame >= 270:
 				movie_cycle = 1
 				movie_ride_cut = false
-				if state == State.WAIT_ALIGHT_CLOSE:
-					_press_panel_button("gate_close")
 				_spawn_burst(14, true)
 				_auto_guide_batch(0)
 				_movie_next_phase(0)
