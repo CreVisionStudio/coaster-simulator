@@ -23,6 +23,7 @@ mod methods_2;
 mod methods_3;
 mod methods_4;
 mod methods_5;
+mod native;
 
 pub use consts::*;
 

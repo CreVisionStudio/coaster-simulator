@@ -48,3 +48,28 @@ cd rust && cargo build
   バッファ化して Vec 確保を回避、`iter()` の事前容量確保、文字列インデックス
   の Vec<char> 確保回避、ホットな小メソッドへの #[inline]、release の
   debug/incremental 無効化。手法の参考のみでコードの転載はない。
+
+## 青空問題の修正（2026-12-24）
+- `_ready` の引数ループ閉じ括弧が変換で落ちており、引数なしの通常起動
+  （Android含む）では `_ready` 本体が1回も実行されず、clear color の
+  青空のままだった。`--shot` / `--autotest` では引数が1個あるため
+  本体が1回実行されて見えなかった。
+- 音声合成（`_synth_*` / `_wav_from_samples` / `_midi_hz`）を
+  `rust/src/native.rs` の型付き実装に切り出した。Variant 経由の
+  サンプル単位ループで release でも約10秒かかっていたのが約0.16秒に。
+  再生成時は `tools/gd2rust.py` の `NATIVE_SKIP` で生成を止める。
+- `gd::V` の高速パス: 数値・Vector 演算と比較を `Variant::evaluate`
+  なしで処理、`callm` のメソッド名 StringName キャッシュと
+  `has_method` 事前チェック撤去、添字アクセスの範囲チェック
+  （範囲外 get のエンジン ERROR 連発を止める）、遅延イテレータ化。
+- ジオメトリマージの頂点色ベイクを `gd::bake_vertex_colors` に
+  ネイティブ化（else 脱落で二重実行＋上書きになっていた）。
+  `for x in a + b` が `gd_range` 化されて0回しか回らなかった箇所
+  （マージ除外の車両・ゲート、安全バー、乗客+行列）も修正し、
+  `gd_range` 自体も非数値引数をそのまま反復するよう防御した。
+- 変換器 `parse_source` が三重引用符（シェーダー）内の列0行で
+  関数本体を打ち切っていたのを修正。ただし生成済みの
+  `_build_grass_blades` / `_build_path_edges`（落ち葉部分）/
+  `_build_tree_bases` はシェーダー代入の後ろが欠けたままで、
+  草・落ち葉・木の根元リングは未復旧（復旧は配置判定の
+  高速化とセットで別途）。

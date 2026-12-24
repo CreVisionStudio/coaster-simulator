@@ -1203,6 +1203,11 @@ void fragment() {
 	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--quality=")])) {
 		self.quality_override = V::from(arg.callm("trim_prefix", vec![V::from("--quality=")]));
 	}
+	}
+	// ^ converter dropped the arg-loop closing brace: the whole rest of
+	// _ready sat inside `for arg in get_cmdline_user_args()`, so a normal
+	// launch with no user args (Android!) built nothing and stayed on the
+	// clear-colour blue sky forever. --shot/--autotest masked it.
 	if gd_truthy((self.movie_mode).clone()) {
 		V(self.base_mut().call("get_window", &[])).set_prop("size", V::from(V::from(Vector2i::new(gd_i32(1920), gd_i32(1080)))));
 	}
@@ -1296,7 +1301,6 @@ void fragment() {
 		self.movie_look = V::from(V::from(Vector3::new(gd_f32(-1.0), gd_f32(PLATFORM_Y() + 1.0), gd_f32(1.5))));
 		self.camera.callm("look_at", vec![V::from((self.movie_look).clone())]);
 		print(vec![V::from("[movie] start, track length="), V::from((self.track_length).clone())]);
-	}
 	}
 	
 ;V::nil()

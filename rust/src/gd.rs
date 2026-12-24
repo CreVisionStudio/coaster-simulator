@@ -13,6 +13,25 @@ use godot::classes::{ClassDb, Object};
 use godot::prelude::*;
 use std::ops::{Add, AddAssign, BitAnd, BitOr, BitXor, Div, DivAssign, Mul, MulAssign, Neg, Not, Rem, RemAssign, Sub, SubAssign};
 
+/// Interned StringName cache. Every dynamic call/property access used to
+/// re-intern its name through StringName::from(&str); names are string
+/// literals from generated code, so the cache stays small.
+pub fn sn(name: &str) -> StringName {
+	use std::cell::RefCell;
+	use std::collections::HashMap;
+	thread_local! {
+		static CACHE: RefCell<HashMap<String, StringName>> = RefCell::new(HashMap::new());
+	}
+	CACHE.with(|c| {
+		if let Some(v) = c.borrow().get(name) {
+			return v.clone();
+		}
+		let v = StringName::from(name);
+		c.borrow_mut().insert(name.to_string(), v.clone());
+		v
+	})
+}
+
 #[derive(Clone, Debug)]
 pub struct V(pub Variant);
 
@@ -27,15 +46,35 @@ impl V {
 	}
 	#[inline]
 	pub fn truthy(&self) -> bool {
-		self.0.booleanize()
+		match self.0.get_type() {
+			VariantType::NIL => false,
+			VariantType::BOOL => self.0.try_to::<bool>().unwrap_or(false),
+			VariantType::INT => self.0.try_to::<i64>().unwrap_or(0) != 0,
+			VariantType::FLOAT => self.0.try_to::<f64>().unwrap_or(0.0) != 0.0,
+			_ => self.0.booleanize(),
+		}
 	}
 	#[inline]
 	pub fn to_f64(&self) -> f64 {
-		self.0.try_to_relaxed::<f64>().unwrap_or(0.0)
+		match self.0.get_type() {
+			VariantType::FLOAT => self.0.try_to::<f64>().unwrap_or(0.0),
+			VariantType::INT => self.0.try_to::<i64>().unwrap_or(0) as f64,
+			VariantType::BOOL => {
+				if self.0.try_to::<bool>().unwrap_or(false) { 1.0 } else { 0.0 }
+			}
+			_ => self.0.try_to_relaxed::<f64>().unwrap_or(0.0),
+		}
 	}
 	#[inline]
 	pub fn to_i64(&self) -> i64 {
-		self.0.try_to_relaxed::<i64>().unwrap_or(0)
+		match self.0.get_type() {
+			VariantType::INT => self.0.try_to::<i64>().unwrap_or(0),
+			VariantType::FLOAT => self.0.try_to::<f64>().unwrap_or(0.0) as i64,
+			VariantType::BOOL => {
+				if self.0.try_to::<bool>().unwrap_or(false) { 1 } else { 0 }
+			}
+			_ => self.0.try_to_relaxed::<i64>().unwrap_or(0),
+		}
 	}
 	#[inline]
 	pub fn to_bool(&self) -> bool {
@@ -60,6 +99,103 @@ impl V {
 
 	#[inline]
 	fn eval(&self, rhs: &V, op: VariantOperator) -> V {
+		// Fast path: GDScript numeric arithmetic without Variant::evaluate.
+		// Semantics mirror GDScript: int op int stays int (truncating
+		// division/modulo), any float operand makes it float. Division
+		// or modulo by zero falls through to Variant::evaluate, which
+		// reports the error and yields nil here.
+		use VariantOperator as O;
+		let lt = self.0.get_type();
+		let rt = rhs.0.get_type();
+		let lnum = lt == VariantType::INT || lt == VariantType::FLOAT;
+		let rnum = rt == VariantType::INT || rt == VariantType::FLOAT;
+		if lnum && rnum {
+			if lt == VariantType::INT && rt == VariantType::INT {
+				let (a, b) = (self.to_i64(), rhs.to_i64());
+				let r = match op {
+					O::ADD => Some(a.wrapping_add(b)),
+					O::SUBTRACT => Some(a.wrapping_sub(b)),
+					O::MULTIPLY => Some(a.wrapping_mul(b)),
+					O::DIVIDE if b != 0 => Some(a.wrapping_div(b)),
+					O::MODULO if b != 0 => Some(a.wrapping_rem(b)),
+					_ => None,
+				};
+				if let Some(r) = r {
+					return V::from(r);
+				}
+			} else {
+				let (a, b) = (self.to_f64(), rhs.to_f64());
+				let r = match op {
+					O::ADD => Some(a + b),
+					O::SUBTRACT => Some(a - b),
+					O::MULTIPLY => Some(a * b),
+					O::DIVIDE => Some(a / b),
+					O::MODULO => Some(a % b),
+					_ => None,
+				};
+				if let Some(r) = r {
+					return V::from(r);
+				}
+			}
+		}
+		if op == O::NEGATE {
+			if lt == VariantType::INT {
+				return V::from(self.to_i64().wrapping_neg());
+			}
+			if lt == VariantType::FLOAT {
+				return V::from(-self.to_f64());
+			}
+		}
+		// Vector3/Vector2/Color arithmetic (geometry hot paths).
+		if lt == VariantType::VECTOR3 {
+			if let Ok(a) = self.strict::<Vector3>(VariantType::VECTOR3) {
+				if rt == VariantType::VECTOR3 {
+					if let Ok(b) = rhs.strict::<Vector3>(VariantType::VECTOR3) {
+						match op {
+							O::ADD => return V::from(a + b),
+							O::SUBTRACT => return V::from(a - b),
+							_ => {}
+						}
+					}
+				} else if rnum {
+					let b = rhs.to_f64() as f32;
+					match op {
+						O::MULTIPLY => return V::from(a * b),
+						O::DIVIDE if b != 0.0 => return V::from(a / b),
+						_ => {}
+					}
+				} else if op == O::NEGATE {
+					return V::from(-a);
+				}
+			}
+		}
+		if rt == VariantType::VECTOR3 && lnum && op == O::MULTIPLY {
+			if let Ok(b) = rhs.strict::<Vector3>(VariantType::VECTOR3) {
+				return V::from(b * (self.to_f64() as f32));
+			}
+		}
+		if lt == VariantType::VECTOR2 {
+			if let Ok(a) = self.strict::<Vector2>(VariantType::VECTOR2) {
+				if rt == VariantType::VECTOR2 {
+					if let Ok(b) = rhs.strict::<Vector2>(VariantType::VECTOR2) {
+						match op {
+							O::ADD => return V::from(a + b),
+							O::SUBTRACT => return V::from(a - b),
+							_ => {}
+						}
+					}
+				} else if rnum {
+					let b = rhs.to_f64() as f32;
+					match op {
+						O::MULTIPLY => return V::from(a * b),
+						O::DIVIDE if b != 0.0 => return V::from(a / b),
+						_ => {}
+					}
+				} else if op == O::NEGATE {
+					return V::from(-a);
+				}
+			}
+		}
 		match self.0.evaluate(&rhs.0, op) {
 			Some(v) => V(v),
 			None => V::nil(),
@@ -67,6 +203,47 @@ impl V {
 	}
 	#[inline]
 	fn eval_bool(&self, rhs: &V, op: VariantOperator) -> bool {
+		use VariantOperator as O;
+		let lt = self.0.get_type();
+		let rt = rhs.0.get_type();
+		let lnum = lt == VariantType::INT || lt == VariantType::FLOAT;
+		let rnum = rt == VariantType::INT || rt == VariantType::FLOAT;
+		if lnum && rnum {
+			if lt == VariantType::INT && rt == VariantType::INT {
+				let (a, b) = (self.to_i64(), rhs.to_i64());
+				return match op {
+					O::EQUAL => a == b,
+					O::NOT_EQUAL => a != b,
+					O::LESS => a < b,
+					O::LESS_EQUAL => a <= b,
+					O::GREATER => a > b,
+					O::GREATER_EQUAL => a >= b,
+					_ => self.eval(rhs, op).truthy(),
+				};
+			}
+			let (a, b) = (self.to_f64(), rhs.to_f64());
+			return match op {
+				O::EQUAL => a == b,
+				O::NOT_EQUAL => a != b,
+				O::LESS => a < b,
+				O::LESS_EQUAL => a <= b,
+				O::GREATER => a > b,
+				O::GREATER_EQUAL => a >= b,
+				_ => self.eval(rhs, op).truthy(),
+			};
+		}
+		if lt == rt && (lt == VariantType::BOOL || lt == VariantType::STRING || lt == VariantType::NIL) {
+			let eq = match lt {
+				VariantType::BOOL => self.truthy() == rhs.truthy(),
+				VariantType::STRING => self.to_gstring() == rhs.to_gstring(),
+				_ => true,
+			};
+			return match op {
+				O::EQUAL => eq,
+				O::NOT_EQUAL => !eq,
+				_ => self.eval(rhs, op).truthy(),
+			};
+		}
 		self.eval(rhs, op).truthy()
 	}
 
@@ -113,7 +290,7 @@ impl V {
 				eprintln!("[mesh] {}:{} {:?}", std::panic::Location::caller().file(), std::panic::Location::caller().line(), desc);
 			}
 		}
-		if method == "add_child" && args.first().map(|a| a.is_nil() || a.0.stringify().to_string() == "<Object#null>").unwrap_or(false) {
+		if method == "add_child" && args.first().map(|a| a.is_nil() || (a.0.get_type() == VariantType::OBJECT && a.strict::<Gd<Object>>(VariantType::OBJECT).is_err())).unwrap_or(false) {
 			Self::log_once(&format!("add_child(nil) at {}:{}", std::panic::Location::caller().file(), std::panic::Location::caller().line()));
 			return V::nil();
 		}
@@ -125,12 +302,9 @@ impl V {
 			self.log_missing("Nil", method);
 			return V::nil();
 		}
-		if let Ok(obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
-			if !obj.has_method(method) {
-				self.log_missing(&obj.get_class().to_string(), method);
-				return V::nil();
-			}
-		}
+		// No has_method pre-check: it re-interned the name and walked the
+		// class hierarchy on every call. Variant::call below panics on a
+		// missing method, which catch_unwind turns into log-once + nil.
 		// VarDictionary/Array/String/Object all dispatch through Variant::call.
 		// A few GDScript builtins differ in name or are missing there.
 		match method {
@@ -184,13 +358,25 @@ impl V {
 		}
 		// Stack buffer for the common small-arity call (fixed-size,
 		// allocation-free hot path, cf. disnana/GPT-6.3 native/sim.rs).
-		let raw: Vec<Variant> = args.into_iter().map(|a| a.0).collect();
 		// Builtin types (Dictionary/Array/String/Vector...) have no
 		// has_method guard above and Variant::call panics on missing
 		// methods. Catch it, log once, return nil like GDScript.
 		let this = self.0.clone();
-		let m = method.to_string();
-		match std::panic::catch_unwind(move || this.call(&m, &raw)) {
+		let m = sn(method);
+		let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+			match args.len() {
+				0 => this.call(&m, &[]),
+				1 => this.call(&m, &[args[0].0.clone()]),
+				2 => this.call(&m, &[args[0].0.clone(), args[1].0.clone()]),
+				3 => this.call(&m, &[args[0].0.clone(), args[1].0.clone(), args[2].0.clone()]),
+				4 => this.call(&m, &[args[0].0.clone(), args[1].0.clone(), args[2].0.clone(), args[3].0.clone()]),
+				_ => {
+					let raw: Vec<Variant> = args.iter().map(|a| a.0.clone()).collect();
+					this.call(&m, &raw)
+				}
+			}
+		}));
+		match result {
 			Ok(v) => V(v),
 			Err(_) => {
 				self.log_missing(&self.type_name(), method);
@@ -248,7 +434,7 @@ impl V {
 			}
 		}
 		if let Ok(obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
-			return V(obj.get(name));
+			return V(obj.get(&sn(name)));
 		}
 		V::nil()
 	}
@@ -257,7 +443,7 @@ impl V {
 	/// value so callers can store it back for value types.
 	pub fn set_prop(&self, name: &str, value: V) -> V {
 		if let Ok(mut obj) = self.strict::<Gd<Object>>(VariantType::OBJECT) {
-			obj.set(name, &value.0);
+			obj.set(&sn(name), &value.0);
 			return self.clone();
 		}
 		if self.0.get_type() == VariantType::DICTIONARY {
@@ -265,7 +451,7 @@ impl V {
 			// callers may not store the returned value back into the
 			// container the dictionary came from.
 			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-				self.0.call("set", &[V::from(name).0, value.0.clone()]);
+				self.0.call(&sn("set"), &[V::from(name).0, value.0.clone()]);
 			}));
 			return self.clone();
 		}
@@ -309,42 +495,64 @@ impl V {
 	}
 
 	/// GDScript index read: `x[i]`.
+	#[inline]
+	fn is_packed_array(&self) -> bool {
+		matches!(
+			self.0.get_type(),
+			VariantType::PACKED_BYTE_ARRAY
+				| VariantType::PACKED_INT32_ARRAY
+				| VariantType::PACKED_INT64_ARRAY
+				| VariantType::PACKED_FLOAT32_ARRAY
+				| VariantType::PACKED_FLOAT64_ARRAY
+				| VariantType::PACKED_STRING_ARRAY
+				| VariantType::PACKED_VECTOR2_ARRAY
+				| VariantType::PACKED_VECTOR3_ARRAY
+				| VariantType::PACKED_COLOR_ARRAY
+				| VariantType::PACKED_VECTOR4_ARRAY
+		)
+	}
+
 	pub fn idx(&self, index: V) -> V {
-		if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
-			return d.get(&index.0).map(V).unwrap_or_else(V::nil);
-		}
-		if self.0.get_type() == VariantType::ARRAY {
-			// Typed Array[Node] etc. converted to Array<Variant> yields
-			// nil elements; Variant get() preserves them.
-			let n = self.callm("size", vec![]).to_i64();
-			let i = index.to_i64();
-			let i = if i < 0 { n + i } else { i };
-			if i >= 0 && i < n {
-				return V(self.0.call("get", &[V::from(i).0]));
+		let t = self.0.get_type();
+		if t == VariantType::DICTIONARY {
+			if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
+				return d.get(&index.0).map(V).unwrap_or_else(V::nil);
 			}
 			return V::nil();
 		}
-		if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
-			let i = index.to_i64();
-			let text = s.to_string();
-			let count = text.chars().count() as i64;
-			let i = if i < 0 { count + i } else { i };
-			if i >= 0 && i < count {
-				if let Some(c) = text.chars().nth(i as usize) {
-					return V::from(c.to_string());
+		if t == VariantType::ARRAY || self.is_packed_array() {
+			// Variant get() preserves typed-array elements (converting to
+			// Array<Variant> would nil them) and works for packed arrays
+			// where typed conversion yields len 0 on this runtime.
+			let mut i = index.to_i64();
+			let n = self.len_i64();
+			if i < 0 {
+				i += n;
+			}
+			if i < 0 || i >= n {
+				return V::nil();
+			}
+			let this = self.0.clone();
+			return match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				this.call(&sn("get"), &[V::from(i).0])
+			})) {
+				Ok(v) => V(v),
+				Err(_) => V::nil(),
+			};
+		}
+		if t == VariantType::STRING {
+			if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
+				let i = index.to_i64();
+				let text = s.to_string();
+				let count = text.chars().count() as i64;
+				let i = if i < 0 { count + i } else { i };
+				if i >= 0 && i < count {
+					if let Some(c) = text.chars().nth(i as usize) {
+						return V::from(c.to_string());
+					}
 				}
 			}
 			return V::nil();
-		}
-		let i = index.to_i64();
-		// Typed PackedArray conversion yields len 0 (observed on
-		// Godot 4.8 runtime / api-4-7 build); Variant get() works.
-		if self.type_name().starts_with("PACKED_") {
-			let n = self.callm("size", vec![]).to_i64();
-			let i = if i < 0 { n + i } else { i };
-			if i >= 0 && i < n {
-				return V(self.0.call("get", &[V::from(i).0]));
-			}
 		}
 		V::nil()
 	}
@@ -352,21 +560,26 @@ impl V {
 	/// GDScript index write: `x[i] = v`. Returns rebuilt value for containers
 	/// that are copied by value in Rust bindings.
 	pub fn set_idx(&self, index: V, value: V) -> V {
-		if self.0.get_type() == VariantType::DICTIONARY {
+		let t = self.0.get_type();
+		if t == VariantType::DICTIONARY {
 			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-				self.0.call("set", &[index.0.clone(), value.0.clone()]);
+				self.0.call(&sn("set"), &[index.0.clone(), value.0.clone()]);
 			}));
 			return self.clone();
 		}
-		if self.0.get_type() == VariantType::ARRAY {
-			let n = self.callm("size", vec![]).to_i64();
-			let i = index.to_i64();
-			let i = if i < 0 { n + i } else { i };
-			if i >= 0 && i < n {
-				let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-					self.0.call("set", &[V::from(i).0, value.0.clone()]);
-				}));
+		if t == VariantType::ARRAY || self.is_packed_array() {
+			// Variant set() mutates the shared array/packed data.
+			let mut i = index.to_i64();
+			let n = self.len_i64();
+			if i < 0 {
+				i += n;
 			}
+			if i < 0 || i >= n {
+				return self.clone();
+			}
+			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+				self.0.call(&sn("set"), &[V::from(i).0, value.0.clone()]);
+			}));
 			return self.clone();
 		}
 		// Value types: x[i] = v rebuilds the value (Vector3/2/4, Color).
@@ -387,47 +600,57 @@ impl V {
 			match i { 0 => c.r = value.to_f64() as f32, 1 => c.g = value.to_f64() as f32, 2 => c.b = value.to_f64() as f32, 3 => c.a = value.to_f64() as f32, _ => {} }
 			return V::from(c);
 		}
-		if self.type_name().starts_with("PACKED_") {
-			// Variant set() mutates the shared packed data.
-			let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-				self.0.call("set", &[index.0.clone(), value.0.clone()]);
-			}));
-			return self.clone();
-		}
 		self.clone()
 	}
 
-	pub fn iter(&self) -> Vec<V> {
-		if self.0.get_type() == VariantType::INT {
+	/// Length of an Array/packed array without the full callm path.
+	pub fn len_i64(&self) -> i64 {
+		if self.0.get_type() == VariantType::ARRAY {
+			if let Ok(a) = self.strict::<Array<Variant>>(VariantType::ARRAY) {
+				return a.len() as i64;
+			}
+		}
+		// Packed arrays: typed conversion yields len 0 on this runtime,
+		// so ask the variant directly.
+		let this = self.0.clone();
+		match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| this.call(&sn("size"), &[]))) {
+			Ok(v) => V(v).to_i64(),
+			Err(_) => 0,
+		}
+	}
+
+	pub fn iter(&self) -> GdIterImpl {
+		let t = self.0.get_type();
+		if t == VariantType::INT {
 			let n = self.to_i64();
 			if n > 0 && n < 10_000_000 {
-				return (0..n).map(V::from).collect();
+				return GdIterImpl::Range(0..n);
 			}
-			return Vec::new();
+			return GdIterImpl::Empty;
 		}
-		if self.0.get_type() == VariantType::ARRAY {
+		if t == VariantType::DICTIONARY {
+			if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
+				let keys = d.keys_array();
+				let out: Vec<V> = keys.iter_shared().map(V).collect();
+				return GdIterImpl::Vec(out.into_iter());
+			}
+			return GdIterImpl::Empty;
+		}
+		if t == VariantType::STRING {
+			if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
+				let out: Vec<V> = s.to_string().chars().map(|c| V::from(c.to_string())).collect();
+				return GdIterImpl::Vec(out.into_iter());
+			}
+			return GdIterImpl::Empty;
+		}
+		if t == VariantType::ARRAY || self.is_packed_array() {
 			let n = self.callm("size", vec![]).to_i64();
 			if n > 0 && n < 10_000_000 {
-				return (0..n).map(|i| self.idx(V::from(i))).collect();
+				return GdIterImpl::Index { v: self.clone(), i: 0, n };
 			}
-			return Vec::new();
+			return GdIterImpl::Empty;
 		}
-		if let Ok(d) = self.strict::<VarDictionary>(VariantType::DICTIONARY) {
-			let keys = d.keys_array();
-			let mut out = Vec::with_capacity(keys.len());
-			out.extend(keys.iter_shared().map(V));
-			return out;
-		}
-		if let Ok(s) = self.strict::<GString>(VariantType::STRING) {
-			return s.to_string().chars().map(|c| V::from(c.to_string())).collect();
-		}
-		// Packed arrays: size/get through Variant call.
-		let n = self.callm("size", vec![]).to_i64();
-		if n > 0 && n < 10_000_000 {
-			let out: Vec<V> = (0..n).map(|i| self.idx(V::from(i))).collect();
-			return out;
-		}
-		Vec::new()
+		GdIterImpl::Empty
 	}
 
 	pub fn array(items: Vec<V>) -> V {
@@ -439,13 +662,13 @@ impl V {
 	}
 
 	pub fn new_class(class: &str) -> V {
-		let v = ClassDb::singleton().instantiate(class);
+		let v = ClassDb::singleton().instantiate(&sn(class));
 		V(v)
 	}
 
 	pub fn singleton(class: &str) -> V {
 		// Engine singletons are Objects registered by name.
-		let obj = godot::classes::Engine::singleton().get_singleton(class);
+		let obj = godot::classes::Engine::singleton().get_singleton(&sn(class));
 		match obj {
 			Some(o) => V(o.to_variant()),
 			None => V::nil(),
@@ -726,30 +949,71 @@ pub fn gd_truthy<T: GdTruthy>(v: T) -> bool {
 	v.gd_truthy()
 }
 
+/// Lazy iterator over GDScript values. The previous implementation
+/// materialised a Vec<V> for every loop, including per-sample audio
+/// loops with tens of thousands of iterations.
+pub enum GdIterImpl {
+	Empty,
+	Range(std::ops::Range<i64>),
+	RangeIncl(std::ops::RangeInclusive<i64>),
+	Step { cur: i64, end: i64, step: i64 },
+	Vec(std::vec::IntoIter<V>),
+	Index { v: V, i: i64, n: i64 },
+}
+impl Iterator for GdIterImpl {
+	type Item = V;
+	fn next(&mut self) -> Option<V> {
+		match self {
+			GdIterImpl::Empty => None,
+			GdIterImpl::Range(r) => r.next().map(V::from),
+			GdIterImpl::RangeIncl(r) => r.next().map(V::from),
+			GdIterImpl::Step { cur, end, step } => {
+				if (*step > 0 && *cur < *end) || (*step < 0 && *cur > *end) {
+					let v = *cur;
+					*cur += *step;
+					Some(V::from(v))
+				} else {
+					None
+				}
+			}
+			GdIterImpl::Vec(it) => it.next(),
+			GdIterImpl::Index { v, i, n } => {
+				if *i < *n {
+					let out = v.idx(V::from(*i));
+					*i += 1;
+					Some(out)
+				} else {
+					None
+				}
+			}
+		}
+	}
+}
+
 pub trait GdIter {
-	fn gd_iter(self) -> Vec<V>;
+	fn gd_iter(self) -> GdIterImpl;
 }
 impl GdIter for V {
-	fn gd_iter(self) -> Vec<V> {
+	fn gd_iter(self) -> GdIterImpl {
 		self.iter()
 	}
 }
 impl GdIter for std::ops::Range<i64> {
-	fn gd_iter(self) -> Vec<V> {
-		self.map(V::from).collect()
+	fn gd_iter(self) -> GdIterImpl {
+		GdIterImpl::Range(self)
 	}
 }
 impl GdIter for std::ops::RangeInclusive<i64> {
-	fn gd_iter(self) -> Vec<V> {
-		self.map(V::from).collect()
+	fn gd_iter(self) -> GdIterImpl {
+		GdIterImpl::RangeIncl(self)
 	}
 }
 impl GdIter for Vec<V> {
-	fn gd_iter(self) -> Vec<V> {
-		self
+	fn gd_iter(self) -> GdIterImpl {
+		GdIterImpl::Vec(self.into_iter())
 	}
 }
-pub fn gd_iter<T: GdIter>(v: T) -> Vec<V> {
+pub fn gd_iter<T: GdIter>(v: T) -> GdIterImpl {
 	v.gd_iter()
 }
 
@@ -976,12 +1240,23 @@ impl V {
 			};
 			return V::from(v);
 		}
-		V::from(ClassDb::singleton().class_get_integer_constant(class, name))
+		use std::cell::RefCell;
+		use std::collections::HashMap;
+		thread_local! {
+			static CACHE: RefCell<HashMap<(String, String), i64>> = RefCell::new(HashMap::new());
+		}
+		let key = (class.to_string(), name.to_string());
+		if let Some(v) = CACHE.with(|c| c.borrow().get(&key).copied()) {
+			return V::from(v);
+		}
+		let v = ClassDb::singleton().class_get_integer_constant(&sn(class), &sn(name));
+		CACHE.with(|c| c.borrow_mut().insert(key, v));
+		V::from(v)
 	}
 	pub fn class_call(class: &str, method: &str, args: Vec<V>) -> V {
 		// ClassDB.class_call_static (Godot 4.4+; runtime is 4.8).
 		let argv: Vec<Variant> = args.into_iter().map(|a| a.0).collect();
-		V(ClassDb::singleton().class_call_static(class, method, &argv))
+		V(ClassDb::singleton().class_call_static(&sn(class), &sn(method), &argv))
 	}
 }
 
@@ -1028,7 +1303,7 @@ pub fn gd_bool<T: GdScalar>(x: T) -> bool { x.gd_bool() }
 /// GDScript string formatting `"...%s..." % [args]` / `% value`.
 pub fn gd_format(fmt: V, args: V) -> V {
 	let s = fmt.to_gstring().to_string();
-	let vals = args.iter();
+	let vals: Vec<V> = args.iter().collect();
 	let mut out = String::new();
 	let mut chars = s.chars().peekable();
 	let mut i = 0;
@@ -1058,20 +1333,21 @@ pub fn gd_format(fmt: V, args: V) -> V {
 	V::from(out)
 }
 
-/// GDScript `range(...)` as an iterable of V.
-pub fn gd_range(args: Vec<V>) -> Vec<V> {
-	let (mut start, end, step) = match args.len() {
+/// GDScript `range(...)` as an iterable of V. The converter also emitted
+/// gd_range for `for x in a + b` (array concatenation), which silently
+/// iterated zero times; a single non-numeric argument is iterated as-is.
+pub fn gd_range(args: Vec<V>) -> GdIterImpl {
+	if args.len() == 1
+		&& !matches!(args[0].0.get_type(), VariantType::INT | VariantType::FLOAT)
+	{
+		return args[0].iter();
+	}
+	let (start, end, step) = match args.len() {
 		1 => (0i64, args[0].to_i64(), 1i64),
 		2 => (args[0].to_i64(), args[1].to_i64(), 1),
 		_ => (args[0].to_i64(), args[1].to_i64(), args[2].to_i64()),
 	};
-	let mut out = Vec::new();
-	if step > 0 {
-		while start < end { out.push(V::from(start)); start += step; }
-	} else if step < 0 {
-		while start > end { out.push(V::from(start)); start += step; }
-	}
-	out
+	GdIterImpl::Step { cur: start, end, step }
 }
 
 impl V {
@@ -1091,3 +1367,40 @@ impl BitOr<V> for bool { type Output = V; fn bitor(self, rhs: V) -> V { V::from(
 impl BitAnd<V> for bool { type Output = V; fn bitand(self, rhs: V) -> V { V::from(self && rhs.truthy()) } }
 
 impl BitXor<V> for V { type Output = V; fn bitxor(self, rhs: V) -> V { V::from(self.to_i64() ^ rhs.to_i64()) } }
+
+/// Native replacement for the per-vertex colour bake in `_merge_subtree`.
+/// The generated loop wrote every vertex through Variant get/set (and a
+/// dropped `else` made it run twice, the second pass overwriting the
+/// multiply pass); on Android, where geometry merge is always on, that
+/// was tens of seconds of blue sky. `ranges` entries are
+/// [start, count, albedo, multiply_existing] as in main.gd.
+pub fn bake_vertex_colors(colors: V, ranges: V, vcount: i64) -> V {
+	let n = vcount.max(0) as usize;
+	// PackedColorArray.resize() fills with Color(0,0,0,1); match that for
+	// any vertex not covered by a range.
+	let mut out: Vec<Color> = vec![Color::from_rgba(0.0, 0.0, 0.0, 1.0); n];
+	for r in ranges.iter() {
+		let start = r.idx(V::from(0)).to_i64();
+		let count = r.idx(V::from(1)).to_i64();
+		let albedo = r
+			.idx(V::from(2))
+			.strict::<Color>(VariantType::COLOR)
+			.unwrap_or(Color::WHITE);
+		let multiply = r.idx(V::from(3)).truthy();
+		for i in start..start + count {
+			if i < 0 || i as usize >= n {
+				continue;
+			}
+			out[i as usize] = if multiply {
+				let e = colors
+					.idx(V::from(i))
+					.strict::<Color>(VariantType::COLOR)
+					.unwrap_or(Color::WHITE);
+				Color::from_rgba(e.r * albedo.r, e.g * albedo.g, e.b * albedo.b, e.a * albedo.a)
+			} else {
+				albedo
+			};
+		}
+	}
+	V::from(PackedColorArray::from(out))
+}

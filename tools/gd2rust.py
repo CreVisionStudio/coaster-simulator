@@ -340,6 +340,12 @@ def args_rs(args):
         else: out.append(f"{ident(a)}: Variant")
     return ', '.join(out)
 
+# Functions with hand-written native replacements in rust/src/native.rs
+# (per-sample audio synthesis through the dynamic Variant layer took
+# ~10s of startup in release builds). Regeneration must not emit them.
+NATIVE_SKIP = {'_midi_hz', '_wav_from_samples', '_synth_tones',
+               '_synth_loop_noise', '_synth_song'}
+
 def parse_source(lines):
     fields=[]; consts=[]; funcs=[]; enums=[]; i=0
     while i < len(lines):
@@ -362,11 +368,20 @@ def parse_source(lines):
         m=re.match(r'^(?:static\s+)?func\s+(\w+)\s*\((.*)\)\s*(?:->\s*([\w\[\]]+))?\s*:\s*$',l)
         if m:
             name,args,ret=m.group(1),m.group(2),m.group(3); body=[]; i+=1
-            while i<len(lines) and (lines[i].startswith('\t') or lines[i].strip()==''):
+            in_triple=False
+            while i<len(lines) and (in_triple or lines[i].startswith('\t') or lines[i].strip()==''):
+                # Shader sources are triple-quoted strings whose lines sit
+                # at column 0; without this the body ended at the shader
+                # and the rest of the function was silently dropped
+                # (_build_grass_blades/_build_path_edges/_build_tree_bases).
+                if lines[i].count('\"\"\"')%2==1:
+                    in_triple=not in_triple
                 if lines[i].strip():
                     body.append((len(lines[i])-len(lines[i].lstrip('\t')),lines[i].strip()))
                 i+=1
-            funcs.append((name,args,ret,body)); continue
+            if name not in NATIVE_SKIP:
+                funcs.append((name,args,ret,body))
+            continue
         i+=1
     return fields,consts,funcs,enums
 

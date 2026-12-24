@@ -1678,22 +1678,10 @@ impl Main {
 		if arrays.idx(V::from(V::class_const("Mesh", "ARRAY_COLOR"))) != V::nil() {
 			colors = V::from(arrays.idx(V::from(V::class_const("Mesh", "ARRAY_COLOR"))));
 		}
-		if colors.callm("size", vec![]) != int(V::from(g.idx(V::from("vcount")))) {
-			colors.callm("resize", vec![V::from(int(V::from(g.idx(V::from("vcount")))))]);
-		}
-		for mut r in gd_iter(V::from(g.idx(V::from("ranges")))) {
-			let mut start: V = V::from(r.idx(V::from(0)));
-			let mut count: V = V::from(r.idx(V::from(1)));
-			let mut albedo: V = V::from(r.idx(V::from(2)));
-			if gd_truthy(r.idx(V::from(3))) {
-				for mut i in gd_iter((gd_i64((start).clone())..gd_i64((start).clone() + (count).clone()))) {
-					colors = colors.set_idx(V::from((i).clone()), V::from(colors.idx(V::from((i).clone())) * (albedo).clone()));
-				}
-			}
-			for mut i in gd_iter((gd_i64((start).clone())..gd_i64(start + count))) {
-				colors = colors.set_idx(V::from((i).clone()), V::from((albedo).clone()));
-			}
-		}
+		// Native bake (gd::bake_vertex_colors): the generated per-vertex
+		// Variant loop, with its dropped else running both passes, cost
+		// tens of seconds on Android where merge is always enabled.
+		colors = crate::gd::bake_vertex_colors(colors, V::from(g.idx(V::from("ranges"))), int(V::from(g.idx(V::from("vcount")))).to_i64());
 		arrays = arrays.set_idx(V::from(V::class_const("Mesh", "ARRAY_COLOR")), V::from((colors).clone()));
 		let mut final_: V = V::from(V::new_class("ArrayMesh"));
 		final_.callm("add_surface_from_arrays", vec![V::from(V::class_const("Mesh", "PRIMITIVE_TRIANGLES")), V::from((arrays).clone())]);
@@ -1715,16 +1703,16 @@ impl Main {
 	if gd_truthy(self.avatar.callm("has", vec![V::from("node")])) {
 		exclude.callm("append", vec![V::from(self.avatar.idx(V::from("node")))]);
 	}
-	for mut car in gd_range(vec![V::from((((((((((self.cars).clone() + (self.train2_cars).clone())))))))).clone() + (self.c2_cars).clone())]) {
+	for mut car in gd_iter(V::from((self.cars).clone() + (self.train2_cars).clone() + (self.c2_cars).clone())) {
 		exclude.callm("append", vec![V::from((car).clone())]);
 	}
-	for mut g in gd_range(vec![V::from((((((((((self.gate_pivots).clone() + (self.c2_gate_pivots).clone())))))))).clone())]) {
+	for mut g in gd_iter(V::from((self.gate_pivots).clone() + (self.c2_gate_pivots).clone())) {
 		exclude.callm("append", vec![V::from(g.idx(V::from("pivot")))]);
 	}
 	for mut cover in gd_iter(V::from((self.gate_covers).clone())) {
 		exclude.callm("append", vec![V::from((cover).clone())]);
 	}
-	for mut e in gd_range(vec![V::from((((((((((self.gate_config_roots).clone() + (self.gate_lane_roots).clone())))))))).clone())]) {
+	for mut e in gd_iter(V::from((self.gate_config_roots).clone() + (self.gate_lane_roots).clone())) {
 		exclude.callm("append", vec![V::from(e.idx(V::from(0)))]);
 	}
 	for mut kind in gd_iter(V::from((self.panel_buttons).clone())) {

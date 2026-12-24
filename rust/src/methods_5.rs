@@ -781,7 +781,7 @@ impl Main {
 			g.idx(V::from("node")).callm("reparent", vec![V::from(self.to_gd())]);
 		}
 	}
-	for mut b in gd_range(vec![V::from((((((((((self.bars).clone() + (self.train2_bars).clone())))))))).clone() + (self.c2_bars).clone())]) {
+	for mut b in gd_iter(V::from((self.bars).clone() + (self.train2_bars).clone() + (self.c2_bars).clone())) {
 		self._reset_bar(V::from((b).clone()), V::nil());
 	}
 	self.gate_target = V::from(0.0);
@@ -5705,7 +5705,7 @@ impl Main {
 	self._update_wait_sign();
 	self.state = V::from(V::from((1i64).clone()));
 	let mut proof_models: V = V::from(0);
-	for mut p in gd_range(vec![V::from((((((((((self.riders).clone() + (self.queue).clone())))))))).clone())]) {
+	for mut p in gd_iter(V::from((self.riders).clone() + (self.queue).clone())) {
 		if gd_truthy(p.callm("has", vec![V::from("model")])) {
 			proof_models += 1;
 		}
