@@ -688,6 +688,7 @@ var quality_built_tier := "medium"  # tier the scene/textures were built at
 var quality_score := 0
 var quality_info := {}           # detected hardware summary for settings/log
 var quality_override := ""       # --quality= developer override
+var web_quality_forced := false  # --web-quality developer override
 var tutorial_done := false       # first-day guide finished or skipped
 var tutorial_step := -1          # -1 inactive, 0..9 guide steps
 var tutorial_panel: PanelContainer
@@ -706,6 +707,10 @@ var sfx_streams := {}            # name -> AudioStreamWAV (synthesised)
 var loop_streams := {}           # run / lift / motor loops
 var bgm_player: AudioStreamPlayer
 var bgm_streams: Array = []     # synthesised loop tracks, rotated
+var bgm_specs: Array = []       # [bpm, chords, melody, wave] per track
+var bgm_job: Dictionary = {}    # in-progress sliced synthesis job
+var bgm_next_job := 0           # next track index to synthesise
+var bgm_want := -1              # track waiting to start once synthesised
 var bgm_durations: Array = []
 var bgm_index := 0
 var bgm_timer := 0.0
@@ -715,6 +720,126 @@ var lift_player: AudioStreamPlayer
 var lift_stream_name := "lift"
 var audio_ready := false
 var audio_init_ms := 0
+# boot timing (stage3 lightweighting): marks from _ready start
+var boot_t0 := 0
+var boot_last := 0
+var boot_first_frame_done := false
+var boot_done := false
+var boot_shot_path := ""  # dev: capture loading overlay mid-boot
+var boot_shot_done := false
+var boot_layer: CanvasLayer
+var boot_bar: ProgressBar
+var boot_label: Label
+func _boot_mark(label: String) -> void:
+	var now := Time.get_ticks_msec()
+	print("[boot] %s +%dms (total %dms)" % [label, now - boot_last, now - boot_t0])
+	boot_last = now
+
+# Loading overlay (stage 3): the build steps in _ready used to run as
+# one synchronous block behind the boot splash, so the game looked
+# frozen for seconds. Steps now yield a frame between them and this
+# overlay (splash art + a plain progress bar in the HUD panel colours)
+# shows what is being built. Removed before shot/movie setup.
+func _build_boot_overlay() -> void:
+	# do not render the half-built, unmerged 3D scene on the yielded
+	# frames: on software/low-end rendering each such frame costs
+	# seconds. Canvas (this overlay) still draws.
+	get_viewport().disable_3d = true
+	boot_layer = CanvasLayer.new()
+	boot_layer.layer = 90
+	add_child(boot_layer)
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.922, 0.949, 0.973)
+	boot_layer.add_child(bg)
+	if ResourceLoader.exists("res://boot_splash.png"):
+		var img := TextureRect.new()
+		img.texture = load("res://boot_splash.png")
+		img.set_anchors_preset(Control.PRESET_FULL_RECT)
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		boot_layer.add_child(img)
+	var plate := Panel.new()
+	plate.anchor_left = 0.5
+	plate.anchor_right = 0.5
+	plate.anchor_top = 1.0
+	plate.anchor_bottom = 1.0
+	plate.offset_left = -232
+	plate.offset_right = 232
+	plate.offset_top = -100
+	plate.offset_bottom = -32
+	var plate_sb := StyleBoxFlat.new()
+	plate_sb.bg_color = Color(0.98, 0.96, 0.91, 0.88)
+	plate_sb.border_color = Color(0.45, 0.34, 0.20, 0.8)
+	plate_sb.set_border_width_all(1)
+	plate_sb.set_corner_radius_all(10)
+	plate.add_theme_stylebox_override("panel", plate_sb)
+	boot_layer.add_child(plate)
+	boot_bar = ProgressBar.new()
+	boot_bar.min_value = 0.0
+	boot_bar.max_value = 1.0
+	boot_bar.value = 0.0
+	boot_bar.show_percentage = false
+	boot_bar.anchor_left = 0.5
+	boot_bar.anchor_right = 0.5
+	boot_bar.anchor_top = 1.0
+	boot_bar.anchor_bottom = 1.0
+	boot_bar.offset_left = -210
+	boot_bar.offset_right = 210
+	boot_bar.offset_top = -86
+	boot_bar.offset_bottom = -74
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.98, 0.96, 0.91, 0.92)
+	track.border_color = Color(0.45, 0.34, 0.20)
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(6)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.55, 0.40, 0.22)
+	fill.set_corner_radius_all(6)
+	boot_bar.add_theme_stylebox_override("background", track)
+	boot_bar.add_theme_stylebox_override("fill", fill)
+	boot_layer.add_child(boot_bar)
+	boot_label = Label.new()
+	boot_label.anchor_left = 0.5
+	boot_label.anchor_right = 0.5
+	boot_label.anchor_top = 1.0
+	boot_label.anchor_bottom = 1.0
+	boot_label.offset_left = -210
+	boot_label.offset_right = 210
+	boot_label.offset_top = -66
+	boot_label.offset_bottom = -40
+	boot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boot_label.add_theme_font_size_override("font_size", 15)
+	boot_label.add_theme_color_override("font_color", Color(0.16, 0.13, 0.10))
+	if font:
+		boot_label.add_theme_font_override("font", font)
+	boot_layer.add_child(boot_label)
+
+func _boot_step(label_ja: String, label_en: String, frac: float) -> void:
+	if boot_label:
+		boot_label.text = label_en if lang == "en" else label_ja
+	if boot_bar:
+		boot_bar.value = frac
+	await get_tree().process_frame
+	if boot_shot_path != "" and not boot_shot_done and frac >= 0.5:
+		boot_shot_done = true
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(boot_shot_path)
+		print("[boot] overlay shot saved ", boot_shot_path)
+
+func _finish_boot() -> void:
+	if boot_bar:
+		boot_bar.value = 1.0
+	get_viewport().disable_3d = false
+	# one real 3D frame behind the overlay (shader compile etc.)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if boot_layer:
+		boot_layer.queue_free()
+		boot_layer = null
+	boot_done = true
+	_boot_mark("boot_done")
 var cheer_cooldown := 0.0
 var coin_cooldown := 0.0
 var pedal_click_timer := 0.0
@@ -1541,6 +1666,8 @@ func _queue_of(slot: int) -> Array:
 	return queue if slot == 0 else queue2
 
 func _ready() -> void:
+	boot_t0 = Time.get_ticks_msec()
+	boot_last = boot_t0
 	if _renderer_relaunch_if_needed():
 		return
 	rng.seed = 20261211
@@ -1581,6 +1708,10 @@ func _ready() -> void:
 			char_mode = arg.trim_prefix("--chars=")
 		elif arg.begins_with("--quality="):
 			quality_override = arg.trim_prefix("--quality=")
+		elif arg == "--web-quality":
+			web_quality_forced = true
+		elif arg.begins_with("--boot-shot="):
+			boot_shot_path = arg.trim_prefix("--boot-shot=")
 	if movie_mode:
 		get_window().size = Vector2i(1920, 1080)  # FHD capture
 	# touch UI is for touch platforms: native Android/iOS and mobile
@@ -1605,17 +1736,36 @@ func _ready() -> void:
 		font = load("res://font.otf")
 	if ResourceLoader.exists("res://font_sign.otf"):
 		sign_font = load("res://font_sign.otf")
+	var lang_at_build := lang
+	_build_boot_overlay()
+	await _boot_step("素材を読み込んでいます", "Loading materials", 0.04)
 	_build_materials()
+	_boot_mark("materials")
 	_build_track_curve()
+	_boot_mark("track_curve")
+	await _boot_step("園内を建てています", "Building the park", 0.14)
 	_build_environment()
+	_boot_mark("environment")
 	_build_track_mesh()
+	_boot_mark("track_mesh")
+	await _boot_step("駅を建てています", "Building the station", 0.34)
 	_build_station()
+	_boot_mark("station")
 	_build_bicycle()
+	_boot_mark("bicycle")
+	await _boot_step("車両を組み立てています", "Assembling the train", 0.44)
 	_build_train()
+	_boot_mark("train")
 	_build_stage2_props()
+	_boot_mark("stage2_props")
+	await _boot_step("園内を仕上げています", "Finishing the park", 0.52)
 	_build_stage3()
+	_boot_mark("stage3")
 	_build_passengers()
+	_boot_mark("passengers")
+	await _boot_step("画面を準備しています", "Preparing the screen", 0.58)
 	_build_hud()
+	_boot_mark("hud")
 	_apply_graphics_settings()
 	_update_train_transform()
 	if autotest:
@@ -1635,10 +1785,28 @@ func _ready() -> void:
 	_apply_upgrades_visual()
 	_apply_stage3()
 	_rebuild_staff_visuals()
+	await _boot_step("音を準備しています", "Preparing sound", 0.64)
 	_build_audio()
+	_boot_mark("audio")
+	await _boot_step("開園の準備をしています", "Preparing to open", 0.7)
 	_start_day()
-	_refresh_dynamic_signs()  # saved language may differ from build time
+	_boot_mark("start_day")
+	if lang != lang_at_build:
+		_refresh_dynamic_signs()  # saved language differs from build time
+	else:
+		# signs were already carved in this language; rebuilding every
+		# dynamic sign here cost a large slice of boot for no change.
+		# Only the coaster name can differ (from the save).
+		if c_name != ["遺跡探検トロッコ", "神殿トロッコ"]:
+			_refresh_name_signs()
+		wait_sign_text = ""
+		wait2_sign_text = ""
+		_update_wait_sign()
+		_update_wait2_sign()
+	await _boot_step("描画を最適化しています", "Optimising drawing", 0.78)
 	_merge_scene_static()
+	_boot_mark("merge")
+	await _finish_boot()
 	if shot_mode > 0:
 		_setup_shot(shot_mode)
 		_refresh_overlay()
@@ -1805,15 +1973,15 @@ func _tmat(tex: Texture2D, c: Color, rough := 0.9, metal := 0.0, uv := Vector3.O
 # at two macro scales, which breaks up the visible tiling repeat.
 const GROUND_SHADER := """
 shader_type spatial;
+// stage 1 ground trial (2026-12-24): painted color only. AO and a
+// mild directional shade are baked into the *_paint maps, roughness
+// is a scalar, and the normal/roughness/AO maps are no longer read.
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform float tile_m = 3.0;
 uniform float tile_aspect = 1.0;
 uniform vec4 tint : source_color = vec4(1.0);
-uniform float normal_strength = 1.0;
+uniform float rough_base = 0.92;
 uniform float rough_mul = 1.0;
 uniform float macro_strength = 0.42;
 uniform float blend_strength = 0.68;
@@ -1950,10 +2118,7 @@ void fragment() {
 		// joints / crevices (dark AO, dark mortar) hold snow even
 		// where the walked surface is swept thin; trampled lanes
 		// wear through on paths, footprint hollows keep theirs
-		float ao_v = mix(texture(ao_tex, uv).r,
-				texture(ao_tex, uv2).r, b);
-		float joint = max(smoothstep(0.72, 0.30, ao_v),
-				smoothstep(0.34, 0.16, lum) * 0.8);
+		float joint = smoothstep(0.40, 0.14, lum);
 		float joint_snow = joint * snow_joint
 				* (0.45 + 0.55 * drift_n);
 		snow_cover = snow_amount * snow_top * clamp(
@@ -1970,17 +2135,7 @@ void fragment() {
 	}
 	ALBEDO = alb * COLOR.rgb;
 	ALPHA = alpha * COLOR.a;
-	vec3 n1 = texture(normal_tex, uv).rgb * 2.0 - 1.0;
-	vec3 n2 = texture(normal_tex, uv2).rgb * 2.0 - 1.0;
-	n2.xy = rot * n2.xy;
-	vec3 n = normalize(mix(n1, n2, b));
-	NORMAL_MAP = n * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = normal_strength * clamp(wnormal.y, 0.0, 1.0)
-			* (1.0 - snow_cover * 0.85);
-	ROUGHNESS = clamp(mix(texture(roughness_tex, uv).r,
-			texture(roughness_tex, uv2).r, b) * rough_mul, 0.05, 1.0);
-	AO = mix(texture(ao_tex, uv).r, texture(ao_tex, uv2).r, b);
-	AO_LIGHT_AFFECT = 0.55;
+	ROUGHNESS = clamp(rough_base * rough_mul, 0.05, 1.0);
 	SPECULAR = 0.32;
 	if (snow_amount > 0.001 && snow_joint > 0.001) {
 		// swept path surface stays frozen-damp: slight sheen
@@ -2031,7 +2186,6 @@ void fragment() {
 		EMISSION += haze * haze_energy * haze_f * 0.35;
 		ROUGHNESS = mix(ROUGHNESS, 1.0, haze_f);
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
-		NORMAL_MAP_DEPTH *= 1.0 - haze_f;
 	}
 }
 """
@@ -2040,14 +2194,34 @@ var _ground_shader: Shader
 var _ground_shader_alpha: Shader
 var _grass_patch_mats: Array = []  # translucent grass patch duplicates
 
+# Texture set choice: PC keeps the 2K maps; Web/Android (merged
+# geometry) and the low tier load the 1K set. Desktop export presets
+# exclude the _1k set to keep the download small (stage 0, 2026-12-24),
+# so on desktop low the 1K files are absent and the 2K maps load
+# instead (mipmaps keep the look; only VRAM use is higher).
+var _tex_1k_available := -1  # -1 unknown, 0 absent, 1 present
+
+func _tex_suffix() -> String:
+	if not (geometry_merge_enabled or quality_tier == "low"):
+		return ""
+	if _tex_1k_available < 0:
+		_tex_1k_available = 1 if ResourceLoader.exists(
+			"res://assets/ground/dirt_paint_1k.jpg") else 0
+	return "_1k" if _tex_1k_available == 1 else ""
+
 func _ground_mat(set_name: String, tile_m: float, tint: Color,
 		normal_strength := 1.0, tile_aspect := 1.0,
 		rough_mul := 1.0, alpha := 1.0) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged geometry) and the low
 	# tier load the 1K set so the ground stays light there.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/ground/" + set_name
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	# painted color map (stage 1); fall back to the photo color map
+	# if a set has no paint version yet
+	var paint_path := base + "_paint" + suffix + ".jpg"
+	if not ResourceLoader.exists(paint_path):
+		paint_path = base + "_color" + suffix + ".jpg"
+	if not ResourceLoader.exists(paint_path):
 		return null
 	if _ground_shader == null:
 		_ground_shader = Shader.new()
@@ -2062,16 +2236,18 @@ func _ground_mat(set_name: String, tile_m: float, tint: Color,
 	var m := ShaderMaterial.new()
 	m.shader = _ground_shader_alpha if alpha < 1.0 else _ground_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(paint_path))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tile_m", tile_m)
 	m.set_shader_parameter("tile_aspect", tile_aspect)
 	m.set_shader_parameter("tint", tint)
-	m.set_shader_parameter("normal_strength",
-		normal_strength * (0.75 if geometry_merge_enabled else 1.0))
+	# scalar roughness per set (was the roughness map's average);
+	# normal_strength is kept in the signature for call-site
+	# compatibility but no longer used
+	var rough_base: float = {"grass": 0.95, "dirt": 0.95,
+		"gravel": 0.90, "cobble": 0.85, "paving": 0.80}.get(
+		set_name, 0.92)
+	m.set_shader_parameter("rough_base", rough_base)
 	m.set_shader_parameter("rough_mul", rough_mul)
 	m.set_shader_parameter("alpha", alpha)
 	return m
@@ -2085,9 +2261,8 @@ func _ground_mat(set_name: String, tile_m: float, tint: Color,
 const FOLIAGE_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.68;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 season_color : source_color = vec3(1.0);
 uniform float season_mix = 0.0;
@@ -2140,10 +2315,7 @@ void fragment() {
 	ALBEDO = alb * COLOR.rgb;
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
-	vec3 n = texture(normal_tex, uv).rgb * 2.0 - 1.0;
-	NORMAL_MAP = n * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = normal_strength;
-	ROUGHNESS = clamp(texture(roughness_tex, uv).r, 0.55, 1.0);
+	ROUGHNESS = clamp(rough_base, 0.55, 1.0);
 	SPECULAR = 0.28;
 	BACKLIGHT = alb * backlight_strength;
 	// distance haze melt (batch 67, see uniforms)
@@ -2158,13 +2330,11 @@ void fragment() {
 				pow(az, 2.2) * sunset_amount * 0.45);
 		ALBEDO = mix(ALBEDO, haze, haze_f);
 		BACKLIGHT *= 1.0 - haze_f;
-		NORMAL_MAP_DEPTH *= 1.0 - haze_f;
 		ROUGHNESS = mix(ROUGHNESS, 1.0, haze_f);
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _foliage_shader: Shader
 var _foliage_shader_card: Shader
@@ -2173,9 +2343,9 @@ func _foliage_mat(set_name: String, tint: Color, uv_scale: float,
 		uv_offset := Vector2.ZERO, card := false,
 		evergreen := false) -> Material:
 	# PC keeps the 1K maps; Web/Android (merged) and low tier use 512px.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/foliage/" + set_name
-	if not ResourceLoader.exists(base + "_color" + suffix +
+	if not ResourceLoader.exists(base + "_paint" + suffix +
 			(".png" if card else ".jpg")):
 		return null
 	if _foliage_shader == null:
@@ -2193,11 +2363,7 @@ func _foliage_mat(set_name: String, tint: Color, uv_scale: float,
 	m.set_meta("base_tint", tint)
 	m.set_meta("evergreen", evergreen)
 	m.set_shader_parameter("albedo_tex",
-		load(base + "_color" + suffix + (".png" if card else ".jpg")))
-	m.set_shader_parameter("normal_tex",
-		load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex",
-		load("res://assets/foliage/hedge_rough" + suffix + ".jpg"))
+		load(base + "_paint" + suffix + (".png" if card else ".jpg")))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("uv_scale", uv_scale)
@@ -2221,9 +2387,8 @@ const PALM_FROND_SHADER := """
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.68;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 season_color : source_color = vec3(1.0);
 uniform float season_mix = 0.0;
@@ -2301,9 +2466,7 @@ void fragment() {
 	ALBEDO = alb * COLOR.rgb;
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	NORMAL_MAP = texture(normal_tex, guv).rgb;
-	NORMAL_MAP_DEPTH = normal_strength;
-	ROUGHNESS = clamp(texture(roughness_tex, guv).r, 0.55, 1.0);
+	ROUGHNESS = clamp(rough_base, 0.55, 1.0);
 	SPECULAR = 0.30;
 	BACKLIGHT = alb * backlight_strength;
 	// distance haze melt (batch 67, see uniforms)
@@ -2318,22 +2481,20 @@ void fragment() {
 				pow(az, 2.2) * sunset_amount * 0.45);
 		ALBEDO = mix(ALBEDO, haze, haze_f);
 		BACKLIGHT *= 1.0 - haze_f;
-		NORMAL_MAP_DEPTH *= 1.0 - haze_f;
 		ROUGHNESS = mix(ROUGHNESS, 1.0, haze_f);
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _palm_frond_shader: Shader
 var _palm_frond_mesh_cache: Mesh
 
 func _palm_frond_mat(tint: Color) -> Material:
 	# PC keeps the 1K maps; Web/Android (merged) and low tier use 512px.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/foliage/hedge"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _palm_frond_shader == null:
 		_palm_frond_shader = Shader.new()
@@ -2343,11 +2504,7 @@ func _palm_frond_mat(tint: Color) -> Material:
 	m.set_meta("base_tint", tint)
 	m.set_meta("evergreen", true)
 	m.set_shader_parameter("albedo_tex",
-		load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex",
-		load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex",
-		load(base + "_rough" + suffix + ".jpg"))
+		load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("normal_strength",
@@ -2428,10 +2585,8 @@ func _palm_frond(parent: Node, top: Vector3, a: float, length: float,
 const BARK_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.62;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec2 uv_scale = vec2(1.0, 3.0);
 uniform vec2 uv_offset = vec2(0.0);
@@ -2528,7 +2683,7 @@ void fragment() {
 		bk_alb *= 1.16;
 		bk_crust = smoothstep(0.58, 0.82, b_fbm(sp * 0.9 + 31.0));
 		float groove = smoothstep(0.78, 0.38,
-				texture(ao_tex, uv).r) * 0.55;
+				clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0)) * 0.55;
 		float cap = 0.42 + smoothstep(0.30, 0.62,
 				drift * 0.75 + macro * 0.35) * 0.53;
 		bk_cover = snow_amount * snow_strength * bk_top * clamp(
@@ -2539,10 +2694,8 @@ void fragment() {
 		alb = mix(alb, bk_alb, bk_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	NORMAL_MAP = texture(normal_tex, uv).rgb;
-	NORMAL_MAP_DEPTH = normal_strength * (1.0 - bk_cover * 0.85);
-	ROUGHNESS = clamp(texture(roughness_tex, uv).r, 0.6, 1.0);
-	AO = texture(ao_tex, uv).r;
+	ROUGHNESS = clamp(rough_base, 0.6, 1.0);
+	AO = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.25;
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -2588,21 +2741,19 @@ void fragment() {
 		AO = mix(AO, 1.0, haze_f);
 		ROUGHNESS = mix(ROUGHNESS, 1.0, haze_f);
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
-		NORMAL_MAP_DEPTH *= 1.0 - haze_f;
 		BACKLIGHT *= 1.0 - haze_f;
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _bark_shader: Shader
 
 func _bark_mat(tint: Color, uv_scale: Vector2,
 		uv_offset := Vector2.ZERO) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/bark/bark"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _bark_shader == null:
 		_bark_shader = Shader.new()
@@ -2610,10 +2761,7 @@ func _bark_mat(tint: Color, uv_scale: Vector2,
 	var m := ShaderMaterial.new()
 	m.shader = _bark_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("uv_scale", uv_scale)
@@ -2664,10 +2812,8 @@ func _set_snow_params(mat: Material, strength: float, mode: float,
 const BAMBOO_ROPE_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.59;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float kind = 0.0;   // 0 bamboo, 1 rope
 uniform float uv_mode = 0.0;  // 0 box/torus, 1 cylinder
@@ -2785,7 +2931,7 @@ void fragment() {
 		// snow lodges between the strands (dark AO); the haul
 		// cable wears the crown thin, so the cap stays patchy
 		float joint = smoothstep(0.78, 0.38,
-				texture(ao_tex, uv).r) * 0.60;
+				clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0)) * 0.60;
 		float board = 0.44 + smoothstep(0.30, 0.62,
 				drift * 0.75 + macro * 0.35) * 0.48;
 		br_cover = snow_amount * snow_strength * br_top * clamp(
@@ -2795,10 +2941,8 @@ void fragment() {
 		alb = mix(alb, br_alb, br_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	NORMAL_MAP = texture(normal_tex, uv).rgb;
-	NORMAL_MAP_DEPTH = normal_strength * (1.0 - br_cover * 0.85);
-	ROUGHNESS = clamp(texture(roughness_tex, uv).r, rough_min, 1.0);
-	AO = texture(ao_tex, uv).r;
+	ROUGHNESS = clamp(rough_base, rough_min, 1.0);
+	AO = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.35;
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -2829,17 +2973,16 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _bamboo_rope_shader: Shader
 
 func _bamboo_rope_mat(dir: String, set_name: String, tint: Color,
 		kind: float, rough_min: float) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/" + dir + "/" + set_name
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _bamboo_rope_shader == null:
 		_bamboo_rope_shader = Shader.new()
@@ -2849,10 +2992,7 @@ func _bamboo_rope_mat(dir: String, set_name: String, tint: Color,
 	m.set_meta("base_tint", tint)
 	if kind < 0.5:
 		m.set_meta("wood_grain", true)  # box rails get metre UVs
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("kind", kind)
@@ -2905,10 +3045,8 @@ func _bamboo_rope_mat(dir: String, set_name: String, tint: Color,
 const LEATHER_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.47;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 0.45;
 uniform float normal_strength = 0.9;
@@ -2987,12 +3125,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	// hide tone variation + polished wear patches (seat centres,
 	// grips): lighter colour, lower roughness where hands/riders rub
@@ -3068,22 +3202,11 @@ void fragment() {
 		alb = mix(alb, lt_alb, lt_cover * 0.96);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
 	float sx = sign(lnormal.x + 0.0001);
 	float sy = sign(lnormal.y + 0.0001);
 	float sz = sign(lnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 local_n = normalize(lnormal + (normalize(wn) - lnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX
-			* vec4(local_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.05 - wear * 0.28 - stitch * 0.1,
 			0.38, 0.92);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.45;
 	SPECULAR = 0.42;
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -3132,8 +3255,7 @@ void fragment() {
 		BACKLIGHT *= 1.0 - haze_f;
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _leather_shader: Shader
 
@@ -3141,9 +3263,9 @@ func _leather_mat(tint: Color, snow := 0.0,
 		snow_cover_floor := 0.65, snow_local := 0.0,
 		snow_seed := Vector2.ZERO) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/leather/leather"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _leather_shader == null:
 		_leather_shader = Shader.new()
@@ -3151,10 +3273,7 @@ func _leather_mat(tint: Color, snow := 0.0,
 	var m := ShaderMaterial.new()
 	m.shader = _leather_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("normal_strength",
@@ -3183,10 +3302,8 @@ func _leather_mat(tint: Color, snow := 0.0,
 const RUBBER_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.59;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float kind = 0.0;  // 0 generic black, 1 tire
 uniform float tile_m = 0.24;
@@ -3207,12 +3324,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	float macro = texture(macro_tex, lpos.xz / 0.55 + lpos.yy / 0.9).r;
 	float macro2 = texture(macro_tex, lpos.xy / 0.16 + vec2(0.37, 0.71)).r;
@@ -3251,34 +3364,22 @@ void fragment() {
 	alb = mix(alb, alb * 1.65 + vec3(0.045), wear * 0.55);
 	alb *= mix(0.70, 1.0, ao);
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
 	float sx = sign(lnormal.x + 0.0001);
 	float sy = sign(lnormal.y + 0.0001);
 	float sz = sign(lnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 local_n = normalize(lnormal + (normalize(wn) - lnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX
-			* vec4(local_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.25 + 0.18 - wear * 0.30
 			+ up_dust * 0.25, 0.55, 0.97);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.45;
 	SPECULAR = 0.32;
-}
-"""
+}"""
 
 var _rubber_shader: Shader
 
 func _rubber_mat(kind: float, tint: Color) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/rubber/rubber"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _rubber_shader == null:
 		_rubber_shader = Shader.new()
@@ -3286,10 +3387,7 @@ func _rubber_mat(kind: float, tint: Color) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = _rubber_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("kind", kind)
@@ -3315,10 +3413,8 @@ func _rubber_mat(kind: float, tint: Color) -> Material:
 const PLASTIC_GLASS_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.44;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 emission_color : source_color = vec3(0.0);
 uniform float emission_energy = 0.0;
@@ -3343,12 +3439,8 @@ void fragment() {
 	vec3 tex = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough_tex = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(tex, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough_tex = 0.60;
 	float lum = dot(tex, vec3(0.299, 0.587, 0.114));
 	// fingerprint / palm smudge blotches at finger scale
 	float smudge = texture(macro_tex, lpos.xz / 0.055
@@ -3387,21 +3479,10 @@ void fragment() {
 		SPECULAR = 0.45;
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
 	float sx = sign(lnormal.x + 0.0001);
 	float sy = sign(lnormal.y + 0.0001);
 	float sz = sign(lnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 local_n = normalize(lnormal + (normalize(wn) - lnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX
-			* vec4(local_n, 0.0)).xyz);
 	ROUGHNESS = rough;
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = emission_color * emission_energy
 			* mix(0.80, 1.05, lum);
@@ -3415,23 +3496,23 @@ void fragment() {
 				* (fres * 0.09 + streak * 0.05)
 				* (1.0 - finger * 0.55);
 	}
-}
-"""
+}"""
 
 var _plastic_glass_shader: Shader
 
 func _plastic_glass_mat(kind: float, tint: Color, seed_v: float,
 		emission_energy := 0.0) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/plastic/" + ("glass" if kind > 0.5 else "button")
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		var fb := _pmat(tint, 0.14 if kind > 0.5 else 0.28,
 				0.4 if kind > 0.5 else 0.1)
 		if emission_energy > 0.0:
 			fb.emission_enabled = true
 			fb.emission = tint
 			fb.emission_energy_multiplier = emission_energy
+		fb.set_meta("no_shadow_merged", true)
 		return fb
 	if _plastic_glass_shader == null:
 		_plastic_glass_shader = Shader.new()
@@ -3439,10 +3520,7 @@ func _plastic_glass_mat(kind: float, tint: Color, seed_v: float,
 	var m := ShaderMaterial.new()
 	m.shader = _plastic_glass_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("emission_color", tint)
@@ -3453,6 +3531,7 @@ func _plastic_glass_mat(kind: float, tint: Color, seed_v: float,
 	m.set_shader_parameter("normal_strength",
 		(0.35 if kind > 0.5 else 0.55)
 		* (0.7 if geometry_merge_enabled else 1.0))
+	m.set_meta("no_shadow_merged", true)
 	return m
 
 func _panel_mat_set(m: Material, tint: Color, emission_energy: float) -> void:
@@ -3484,10 +3563,8 @@ func _panel_mat_set(m: Material, tint: Color, emission_energy: float) -> void:
 const WOOD_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.63;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 1.0;
 uniform vec2 uv_offset = vec2(0.0);
@@ -3576,7 +3653,7 @@ void fragment() {
 		// cracks (AO) and let dirt settle in the grain
 		float lum = dot(alb, vec3(0.299, 0.587, 0.114));
 		alb = mix(alb, vec3(lum) * vec3(1.02, 0.99, 0.94), weather * 0.55);
-		float ao_w = texture(ao_tex, uv).r;
+		float ao_w = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
 		alb *= mix(1.0, 0.72 + 0.28 * ao_w, weather);
 		float grime = texture(macro_tex, wpos.xz / 1.7 + wpos.yy / 2.3).r;
 		alb *= mix(1.0, mix(0.72, 1.05, grime), weather);
@@ -3668,7 +3745,7 @@ void fragment() {
 			// drum barrel: turning sheds most snow, leaving a
 			// patchy cap plus snow lodged in the grain cracks
 			joint = smoothstep(0.78, 0.38,
-					texture(ao_tex, uv).r) * 0.55;
+					clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0)) * 0.55;
 			board = 0.34 + smoothstep(0.30, 0.62,
 					drift * 0.75 + dk_macro * 0.35) * 0.48;
 		} else if (snow_mode > 1.5) {
@@ -3676,7 +3753,7 @@ void fragment() {
 			// revolution, leaving patchy frost plus snow
 			// lodged in the grain cracks (dark AO)
 			joint = smoothstep(0.78, 0.38,
-					texture(ao_tex, uv).r) * 0.55;
+					clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0)) * 0.55;
 			board = 0.08 + smoothstep(0.30, 0.62,
 					drift * 0.75 + dk_macro * 0.35) * 0.34;
 		} else if (snow_mode > 0.5) {
@@ -3684,7 +3761,7 @@ void fragment() {
 			// trample lane or footprints; a thicker drift cap
 			// with snow held in the grain cracks (dark AO)
 			joint = smoothstep(0.78, 0.38,
-					texture(ao_tex, uv).r) * 0.55;
+					clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0)) * 0.55;
 			board = 0.42 + smoothstep(0.30, 0.62,
 					drift * 0.75 + dk_macro * 0.35) * 0.53;
 		} else {
@@ -3695,7 +3772,7 @@ void fragment() {
 					1.0 - fract(uv.y * 10.0));
 			joint = max(1.0 - smoothstep(0.0, 0.085, seam),
 					smoothstep(0.75, 0.35,
-						texture(ao_tex, uv).r) * 0.7);
+						clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0)) * 0.7);
 			// thin drift cover on the boards, worn through on
 			// the trampled walking lane; joints and footprint
 			// hollows keep their snow where feet sweep boards
@@ -3713,10 +3790,8 @@ void fragment() {
 		alb = mix(alb, dk_alb, dk_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	NORMAL_MAP = texture(normal_tex, uv).rgb;
-	NORMAL_MAP_DEPTH = normal_strength * (1.0 - dk_cover * 0.85);
-	ROUGHNESS = clamp(texture(roughness_tex, uv).r * rough_mul, 0.5, 1.0);
-	AO = texture(ao_tex, uv).r;
+	ROUGHNESS = clamp(rough_base * rough_mul, 0.5, 1.0);
+	AO = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.3;
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -3749,8 +3824,7 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _wood_shader: Shader
 
@@ -3758,9 +3832,9 @@ func _wood_mat(set_name: String, tint: Color, tile_m: float,
 		uv_offset := Vector2.ZERO, rough_mul := 1.1,
 		weather := 0.0) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/wood/" + set_name
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _wood_shader == null:
 		_wood_shader = Shader.new()
@@ -3769,10 +3843,7 @@ func _wood_mat(set_name: String, tint: Color, tile_m: float,
 	m.shader = _wood_shader
 	m.set_meta("base_tint", tint)
 	m.set_meta("wood_grain", true)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("tile_m", tile_m)
@@ -3871,10 +3942,8 @@ func _wood_box_mesh(size: Vector3, pos: Vector3) -> ArrayMesh:
 const STONE_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.71;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 2.4;
 uniform float normal_strength = 0.9;
@@ -3933,12 +4002,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	float macro = texture(macro_tex, wpos.xz / 11.0 + wpos.yy / 17.0).r;
 	float macro2 = texture(macro_tex, wpos.zy / 4.3 + vec2(0.31, 0.57)).r;
@@ -3991,20 +4056,7 @@ void fragment() {
 		alb = mix(alb, st_alb, st_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * rough_mul, 0.55, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	SPECULAR = 0.28;
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -4036,17 +4088,16 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _stone_shader: Shader
 
 func _stone_mat(set_name: String, tint: Color, tile_m: float,
 		moss_strength := 0.55) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/stone/" + set_name
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _stone_shader == null:
 		_stone_shader = Shader.new()
@@ -4054,10 +4105,7 @@ func _stone_mat(set_name: String, tint: Color, tile_m: float,
 	var m := ShaderMaterial.new()
 	m.shader = _stone_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("tile_m", tile_m)
@@ -4076,10 +4124,8 @@ func _stone_mat(set_name: String, tint: Color, tile_m: float,
 const MOSS_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.61;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 season_color : source_color = vec3(1.0);
 uniform float season_mix = 0.0;
@@ -4101,12 +4147,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	float macro = texture(macro_tex, wpos.xz / 3.1 + wpos.yy / 4.7).r;
 	float macro2 = texture(macro_tex, wpos.zy / 1.3 + vec2(0.43, 0.19)).r;
@@ -4116,33 +4158,19 @@ void fragment() {
 	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
 	alb = mix(alb, season_color * (0.30 + lum * 1.55), season_mix);
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough, 0.7, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.6;
 	SPECULAR = 0.22;
 	BACKLIGHT = alb * 0.18;
-}
-"""
+}"""
 
 var _moss_shader: Shader
 
 func _moss_mat() -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/moss/moss"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _moss_shader == null:
 		_moss_shader = Shader.new()
@@ -4152,10 +4180,7 @@ func _moss_mat() -> Material:
 	var tint := Color(0.92, 1.0, 0.86)
 	m.set_meta("base_tint", tint)
 	m.set_meta("evergreen", true)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("normal_strength",
@@ -4195,11 +4220,9 @@ func _moss_clump(parent: Node, pos: Vector3, radius: float,
 const ROCK_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D moss_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.56;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 moss_tint : source_color = vec3(0.92, 1.0, 0.86);
 uniform float tile_m = 1.5;
@@ -4221,12 +4244,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	// pull the photo's yellow strata streaks toward neutral grey
 	float lum0 = dot(alb, vec3(0.299, 0.587, 0.114));
@@ -4264,33 +4283,19 @@ void fragment() {
 	float snow = smoothstep(0.38, 0.82, wnormal.y) * snow_mix;
 	alb = mix(alb, vec3(0.88, 0.91, 0.94) * (0.45 + lum * 1.15), snow);
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
 	// the moss cushion softens the rock relief where it grows
-	float nstr = normal_strength * (1.0 - moss * 0.55);
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal) * nstr);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.08 + moss * 0.1, 0.6, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	SPECULAR = 0.26;
-}
-"""
+}"""
 
 var _rock_shader: Shader
 
 func _rock_mat() -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/rock/rock"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _rock_shader == null:
 		_rock_shader = Shader.new()
@@ -4299,12 +4304,9 @@ func _rock_mat() -> Material:
 	m.shader = _rock_shader
 	var tint := Color(0.94, 0.95, 0.93)
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("moss_tex",
-		load("res://assets/moss/moss_color" + suffix + ".jpg"))
+		load("res://assets/moss/moss_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("normal_strength",
@@ -4322,10 +4324,8 @@ func _rock_mat() -> Material:
 const ROOF_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.70;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 2.2;
 uniform float normal_strength = 0.9;
@@ -4387,12 +4387,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	float macro = texture(macro_tex, wpos.xz / 9.0 + wpos.yy / 13.0).r;
 	float macro2 = texture(macro_tex, wpos.zy / 3.7 + vec2(0.53, 0.21)).r;
@@ -4460,20 +4456,7 @@ void fragment() {
 		alb = mix(alb, rf_alb, rf_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.15, 0.75, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	SPECULAR = 0.22;
 	BACKLIGHT = alb * 0.12;
@@ -4506,16 +4489,15 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _roof_shader: Shader
 
 func _roof_mat(course_axis := 0.0) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/roof/thatch"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _roof_shader == null:
 		_roof_shader = Shader.new()
@@ -4524,10 +4506,7 @@ func _roof_mat(course_axis := 0.0) -> Material:
 	m.shader = _roof_shader
 	var tint := Color(1.52, 1.40, 1.20)
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("course_axis", course_axis)
@@ -4568,10 +4547,8 @@ func _roof_mat(course_axis := 0.0) -> Material:
 const CANVAS_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.84;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 1.0;
 uniform float normal_strength = 0.85;
@@ -4624,12 +4601,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx, 0.9).rgb * blend.x
 			+ texture(albedo_tex, uvy, 0.9).rgb * blend.y
 			+ texture(albedo_tex, uvz, 0.9).rgb * blend.z;
-	float ao = texture(ao_tex, uvx, 0.9).r * blend.x
-			+ texture(ao_tex, uvy, 0.9).r * blend.y
-			+ texture(ao_tex, uvz, 0.9).r * blend.z;
-	float rough = texture(roughness_tex, uvx, 0.9).r * blend.x
-			+ texture(roughness_tex, uvy, 0.9).r * blend.y
-			+ texture(roughness_tex, uvz, 0.9).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	// large weather stains + fine grime mottle
 	float macro = texture(macro_tex, wpos.xz / 7.0 + wpos.yy / 11.0).r;
@@ -4700,20 +4673,7 @@ void fragment() {
 		alb = mix(alb, cv_alb, cv_cover * 0.88);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.1, 0.8, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.18;
 	BACKLIGHT = alb * 0.55;
@@ -4749,16 +4709,18 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _canvas_shader: Shader
+var _canvas_mat_cache: Material
 
 func _canvas_mat() -> Material:
+	if _canvas_mat_cache != null:
+		return _canvas_mat_cache
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/canvas/canvas"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _canvas_shader == null:
 		_canvas_shader = Shader.new()
@@ -4767,10 +4729,7 @@ func _canvas_mat() -> Material:
 	m.shader = _canvas_shader
 	var tint := Color(1.16, 1.04, 0.86)
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("normal_strength",
@@ -4779,6 +4738,7 @@ func _canvas_mat() -> Material:
 	m.set_shader_parameter("snow_amount",
 		1.0 if _season() == "winter" else 0.0)
 	_slope_snow_mats.append(m)
+	_canvas_mat_cache = m
 	return m
 
 # ---------- stall awning canvas + printed tin cans ----------
@@ -4806,10 +4766,8 @@ var _slope_snow_mats: Array = []  # awning + carousel + alighting canopy + ferri
 const AWNING_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.84;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 0.6;
 uniform float seam_axis = 0.0;
@@ -4866,12 +4824,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx, 0.7).rgb * blend.x
 			+ texture(albedo_tex, uvy, 0.7).rgb * blend.y
 			+ texture(albedo_tex, uvz, 0.7).rgb * blend.z;
-	float ao = texture(ao_tex, uvx, 0.7).r * blend.x
-			+ texture(ao_tex, uvy, 0.7).r * blend.y
-			+ texture(ao_tex, uvz, 0.7).r * blend.z;
-	float rough = texture(roughness_tex, uvx, 0.7).r * blend.x
-			+ texture(roughness_tex, uvy, 0.7).r * blend.y
-			+ texture(roughness_tex, uvz, 0.7).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	// sun-fade patches + weather stains + fine grime
 	float macro = texture(macro_tex, wpos.xz / 3.4 + seed_v).r;
@@ -4945,20 +4899,7 @@ void fragment() {
 		alb = mix(alb, aw_alb, aw_cover * 0.92);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.1, 0.8, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.18;
 	BACKLIGHT = alb * 0.5;
@@ -4992,18 +4933,22 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _awning_shader: Shader
+var _awning_mat_cache := {}
 
 func _awning_canvas_mat(tint: Color, fallback: Color,
 		seam_axis := 0.0, seam_period := 1.05,
 		seam_offset := 0.0, seed_v := 0.0) -> Material:
+	var cache_key := str([tint, fallback, seam_axis, seam_period,
+		seam_offset, seed_v, geometry_merge_enabled, quality_tier])
+	if _awning_mat_cache.has(cache_key):
+		return _awning_mat_cache[cache_key]
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/canvas/canvas"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		var fb := _pmat(fallback, 0.85)
 		fb.set_meta("base_tint", fallback)
 		return fb
@@ -5013,10 +4958,7 @@ func _awning_canvas_mat(tint: Color, fallback: Color,
 	var m := ShaderMaterial.new()
 	m.shader = _awning_shader
 	m.set_meta("base_tint", fallback)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("seam_axis", seam_axis)
@@ -5029,6 +4971,7 @@ func _awning_canvas_mat(tint: Color, fallback: Color,
 	m.set_shader_parameter("snow_amount",
 		1.0 if _season() == "winter" else 0.0)
 	_slope_snow_mats.append(m)
+	_awning_mat_cache[cache_key] = m
 	return m
 
 # ---------- flag / banner / carpet cloth (Fabric 061 reuse) ----------
@@ -5043,11 +4986,9 @@ func _awning_canvas_mat(tint: Color, fallback: Color,
 const FLAG_CLOTH_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D colormap_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float rough_base = 0.84;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 0.45;
 uniform float seed_v = 0.0;
@@ -5070,12 +5011,8 @@ void fragment() {
 	vec3 weave = texture(albedo_tex, uvx, 0.5).rgb * blend.x
 			+ texture(albedo_tex, uvy, 0.5).rgb * blend.y
 			+ texture(albedo_tex, uvz, 0.5).rgb * blend.z;
-	float ao = texture(ao_tex, uvx, 0.5).r * blend.x
-			+ texture(ao_tex, uvy, 0.5).r * blend.y
-			+ texture(ao_tex, uvz, 0.5).r * blend.z;
-	float rough = texture(roughness_tex, uvx, 0.5).r * blend.x
-			+ texture(roughness_tex, uvy, 0.5).r * blend.y
-			+ texture(roughness_tex, uvz, 0.5).r * blend.z;
+	float ao = clamp(dot(weave, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	// dyed cloth: tint through the weave luminance so the coarse
 	// threads read; banner mode keeps its printed colormap design
 	float lum = dot(weave, vec3(0.333));
@@ -5112,35 +5049,27 @@ void fragment() {
 			* dash * hem_amount;
 	alb = mix(alb, alb * 1.35 + vec3(0.06), stitch * 0.55);
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.1, 0.82, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.15;
 	// thin cloth: low sun glows through the weave
 	BACKLIGHT = alb * 0.75;
-}
-"""
+}"""
 
 var _flag_cloth_shader: Shader
+var _flag_cloth_mat_cache := {}
 
 func _flag_cloth_mat(tint: Color, fallback: Color, seed_v := 0.0,
 		hem_amount := 1.0, colormap: Texture2D = null) -> Material:
+	var cache_key := str([tint, fallback, seed_v, hem_amount,
+		colormap.resource_path if colormap else "",
+		geometry_merge_enabled, quality_tier])
+	if _flag_cloth_mat_cache.has(cache_key):
+		return _flag_cloth_mat_cache[cache_key]
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/canvas/canvas"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		var fb := _pmat(fallback, 0.9)
 		fb.set_meta("base_tint", fallback)
 		return fb
@@ -5150,10 +5079,7 @@ func _flag_cloth_mat(tint: Color, fallback: Color, seed_v := 0.0,
 	var m := ShaderMaterial.new()
 	m.shader = _flag_cloth_shader
 	m.set_meta("base_tint", fallback)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("seed_v", seed_v)
@@ -5163,6 +5089,7 @@ func _flag_cloth_mat(tint: Color, fallback: Color, seed_v := 0.0,
 		m.set_shader_parameter("use_colormap", 1.0)
 	m.set_shader_parameter("normal_strength",
 		0.6 if geometry_merge_enabled else 0.85)
+	_flag_cloth_mat_cache[cache_key] = m
 	return m
 
 func _banner_cloth_apply(inst: Node) -> void:
@@ -5201,10 +5128,8 @@ func _banner_cloth_apply(inst: Node) -> void:
 const PERSON_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.84;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float mode = 0.0;  // 0 cloth, 1 skin, 2 hair
 uniform float tile_m = 0.30;
@@ -5227,12 +5152,10 @@ void fragment() {
 	vec3 weave = texture(albedo_tex, uvx, 0.5).rgb * blend.x
 			+ texture(albedo_tex, uvy, 0.5).rgb * blend.y
 			+ texture(albedo_tex, uvz, 0.5).rgb * blend.z;
-	float ao = texture(ao_tex, uvx, 0.5).r * blend.x
-			+ texture(ao_tex, uvy, 0.5).r * blend.y
-			+ texture(ao_tex, uvz, 0.5).r * blend.z;
-	float rough_map = texture(roughness_tex, uvx, 0.5).r * blend.x
-			+ texture(roughness_tex, uvy, 0.5).r * blend.y
-			+ texture(roughness_tex, uvz, 0.5).r * blend.z;
+	float ao = clamp(dot(weave, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough_map = rough_base * blend.x
+			+ rough_base * blend.y
+			+ rough_base * blend.z;
 	float macro = texture(macro_tex, lpos.xy / 0.55
 			+ vec2(0.19, 0.63)).r;
 	float macro2 = texture(macro_tex, lpos.zy / 0.23
@@ -5298,26 +5221,14 @@ void fragment() {
 		back = tint * 0.22;
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
 	float sx = sign(lnormal.x + 0.0001);
 	float sy = sign(lnormal.y + 0.0001);
 	float sz = sign(lnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 local_n = normalize(lnormal + (normalize(wn) - lnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX
-			* vec4(local_n, 0.0)).xyz);
 	ROUGHNESS = rough;
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	SPECULAR = spec;
 	BACKLIGHT = back;
-}
-"""
+}"""
 
 var _person_shader: Shader
 var _person_mat_cache := {}
@@ -5329,10 +5240,10 @@ func _person_mat(kind: String, tint: Color, seed_v := 0,
 			+ quality_tier
 	if _person_mat_cache.has(cache_key):
 		return _person_mat_cache[cache_key]
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/canvas/canvas"
 	var result: Material
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		var fb_rough := 0.9 if kind == "cloth" else \
 				(0.56 if kind == "skin" else 0.6)
 		var fb := _pmat(tint, fb_rough)
@@ -5346,13 +5257,7 @@ func _person_mat(kind: String, tint: Color, seed_v := 0,
 		m.shader = _person_shader
 		m.set_meta("base_tint", tint)
 		m.set_shader_parameter("albedo_tex",
-			load(base + "_color" + suffix + ".jpg"))
-		m.set_shader_parameter("normal_tex",
-			load(base + "_normal" + suffix + ".jpg"))
-		m.set_shader_parameter("roughness_tex",
-			load(base + "_rough" + suffix + ".jpg"))
-		m.set_shader_parameter("ao_tex",
-			load(base + "_ao" + suffix + ".jpg"))
+			load(base + "_paint" + suffix + ".jpg"))
 		m.set_shader_parameter("macro_tex",
 			_noise_tex(7331, 0.05, 0.5, 0.9))
 		m.set_shader_parameter("tint", tint)
@@ -5393,10 +5298,8 @@ func _person_mat(kind: String, tint: Color, seed_v := 0,
 const HAND_ITEM_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.70;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float mode = 0.0;
 uniform float tile_m = 0.2;
@@ -5420,12 +5323,10 @@ void fragment() {
 	vec3 tex = texture(albedo_tex, uvx, 0.5).rgb * blend.x
 			+ texture(albedo_tex, uvy, 0.5).rgb * blend.y
 			+ texture(albedo_tex, uvz, 0.5).rgb * blend.z;
-	float ao = texture(ao_tex, uvx, 0.5).r * blend.x
-			+ texture(ao_tex, uvy, 0.5).r * blend.y
-			+ texture(ao_tex, uvz, 0.5).r * blend.z;
-	float rough_map = texture(roughness_tex, uvx, 0.5).r * blend.x
-			+ texture(roughness_tex, uvy, 0.5).r * blend.y
-			+ texture(roughness_tex, uvz, 0.5).r * blend.z;
+	float ao = clamp(dot(tex, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough_map = rough_base * blend.x
+			+ rough_base * blend.y
+			+ rough_base * blend.z;
 	float lum = dot(tex, vec3(0.333));
 	float macro = texture(macro_tex, lpos.xy / 0.42
 			+ lpos.zz / 0.31 + seed_v).r;
@@ -5545,27 +5446,15 @@ void fragment() {
 				+ vec3(0.5, 0.55, 0.6) * drop * wet * 0.06;
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
 	float sx = sign(lnormal.x + 0.0001);
 	float sy = sign(lnormal.y + 0.0001);
 	float sz = sign(lnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 local_n = normalize(lnormal + (normalize(wn) - lnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX
-			* vec4(local_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	SPECULAR = spec;
 	BACKLIGHT = back;
 	EMISSION = emis;
-}
-"""
+}"""
 
 var _hand_item_shader: Shader
 var _hand_item_cache := {}
@@ -5578,8 +5467,7 @@ func _hand_item_mat(mode: int, tint: Color, seed_v := 0.0,
 			+ str(geometry_merge_enabled) + quality_tier
 	if _hand_item_cache.has(cache_key):
 		return _hand_item_cache[cache_key]
-	var suffix := "_1k" if geometry_merge_enabled \
-			or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/canvas/canvas"
 	var tile := 0.16
 	var fb_rough := 0.85
@@ -5597,7 +5485,7 @@ func _hand_item_mat(mode: int, tint: Color, seed_v := 0.0,
 			tile = 0.10
 			fb_rough = 0.15
 	var result: Material
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		var fb := _pmat(tint, fb_rough)
 		fb.set_meta("base_tint", tint)
 		result = fb
@@ -5609,13 +5497,7 @@ func _hand_item_mat(mode: int, tint: Color, seed_v := 0.0,
 		m.shader = _hand_item_shader
 		m.set_meta("base_tint", tint)
 		m.set_shader_parameter("albedo_tex",
-				load(base + "_color" + suffix + ".jpg"))
-		m.set_shader_parameter("normal_tex",
-				load(base + "_normal" + suffix + ".jpg"))
-		m.set_shader_parameter("roughness_tex",
-				load(base + "_rough" + suffix + ".jpg"))
-		m.set_shader_parameter("ao_tex",
-				load(base + "_ao" + suffix + ".jpg"))
+				load(base + "_paint" + suffix + ".jpg"))
 		m.set_shader_parameter("macro_tex",
 				_noise_tex(7331, 0.05, 0.5, 0.9))
 		m.set_shader_parameter("tint", tint)
@@ -5630,6 +5512,7 @@ func _hand_item_mat(mode: int, tint: Color, seed_v := 0.0,
 				* (0.55 if mode >= 3 else 1.0))
 		_hand_item_mats.append(m)
 		result = m
+	result.set_meta("no_shadow_merged", true)
 	_hand_item_cache[cache_key] = result
 	return result
 
@@ -5643,9 +5526,8 @@ func _hand_item_mat(mode: int, tint: Color, seed_v := 0.0,
 # recolour matches the foliage table (autumn fade, winter snow).
 const FLOWER_SHADER := """
 shader_type spatial;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.68;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 season_color : source_color = vec3(1.0);
 uniform float season_mix = 0.0;
@@ -5691,16 +5573,13 @@ void fragment() {
 	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
 	alb = mix(alb, season_color * (0.30 + lum * 1.55), season_mix);
 	ALBEDO = alb * COLOR.rgb;
-	NORMAL_MAP = texture(normal_tex, vec2(u * 8.0 + seed_v, v * 4.0)).rgb;
-	NORMAL_MAP_DEPTH = 0.32;
-	ROUGHNESS = clamp(0.58 + (texture(roughness_tex, vec2(u * 8.0, v * 4.0)).r - 0.7) * 0.35, 0.42, 0.9);
+	ROUGHNESS = clamp(0.58 + (rough_base - 0.7) * 0.35, 0.42, 0.9);
 	AO = mix(1.0, 0.72 + 0.28 * groove, band * petal_amount);
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.35;
 	// thin petals glow when low sun sits behind them
 	BACKLIGHT = alb * 0.45;
-}
-"""
+}"""
 
 var _flower_shader: Shader
 var _flower_mat_cache := {}
@@ -5711,10 +5590,10 @@ func _flower_mat(col: Color, seed_idx := 0, petal_amount := 1.0) -> Material:
 	if _flower_mat_cache.has(key):
 		return _flower_mat_cache[key]
 	# PC keeps the 1K foliage maps; Web/Android (merged) and low use 512px.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/foliage/hedge"
 	var m: Material
-	if not ResourceLoader.exists(base + "_normal" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		var fb := _pmat(col, 0.85)
 		fb.set_meta("base_tint", col)
 		m = fb
@@ -5725,14 +5604,13 @@ func _flower_mat(col: Color, seed_idx := 0, petal_amount := 1.0) -> Material:
 		var sm := ShaderMaterial.new()
 		sm.shader = _flower_shader
 		sm.set_meta("base_tint", col)
-		sm.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-		sm.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
 		sm.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 		sm.set_shader_parameter("tint", Color(col.r * 1.06, col.g * 1.0, col.b * 1.0))
 		sm.set_shader_parameter("seed_v", float(seed_idx) * 0.37)
 		sm.set_shader_parameter("petal_count", 8.0 + float(seed_idx % 3) * 2.0)
 		sm.set_shader_parameter("petal_amount", petal_amount)
 		m = sm
+	m.set_meta("no_shadow_merged", true)
 	_flower_mat_cache[key] = m
 	_flower_mats.append(m)
 	return m
@@ -6207,10 +6085,8 @@ func _kenney_rock_apply(inst: Node) -> void:
 const DEADWOOD_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.62;
 uniform float mode = 0.0;
 uniform float ring_count = 9.0;
 uniform float tile_m = 0.6;
@@ -6270,12 +6146,10 @@ void fragment() {
 		alb = texture(albedo_tex, uvx).rgb * blend.x
 				+ texture(albedo_tex, uvy).rgb * blend.y
 				+ texture(albedo_tex, uvz).rgb * blend.z;
-		ao = texture(ao_tex, uvx).r * blend.x
-				+ texture(ao_tex, uvy).r * blend.y
-				+ texture(ao_tex, uvz).r * blend.z;
-		rough = texture(roughness_tex, uvx).r * blend.x
-				+ texture(roughness_tex, uvy).r * blend.y
-				+ texture(roughness_tex, uvz).r * blend.z;
+		ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+		rough = rough_base * blend.x
+				+ rough_base * blend.y
+				+ rough_base * blend.z;
 		alb *= vec3(0.84, 0.79, 0.72);
 		float macro = texture(macro_tex, wpos.xz / 3.1 + wpos.yy / 5.3).r;
 		alb *= mix(0.78, 1.10, macro);
@@ -6288,18 +6162,6 @@ void fragment() {
 		float dirt = 1.0 - smoothstep(0.0, 0.30, wpos.y);
 		alb = mix(alb, alb * vec3(0.58, 0.50, 0.40), dirt * 0.55);
 		groove = smoothstep(0.78, 0.38, ao);
-		vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-		vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-		vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-		float sx = sign(wnormal.x + 0.0001);
-		float sy = sign(wnormal.y + 0.0001);
-		float sz = sign(wnormal.z + 0.0001);
-		vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-				+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-				+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-		vec3 world_n = normalize(wnormal
-				+ (normalize(wn) - wnormal) * normal_strength);
-		NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	} else {
 		// inner wood: UV = (radial fraction, angle),
 		// UV2 = (cut-face factor, axis fraction), baked per
@@ -6394,7 +6256,6 @@ void fragment() {
 	}
 	ALBEDO = alb * COLOR.rgb;
 	ROUGHNESS = clamp(rough, 0.35, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = mix(0.25, 0.5, wet * 0.6);
 	if (dw_cover > 0.001) {
@@ -6420,8 +6281,7 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _deadwood_shader: Shader
 var _deadwood_mats := {}
@@ -6433,10 +6293,9 @@ func _deadwood_mat(mode: int, kind: int) -> Material:
 	var key := "%d/%d" % [mode, 0 if mode == 0 else kind]
 	if _deadwood_mats.has(key):
 		return _deadwood_mats[key]
-	var suffix := "_1k" if geometry_merge_enabled \
-			or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/bark/bark"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		_deadwood_mats[key] = null
 		return null
 	if _deadwood_shader == null:
@@ -6445,13 +6304,7 @@ func _deadwood_mat(mode: int, kind: int) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = _deadwood_shader
 	m.set_shader_parameter("albedo_tex",
-			load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex",
-			load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex",
-			load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex",
-			load(base + "_ao" + suffix + ".jpg"))
+			load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("mode", float(mode))
 	m.set_shader_parameter("ring_count", 9.0 if kind == 0 else 7.0)
@@ -6751,6 +6604,7 @@ func _mushroom_mat(mode: int) -> Material:
 			1.0 if _season() == "winter" else 0.0)
 	m.set_shader_parameter("leaf_amt",
 			1.0 if _season() == "autumn" else 0.05)
+	m.set_meta("no_shadow_merged", true)
 	_mushroom_mats[mode] = m
 	_slope_snow_mats.append(m)
 	return m
@@ -6811,10 +6665,8 @@ func _kenney_mushroom_apply(inst: Node) -> void:
 const PROP_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.60;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float mode = 0.0;
 // winter prop-top snow (batch 49): drift cap on crate lids /
@@ -6887,8 +6739,8 @@ void fragment() {
 		guv = uvx * blend.x + uvy * blend.y + uvz * blend.z;
 	}
 	vec3 tex = texture(albedo_tex, guv).rgb;
-	float ao = texture(ao_tex, guv).r;
-	float rough_tex = texture(roughness_tex, guv).r;
+	float ao = clamp(dot(tex, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough_tex = 0.60;
 	float macro = texture(macro_tex, wpos.xz / 1.9 + wpos.yy / 2.6).r;
 	vec3 alb = tex * tint * mix(0.88, 1.08, macro);
 	float rough = clamp(rough_tex * 1.05, 0.45, 1.0);
@@ -6998,9 +6850,6 @@ void fragment() {
 		alb = mix(alb, pr_alb, pr_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tn = texture(normal_tex, guv).rgb * 2.0 - 1.0;
-	NORMAL_MAP = tn * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = 0.55 * (1.0 - pr_cover * 0.85);
 	ROUGHNESS = rough;
 	METALLIC = metal * (1.0 - pr_cover);
 	AO = mix(ao, 1.0, 0.35);
@@ -7035,8 +6884,7 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION = sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _prop_shader: Shader
 var _prop_mat_cache := {}
@@ -7045,7 +6893,7 @@ func _prop_mat(mode: int) -> Material:
 	if _prop_mat_cache.has(mode):
 		return _prop_mat_cache[mode]
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/wood/wood"
 	var tint := Color(3.55, 2.95, 2.25) if mode == 0 else Color(2.35, 1.95, 1.55)
 	if mode == 2:
@@ -7055,7 +6903,8 @@ func _prop_mat(mode: int) -> Material:
 		base = "res://assets/facade/facade1"
 		tint = Color(0.62, 0.34, 0.22)
 	var m: Material
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	var alb_suffix := "_color" if base.ends_with("paint/paint") else "_paint"
+	if not ResourceLoader.exists(base + alb_suffix + suffix + ".jpg"):
 		m = _pmat(tint, 0.85)
 	else:
 		if _prop_shader == null:
@@ -7065,13 +6914,7 @@ func _prop_mat(mode: int) -> Material:
 		sm.shader = _prop_shader
 		sm.set_meta("wood_grain", true)  # metre-UV box mesh for crates
 		sm.set_shader_parameter("albedo_tex",
-			load(base + "_color" + suffix + ".jpg"))
-		sm.set_shader_parameter("normal_tex",
-			load(base + "_normal" + suffix + ".jpg"))
-		sm.set_shader_parameter("roughness_tex",
-			load(base + "_rough" + suffix + ".jpg"))
-		sm.set_shader_parameter("ao_tex",
-			load(base + "_ao" + suffix + ".jpg"))
+			load(base + alb_suffix + suffix + ".jpg"))
 		sm.set_shader_parameter("macro_tex",
 			_noise_tex(7331, 0.05, 0.5, 0.9))
 		sm.set_shader_parameter("tint", tint)
@@ -7104,8 +6947,6 @@ func _kenney_drum_apply(inst: Node) -> void:
 const CAN_SHADER := """
 shader_type spatial;
 uniform sampler2D paint_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D paint_ao : repeat_enable, filter_linear_mipmap;
-uniform sampler2D paint_rough : repeat_enable, filter_linear_mipmap;
 uniform sampler2D paint_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -7126,12 +6967,8 @@ void fragment() {
 	float lum = texture(paint_tex, uvx).r * blend.x
 			+ texture(paint_tex, uvy).r * blend.y
 			+ texture(paint_tex, uvz).r * blend.z;
-	float ao = texture(paint_ao, uvx).r * blend.x
-			+ texture(paint_ao, uvy).r * blend.y
-			+ texture(paint_ao, uvz).r * blend.z;
-	float rough_tex = texture(paint_rough, uvx).r * blend.x
-			+ texture(paint_rough, uvy).r * blend.y
-			+ texture(paint_rough, uvz).r * blend.z;
+	float ao = clamp(lum * 1.15, 0.35, 1.0);
+	float rough_tex = 0.60;
 	float macro = texture(macro_tex, wpos.xz / 0.9 + wpos.yy / 1.3
 			+ seed_v).r;
 	// printed label: vivid colour, faint mottle, sparse chips
@@ -7192,8 +7029,7 @@ void fragment() {
 	AO = mix(ao, 1.0, 0.4);
 	AO_LIGHT_AFFECT = 0.45;
 	SPECULAR = 0.6;
-}
-"""
+}"""
 
 var _can_shader: Shader
 var _can_mat_cache := {}
@@ -7204,7 +7040,7 @@ func _can_mat(tint: Color) -> Material:
 	if _can_mat_cache.has(key):
 		return _can_mat_cache[key]
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paint/paint"
 	var m: Material
 	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
@@ -7219,14 +7055,13 @@ func _can_mat(tint: Color) -> Material:
 		sm.shader = _can_shader
 		sm.set_meta("base_tint", tint)
 		sm.set_shader_parameter("paint_tex", load(base + "_color" + suffix + ".jpg"))
-		sm.set_shader_parameter("paint_ao", load(base + "_ao" + suffix + ".jpg"))
-		sm.set_shader_parameter("paint_rough", load(base + "_rough" + suffix + ".jpg"))
 		sm.set_shader_parameter("paint_normal", load(base + "_normal" + suffix + ".jpg"))
 		sm.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 		sm.set_shader_parameter("tint", tint)
 		sm.set_shader_parameter("seed_v",
 			fposmod(tint.r * 3.1 + tint.g * 5.7 + tint.b * 7.3, 1.0))
 		m = sm
+	m.set_meta("no_shadow_merged", true)
 	_can_mat_cache[key] = m
 	return m
 
@@ -7245,6 +7080,8 @@ func _goods_box_mat(tint: Color) -> Material:
 	if not _goods_mat_cache.has(key):
 		_goods_mat_cache[key] = _paint_gentle_mat(tint, 0.58,
 			fposmod(tint.r * 1.9 + tint.g * 3.7 + tint.b * 5.3, 1.0))
+		(_goods_mat_cache[key] as Material).set_meta(
+			"no_shadow_merged", true)
 	return _goods_mat_cache[key]
 
 # ---------- lampshade PBR (ambientCG CC0 Paper 001) ----------
@@ -7258,10 +7095,8 @@ func _goods_box_mat(tint: Color) -> Material:
 const LAMPSHADE_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.63;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 0.35;
 uniform float normal_strength = 0.7;
@@ -7316,12 +7151,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	// lift the near-white scan's fibre contrast, warm washi tint
 	float lum = dot(alb, vec3(0.35, 0.45, 0.20));
 	alb *= tint * (1.0 + (lum - 0.93) * 3.2);
@@ -7360,20 +7191,7 @@ void fragment() {
 		alb = mix(alb, ls_alb, ls_cover * 0.94);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.15, 0.72, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.45;
 	SPECULAR = 0.28;
 	// bulb glow through the paper: brightest at face centre, fibre
@@ -7405,16 +7223,15 @@ void fragment() {
 				* exp(-dist * 0.05);
 		EMISSION += sparkle_color * glint * 2.4;
 	}
-}
-"""
+}"""
 
 var _lampshade_shader: Shader
 
 func _lampshade_mat() -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paper/paper"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _lampshade_shader == null:
 		_lampshade_shader = Shader.new()
@@ -7423,10 +7240,7 @@ func _lampshade_mat() -> Material:
 	m.shader = _lampshade_shader
 	var tint := Color(0.96, 0.88, 0.73)
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7411, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("normal_strength",
@@ -7443,10 +7257,8 @@ func _lampshade_mat() -> Material:
 const BULB_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.63;
 uniform float lit = 0.0;
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -7464,12 +7276,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	// lift the near-white scan's fibre contrast, warm frosted tint;
 	// the unlit bulb keeps a soft cream tone, never blue-white
 	float lum = dot(alb, vec3(0.35, 0.45, 0.20));
@@ -7478,19 +7286,7 @@ void fragment() {
 			wpos.y / 0.25)).r;
 	alb *= mix(0.90, 1.05, fibre);
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal) * 0.45);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 0.85, 0.38, 0.85);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	SPECULAR = 0.45;
 	// filament glow diffused through the frosting: brightest on the
@@ -7502,26 +7298,22 @@ void fragment() {
 			* mix(0.78, 1.08, fibre) * mix(0.82, 1.05, ao);
 	EMISSION = glow_col * glow;
 	BACKLIGHT = alb * (0.25 + 0.75 * lit);
-}
-"""
+}"""
 
 var _bulb_shader: Shader
 
 func _bulb_mat() -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paper/paper"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _bulb_shader == null:
 		_bulb_shader = Shader.new()
 		_bulb_shader.code = BULB_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = _bulb_shader
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7411, 0.05, 0.5, 0.9))
 	return m
 
@@ -7539,10 +7331,8 @@ func _bulb_mat() -> Material:
 const MAP_PANEL_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.63;
 // panel placement in world space: map coords come from wpos, not
 // face UVs (BoxMesh UV layout is not a plain 0..1 per face)
 uniform vec3 panel_center = vec3(11.3, 4.82, 8.38);
@@ -7615,8 +7405,8 @@ void fragment() {
 			0.5 + (wpos.y - panel_center.y) / panel_size.y);
 	vec2 fuv = m * vec2(3.0, 3.6);
 	vec3 paper = texture(albedo_tex, fuv).rgb;
-	float ao = texture(ao_tex, fuv).r;
-	float rough = texture(roughness_tex, fuv).r;
+	float ao = clamp(dot(paper, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	float lum = dot(paper, vec3(0.35, 0.45, 0.20));
 	// parchment: warm cream, fibre contrast lifted like the shades
 	vec3 alb = vec3(0.92, 0.83, 0.63)
@@ -7815,35 +7605,25 @@ void fragment() {
 		alb *= 0.88;  // paper stock edge / covered back
 	}
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tn = texture(normal_tex, fuv).rgb * 2.0 - 1.0;
-	vec3 world_n = normalize(wnormal
-			+ vec3(tn.x, tn.y, 0.0) * 0.22
-			* step(0.5, abs(wnormal.z)));
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * 1.1, 0.74, 0.98);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	SPECULAR = 0.26;
-}
-"""
+}"""
 
 var _map_panel_shader: Shader
 
 func _map_panel_mat() -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paper/paper"
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _map_panel_shader == null:
 		_map_panel_shader = Shader.new()
 		_map_panel_shader.code = MAP_PANEL_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = _map_panel_shader
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7411, 0.05, 0.5, 0.9))
 	return m
 
@@ -7861,10 +7641,8 @@ func _map_panel_mat() -> Material:
 const FACADE_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.64;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 glass_tint : source_color = vec3(0.16, 0.26, 0.36);
 uniform vec2 tile_m = vec2(2.2, 2.2);
@@ -7909,12 +7687,8 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx, 0.7).rgb * blend.x
 			+ texture(albedo_tex, uvy, 0.7).rgb * blend.y
 			+ texture(albedo_tex, uvz, 0.7).rgb * blend.z;
-	float ao = texture(ao_tex, uvx, 0.7).r * blend.x
-			+ texture(ao_tex, uvy, 0.7).r * blend.y
-			+ texture(ao_tex, uvz, 0.7).r * blend.z;
-	float rough = texture(roughness_tex, uvx, 0.7).r * blend.x
-			+ texture(roughness_tex, uvy, 0.7).r * blend.y
-			+ texture(roughness_tex, uvz, 0.7).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	// large weather stains + fine grime mottle (world scale)
 	float macro = texture(macro_tex, vec2(wpos.x + wpos.z, wpos.y) / 9.0).r;
@@ -7982,21 +7756,7 @@ void fragment() {
 	rough = mix(rough, 0.55, mull);
 	ALBEDO = alb * COLOR.rgb;
 	// wall normal from the PBR maps; glass stays flat (recessed)
-	vec3 tnx = texture(normal_tex, uvx, 0.7).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy, 0.7).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz, 0.7).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	world_n = mix(world_n, wnormal, glass_m);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	AO = mix(ao, 0.75, glass_m);
 	AO_LIGHT_AFFECT = 0.6;
 	SPECULAR = mix(0.28, 0.95, glass_m * (1.0 - blinds));
 	// evening: a share of windows light up warm
@@ -8021,18 +7781,17 @@ void fragment() {
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _facade_shader: Shader
 
 func _facade_mat(variant: String, tint: Color, glass: Color,
 		tile: Vector2, seed_v: float) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/brick/brick" if variant == "brick" \
 			else "res://assets/facade/" + variant
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _facade_shader == null:
 		_facade_shader = Shader.new()
@@ -8040,10 +7799,7 @@ func _facade_mat(variant: String, tint: Color, glass: Color,
 	var m := ShaderMaterial.new()
 	m.shader = _facade_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("glass_tint", glass)
@@ -8277,21 +8033,37 @@ func _carved_text(parent: Node, pos: Vector3, text: String, height: float,
 	root.set_meta("base_height", height)
 	parent.add_child(root)
 	var depth := height * 0.20
+	# one TextMesh shared by both layers (material via override):
+	# glyph triangulation is a real slice of boot time, and the two
+	# layers always carry the same text
+	var tm := TextMesh.new()
+	tm.text = text
+	if sign_font:
+		tm.font = sign_font
+	elif font:
+		tm.font = font
+	tm.font_size = 256
+	tm.pixel_size = height / 128.0
+	tm.depth = depth
+	if geometry_merge_enabled:
+		# glyph outlines at curve_step 1.0 roughly halve the
+		# letter triangles; the bronze/gold layers sit flat on
+		# the board, so their shadow was pure cost (~530k tris
+		# in the shadow pass before stage 2)
+		tm.curve_step = 1.0
+	tm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for layer in 2:
-		var tm := TextMesh.new()
-		tm.text = text
-		if sign_font:
-			tm.font = sign_font
-		elif font:
-			tm.font = font
-		tm.font_size = 256
-		tm.pixel_size = height / 128.0
-		tm.depth = depth
-		tm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		tm.material = MATS["bronze_dark"] if layer == 0 else (material if material else MATS["gold_letter"])
 		var mi := MeshInstance3D.new()
 		mi.mesh = tm
+		mi.set_surface_override_material(0,
+			MATS["bronze_dark"] if layer == 0 else (material if material else MATS["gold_letter"]))
+		if geometry_merge_enabled:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 90.0
+			mi.visibility_range_end_margin = 8.0
+			mi.visibility_range_fade_mode = \
+				GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		if layer == 0:
 			mi.scale = Vector3(1.045, 1.07, 1.0)
 			mi.position = Vector3(0, -height * 0.035, -depth * 0.62)
@@ -8477,10 +8249,9 @@ const METAL_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D metalness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.50;
+uniform float metal_base = 0.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tile_m = 0.9;
 uniform float normal_strength = 0.7;
@@ -8601,15 +8372,9 @@ void fragment() {
 	vec3 alb = texture(albedo_tex, uvx).rgb * blend.x
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
-	float metal = texture(metalness_tex, uvx).r * blend.x
-			+ texture(metalness_tex, uvy).r * blend.y
-			+ texture(metalness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
+	float metal = metal_base;
 	alb *= tint;
 	float macro = texture(macro_tex, wpos.xz / 5.0 + wpos.yy / 7.0).r;
 	alb *= mix(0.86, 1.08, macro);
@@ -8758,7 +8523,6 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.5;
 	SPECULAR = 0.6;
 	EMISSION = emission_color;
@@ -8809,8 +8573,7 @@ void fragment() {
 		METALLIC = mix(METALLIC, 0.0, haze_f);
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _metal_shader: Shader
 
@@ -8819,7 +8582,7 @@ func _metal_mat(set_name: String, tint: Color, tile_m: float,
 		dir := "metal", local := false,
 		emission := Color(0, 0, 0), normal_mul := 1.0) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/" + dir + "/" + set_name
 	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
 		return null
@@ -8831,12 +8594,13 @@ func _metal_mat(set_name: String, tint: Color, tile_m: float,
 	m.set_meta("base_tint", tint)
 	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
 	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("metalness_tex", load(base + "_metal" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("tile_m", tile_m)
+	var metal_scalars: Array = {"rail": [0.28, 1.0], "iron": [0.76, 0.30],
+		"brass": [0.09, 1.0], "paint": [0.60, 0.0]}.get(set_name, [0.50, 0.0])
+	m.set_shader_parameter("rough_base", metal_scalars[0])
+	m.set_shader_parameter("metal_base", metal_scalars[1])
 	m.set_shader_parameter("rough_mul", rough_mul)
 	m.set_shader_parameter("metal_mul", metal_mul)
 	m.set_shader_parameter("wear_top", wear_top)
@@ -8849,10 +8613,20 @@ func _metal_mat(set_name: String, tint: Color, tile_m: float,
 # painted metal (PaintedMetal 011, colour desaturated to a warm-white
 # base so one set tints to any paint colour): chipped/scratched paint
 # with dirt in the recesses. Low metalness = paint, not bare metal.
+var _paint_mat_cache := {}
+
 func _paint_mat(tint: Color, local := true) -> Material:
+	# cached per tint (stage 2): ferris cabins asked for 12 instances
+	# of 4 colours. Callers that mutate must duplicate first
+	# (_ferris_snow_mat does).
+	var cache_key := str([tint, local, geometry_merge_enabled,
+		quality_tier])
+	if _paint_mat_cache.has(cache_key):
+		return _paint_mat_cache[cache_key]
 	var m := _metal_mat("paint", tint, 2.0, 0.8, 0.18, 0.0, "paint", local)
 	if m == null:
 		m = _pmat(tint, 0.45, 0.15)
+	_paint_mat_cache[cache_key] = m
 	return m
 
 # ferris winter snow (batch 55): white painted metal carrying a
@@ -8864,7 +8638,7 @@ func _paint_mat(tint: Color, local := true) -> Material:
 # paint (missing maps) simply carries no snow.
 func _ferris_snow_mat(tint: Color, mode: float,
 		strength: float) -> Material:
-	var m := _paint_mat(tint)
+	var m := _paint_mat(tint).duplicate() as Material
 	if m is ShaderMaterial:
 		var sm := m as ShaderMaterial
 		sm.set_shader_parameter("snow_mode", mode)
@@ -8902,8 +8676,6 @@ func _ferris_snow_mat(tint: Color, mode: float,
 const PAINT_GENTLE_SHADER := """
 shader_type spatial;
 uniform sampler2D paint_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D paint_ao : repeat_enable, filter_linear_mipmap;
-uniform sampler2D paint_rough : repeat_enable, filter_linear_mipmap;
 uniform sampler2D paint_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -8993,12 +8765,8 @@ void fragment() {
 	float lum = texture(paint_tex, uvx).r * blend.x
 		+ texture(paint_tex, uvy).r * blend.y
 		+ texture(paint_tex, uvz).r * blend.z;
-	float ao = texture(paint_ao, uvx).r * blend.x
-		+ texture(paint_ao, uvy).r * blend.y
-		+ texture(paint_ao, uvz).r * blend.z;
-	float rough_tex = texture(paint_rough, uvx).r * blend.x
-		+ texture(paint_rough, uvy).r * blend.y
-		+ texture(paint_rough, uvz).r * blend.z;
+	float ao = clamp(lum * 1.15, 0.35, 1.0);
+	float rough_tex = 0.60;
 	float macro = texture(macro_tex, ppos.xz / 3.1 + ppos.yy / 4.7
 		+ seed_v).r;
 	// intact paint: colour stays vivid, only a whisper of mottle
@@ -9095,7 +8863,6 @@ void fragment() {
 	ROUGHNESS = clamp(mix(mix(rough_base + (rough_tex - 0.6) * 0.35,
 		0.85, chip), 0.20, clamp(oil, 0.0, 0.8)), 0.18, 0.9);
 	METALLIC = mix(0.05, 0.35, chip);
-	AO = mix(ao, 1.0, 0.45);
 	AO_LIGHT_AFFECT = 0.45;
 	SPECULAR = mix(0.55, 0.85, clamp(oil, 0.0, 0.8));
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -9145,8 +8912,7 @@ void fragment() {
 		METALLIC = mix(METALLIC, 0.0, haze_f);
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _paint_gentle_shader: Shader
 
@@ -9156,7 +8922,7 @@ func _paint_gentle_mat(tint: Color, rough_base: float,
 		snow_cover_floor := 0.65, snow_local := 0.0,
 		snow_seed := Vector2.ZERO) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paint/paint"
 	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
 		var fb := _pmat(tint, rough_base, 0.1)
@@ -9169,8 +8935,6 @@ func _paint_gentle_mat(tint: Color, rough_base: float,
 	m.shader = _paint_gentle_shader
 	m.set_meta("base_tint", tint)
 	m.set_shader_parameter("paint_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_ao", load(base + "_ao" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_rough", load(base + "_rough" + suffix + ".jpg"))
 	m.set_shader_parameter("paint_normal", load(base + "_normal" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
@@ -9214,8 +8978,6 @@ func _paint_gentle_mat(tint: Color, rough_base: float,
 const CANOPY_SHADER := """
 shader_type spatial;
 uniform sampler2D paint_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D paint_ao : repeat_enable, filter_linear_mipmap;
-uniform sampler2D paint_rough : repeat_enable, filter_linear_mipmap;
 uniform sampler2D paint_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform vec2 center = vec2(0.0);
@@ -9280,12 +9042,8 @@ void fragment() {
 	float lum = texture(paint_tex, uvx).r * blend.x
 		+ texture(paint_tex, uvy).r * blend.y
 		+ texture(paint_tex, uvz).r * blend.z;
-	float ao = texture(paint_ao, uvx).r * blend.x
-		+ texture(paint_ao, uvy).r * blend.y
-		+ texture(paint_ao, uvz).r * blend.z;
-	float rough_tex = texture(paint_rough, uvx).r * blend.x
-		+ texture(paint_rough, uvy).r * blend.y
-		+ texture(paint_rough, uvz).r * blend.z;
+	float ao = clamp(lum * 1.15, 0.35, 1.0);
+	float rough_tex = 0.60;
 	float macro = texture(macro_tex, wpos.xz / 3.4 + wpos.yy / 5.1).r;
 	// radial panels: 10 red + 10 cream stripes around the cone
 	vec2 d = wpos.xz - center;
@@ -9376,7 +9134,6 @@ void fragment() {
 	ROUGHNESS = clamp(mix(0.56 + (rough_tex - 0.6) * 0.30,
 		0.85, chip), 0.30, 0.9);
 	METALLIC = mix(0.02, 0.30, chip);
-	AO = mix(ao, 1.0, 0.45);
 	AO_LIGHT_AFFECT = 0.45;
 	SPECULAR = 0.45;
 	if (snow_amount > 0.001 && snow_strength > 0.001) {
@@ -9427,14 +9184,13 @@ void fragment() {
 		BACKLIGHT *= 1.0 - haze_f;
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _canopy_shader: Shader
 
 func _carousel_canopy_mat(center: Vector2) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paint/paint"
 	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
 		return _pmat(Color(0.66, 0.24, 0.20), 0.7)
@@ -9444,8 +9200,6 @@ func _carousel_canopy_mat(center: Vector2) -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = _canopy_shader
 	m.set_shader_parameter("paint_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_ao", load(base + "_ao" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_rough", load(base + "_rough" + suffix + ".jpg"))
 	m.set_shader_parameter("paint_normal", load(base + "_normal" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("center", center)
@@ -9472,8 +9226,6 @@ const PAINTED_WOOD_SHADER := """
 shader_type spatial;
 uniform sampler2D wood_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D wood_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D wood_rough : repeat_enable, filter_linear_mipmap;
-uniform sampler2D wood_ao : repeat_enable, filter_linear_mipmap;
 uniform sampler2D paint_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -9535,7 +9287,7 @@ void fragment() {
 	float lum = dot(wood, vec3(0.299, 0.587, 0.114));
 	float grain = clamp(0.52 + 0.46 * pow(lum / 0.055, 0.5),
 		0.70, 1.24);
-	float ao = texture(wood_ao, uv).r;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
 	float macro = texture(macro_tex, uv * 0.45 + seed_v).r;
 	vec3 paint = tint * grain * mix(0.94, 1.03, macro);
 	paint *= mix(0.90, 1.0, ao);
@@ -9583,11 +9335,8 @@ void fragment() {
 		alb = mix(alb, pw_alb, pw_cover * 0.96);
 	}
 	ALBEDO = alb * COLOR.rgb;
-	NORMAL_MAP = texture(wood_normal, uv).rgb;
-	NORMAL_MAP_DEPTH = normal_strength * (1.0 - chip * 0.5)
-			* (1.0 - pw_cover * 0.85);
 	ROUGHNESS = clamp(mix(0.42
-		+ (texture(wood_rough, uv).r - 0.6) * 0.25,
+		+ (0.54 - 0.6) * 0.25,
 		0.82, chip), 0.30, 0.9);
 	METALLIC = 0.02;
 	AO = mix(ao, 1.0, 0.4);
@@ -9636,22 +9385,20 @@ void fragment() {
 		AO = mix(AO, 1.0, haze_f);
 		ROUGHNESS = mix(ROUGHNESS, 1.0, haze_f);
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
-		NORMAL_MAP_DEPTH *= 1.0 - haze_f;
 		BACKLIGHT *= 1.0 - haze_f;
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _painted_wood_shader: Shader
 
 func _painted_wood_mat(tint: Color, seed_v: float) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var wbase := "res://assets/wood/wood"
 	var pbase := "res://assets/paint/paint"
-	if not ResourceLoader.exists(wbase + "_color" + suffix + ".jpg") \
-			or not ResourceLoader.exists(pbase + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(wbase + "_paint" + suffix + ".jpg") \
+			or not ResourceLoader.exists(pbase + "_paint" + suffix + ".jpg"):
 		return _pmat(tint, 0.5, 0.1)
 	if _painted_wood_shader == null:
 		_painted_wood_shader = Shader.new()
@@ -9660,11 +9407,8 @@ func _painted_wood_mat(tint: Color, seed_v: float) -> Material:
 	m.shader = _painted_wood_shader
 	m.set_meta("base_tint", tint)
 	m.set_meta("wood_grain", true)
-	m.set_shader_parameter("wood_tex", load(wbase + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("wood_normal", load(wbase + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("wood_rough", load(wbase + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("wood_ao", load(wbase + "_ao" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_tex", load(pbase + "_color" + suffix + ".jpg"))
+	m.set_shader_parameter("wood_tex", load(wbase + "_paint" + suffix + ".jpg"))
+	m.set_shader_parameter("paint_tex", load(pbase + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("uv_offset",
@@ -9691,8 +9435,6 @@ func _painted_wood_mat(tint: Color, seed_v: float) -> Material:
 const LINE_SHADER := """
 shader_type spatial;
 uniform sampler2D paint_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D paint_ao : repeat_enable, filter_linear_mipmap;
-uniform sampler2D paint_rough : repeat_enable, filter_linear_mipmap;
 uniform sampler2D paint_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D substrate_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
@@ -9708,7 +9450,7 @@ void fragment() {
 	vec2 uv = wpos.xz / 1.6 + seed_v;
 	vec2 uv_big = wpos.xz / 6.5 + vec2(0.37, 0.61) + seed_v;
 	float wear_tex = texture(paint_tex, uv).r;
-	float ao = texture(paint_ao, uv).r;
+	float ao = clamp(wear_tex * 1.15, 0.35, 1.0);
 	float macro = texture(macro_tex, wpos.xz / 4.3 + seed_v).r;
 	float macro2 = texture(macro_tex, uv_big).r;
 	// chips only where the photographed paint is fully gone AND
@@ -9732,20 +9474,19 @@ void fragment() {
 	vec3 world_n = normalize(wnormal
 			+ vec3(tn.x, 0.0, -tn.y) * 0.35 * (1.0 - chip));
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
-	ROUGHNESS = clamp(mix(texture(paint_rough, uv).r * 0.85 + 0.25,
+	ROUGHNESS = clamp(mix(0.60 * 0.85 + 0.25,
 			0.95, chip), 0.35, 1.0);
 	METALLIC = 0.0;
 	AO = mix(ao, 1.0, 0.4);
 	AO_LIGHT_AFFECT = 0.4;
 	SPECULAR = 0.35;
-}
-"""
+}"""
 
 var _line_shader: Shader
 
 func _line_mat(color: Color, seed_v: float) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/paint/paint"
 	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
 		return _pmat(color, 0.7)
@@ -9756,11 +9497,9 @@ func _line_mat(color: Color, seed_v: float) -> Material:
 	m.shader = _line_shader
 	m.set_meta("base_tint", color)
 	m.set_shader_parameter("paint_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_ao", load(base + "_ao" + suffix + ".jpg"))
-	m.set_shader_parameter("paint_rough", load(base + "_rough" + suffix + ".jpg"))
 	m.set_shader_parameter("paint_normal", load(base + "_normal" + suffix + ".jpg"))
 	m.set_shader_parameter("substrate_tex",
-		load("res://assets/facade/facade2_color" + suffix + ".jpg"))
+		load("res://assets/facade/facade2_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("paint_color", color)
 	m.set_shader_parameter("seed_v", seed_v)
@@ -9777,10 +9516,8 @@ func _line_mat(color: Color, seed_v: float) -> Material:
 const CONCRETE_SHADER := """
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D roughness_tex : repeat_enable, filter_linear_mipmap;
-uniform sampler2D ao_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro_tex : repeat_enable, filter_linear_mipmap;
+uniform float rough_base = 0.45;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec2 tile_m = vec2(2.4, 2.4);
 uniform float normal_strength = 0.8;
@@ -9824,12 +9561,8 @@ void fragment() {
 			+ texture(albedo_tex, uvy).rgb * blend.y
 			+ texture(albedo_tex, uvz).rgb * blend.z;
 	alb = mix(alb, texture(albedo_tex, uv2).rgb, b);
-	float ao = texture(ao_tex, uvx).r * blend.x
-			+ texture(ao_tex, uvy).r * blend.y
-			+ texture(ao_tex, uvz).r * blend.z;
-	float rough = texture(roughness_tex, uvx).r * blend.x
-			+ texture(roughness_tex, uvy).r * blend.y
-			+ texture(roughness_tex, uvz).r * blend.z;
+	float ao = clamp(dot(alb, vec3(0.299, 0.587, 0.114)) * 1.9, 0.25, 1.0);
+	float rough = rough_base;
 	alb *= tint;
 	// large weather stains + fine grime mottle (world scale)
 	float macro2 = texture(macro_tex,
@@ -9857,20 +9590,7 @@ void fragment() {
 	alb *= mix(1.0, mix(0.86, 1.0, streak), 1.0 - an.y);
 	alb *= mix(0.70, 1.0, smoothstep(0.0, 0.9, wpos.y));
 	ALBEDO = alb * COLOR.rgb;
-	vec3 tnx = texture(normal_tex, uvx).rgb * 2.0 - 1.0;
-	vec3 tny = texture(normal_tex, uvy).rgb * 2.0 - 1.0;
-	vec3 tnz = texture(normal_tex, uvz).rgb * 2.0 - 1.0;
-	float sx = sign(wnormal.x + 0.0001);
-	float sy = sign(wnormal.y + 0.0001);
-	float sz = sign(wnormal.z + 0.0001);
-	vec3 wn = vec3(sx * tnx.z, tnx.y, -sx * tnx.x) * blend.x
-			+ vec3(tny.x, sy * tny.z, -sy * tny.y) * blend.y
-			+ vec3(sz * tnz.x, tnz.y, sz * tnz.z) * blend.z;
-	vec3 world_n = normalize(wnormal + (normalize(wn) - wnormal)
-			* normal_strength);
-	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ROUGHNESS = clamp(rough * rough_mul, 0.55, 1.0);
-	AO = ao;
 	AO_LIGHT_AFFECT = 0.55;
 	SPECULAR = 0.30;
 	// distance haze melt (batch 67, see uniforms)
@@ -9889,8 +9609,7 @@ void fragment() {
 		SPECULAR = mix(SPECULAR, 0.0, haze_f);
 		EMISSION += haze * haze_energy * haze_f * 0.32;
 	}
-}
-"""
+}"""
 
 var _concrete_shader: Shader
 
@@ -9898,9 +9617,9 @@ func _concrete_mat(dir: String, set_name: String, tint: Color,
 		tile: Vector2, joint := 0.0, crack := 0.5,
 		seed_v := 0.0) -> Material:
 	# PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	var suffix := "_1k" if geometry_merge_enabled or quality_tier == "low" else ""
+	var suffix := _tex_suffix()
 	var base := "res://assets/" + dir + "/" + set_name
-	if not ResourceLoader.exists(base + "_color" + suffix + ".jpg"):
+	if not ResourceLoader.exists(base + "_paint" + suffix + ".jpg"):
 		return null
 	if _concrete_shader == null:
 		_concrete_shader = Shader.new()
@@ -9908,10 +9627,7 @@ func _concrete_mat(dir: String, set_name: String, tint: Color,
 	var m := ShaderMaterial.new()
 	m.shader = _concrete_shader
 	m.set_meta("base_tint", tint)
-	m.set_shader_parameter("albedo_tex", load(base + "_color" + suffix + ".jpg"))
-	m.set_shader_parameter("normal_tex", load(base + "_normal" + suffix + ".jpg"))
-	m.set_shader_parameter("roughness_tex", load(base + "_rough" + suffix + ".jpg"))
-	m.set_shader_parameter("ao_tex", load(base + "_ao" + suffix + ".jpg"))
+	m.set_shader_parameter("albedo_tex", load(base + "_paint" + suffix + ".jpg"))
 	m.set_shader_parameter("macro_tex", _noise_tex(7331, 0.05, 0.5, 0.9))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("tile_m", tile)
@@ -10593,6 +10309,32 @@ func _build_materials() -> void:
 			"conifer", "tree_leaf", "tree_pine", "grass", "grass_park",
 			"headlight", "taillight"]:
 		_mark_live(MATS[live_key])
+	# Stage 2 (2026-12-24): in merged (Web/Android) builds these
+	# materials cast no shadow. Flat ground/line surfaces, carved
+	# sign lettering and gilt trim, car-interior leather, hanging
+	# lamp shades/bulbs, thin bamboo/rope rails, moss skin and the
+	# background-building set: their shadows are invisible or
+	# negligible at park scale, but each merged group cost a full
+	# shadow-pass draw call (carved text alone was ~530k shadow
+	# triangles). Desktop keeps every shadow.
+	for ns_key in ["grass", "grass_park", "dirt", "gravel", "asphalt",
+			"sidewalk", "plaza", "platform_top", "concrete",
+			"concrete_dark", "yellow_line", "white_line", "yellow",
+			"bronze_dark", "gold", "gold_letter", "vermilion_letter",
+			"brass_plate", "lamp_brass", "lampshade", "lamp_bulb",
+			"leather_seat", "leather_back", "leather_seat_dark",
+			"leather_back_dark", "leather_cushion", "leather_strap",
+			"leather_bike_saddle", "leather_bike_grip", "bamboo",
+			"rope", "moss", "stone_cap", "tire", "curb_stone",
+			"facade1", "facade2", "facade3", "brick", "roof_membrane",
+			"roof_tank1", "roof_tank2", "roof_tank3", "roof_hvac1",
+			"roof_hvac2", "roof_antenna", "roof_box", "roof_penthouse"]:
+		var nsm: Material = MATS.get(ns_key)
+		if nsm != null:
+			nsm.set_meta("no_shadow_merged", true)
+			if nsm.has_meta("cyl_mat"):
+				(nsm.get_meta("cyl_mat") as Material).set_meta(
+					"no_shadow_merged", true)
 
 func boxm(parent: Node, pos: Vector3, size: Vector3, material: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -10737,7 +10479,80 @@ func _relative_transform(root: Node, node: Node) -> Transform3D:
 			xf = xf * n3.transform
 	return xf
 
-func _merge_subtree(root: Node3D, exclude: Array = []) -> void:
+func _relative_transform_cached(root: Node, node: Node,
+		cache: Dictionary) -> Transform3D:
+	# _relative_transform with parent-chain memoisation (stage 3)
+	if node == root:
+		return Transform3D.IDENTITY
+	var id := node.get_instance_id()
+	if cache.has(id):
+		return cache[id]
+	var parent := node.get_parent()
+	var xf := Transform3D.IDENTITY
+	if parent != null and parent != root:
+		xf = _relative_transform_cached(root, parent, cache)
+	var n3 := node as Node3D
+	if n3:
+		xf = xf * n3.transform
+	cache[id] = xf
+	return xf
+
+# Stage 2 (2026-12-24): with unify_tint, ShaderMaterials that share a
+# shader and textures merge into one group even when their tint (and
+# seed/roughness/snow-strength style parameters) differ: the tint
+# ratio against the group's representative material is baked into
+# vertex colours (every project shader multiplies COLOR into ALBEDO).
+# Structural parameters (mode/kind/local_space/tile/uv scale/emission)
+# stay in the key. The representative keeps receiving runtime uniform
+# updates; other members' snow/haze strength is approximated by the
+# representative's, which is why this is only enabled per merge scope.
+# Materials carrying meta "no_shadow_merged" cast no shadow in merged
+# (Web/Android) builds: small/thin/interior parts whose shadow is
+# invisible in practice. vis_end sets a visibility range (LOD) on the
+# merged meshes for small dynamic parts.
+const _UNIFY_STRUCT_PARAMS := ["mode", "kind", "local_space",
+	"tile_m", "tile_aspect", "uv_scale", "seam_axis",
+	"hem_amount", "use_colormap", "alpha", "emission_color",
+	"petal_amount", "foam", "falling", "moss_strength", "wear_top",
+	"oil_amount", "print_amount"]
+
+func _mat_snow_strength(m: Material) -> float:
+	var sm := m as ShaderMaterial
+	if sm == null:
+		return 0.0
+	var v: Variant = sm.get_shader_parameter("snow_strength")
+	return float(v) if v != null else 0.0
+
+func _unify_key(m: Material, cast_shadow: int) -> String:
+	var sm := m as ShaderMaterial
+	var parts: Array = ["unify", str(sm.shader.get_rid()), cast_shadow]
+	for u in sm.shader.get_shader_uniform_list():
+		var uname: String = u["name"]
+		var v: Variant = sm.get_shader_parameter(uname)
+		if v is Texture2D:
+			parts.append(uname + "=" + (v as Texture2D).resource_path)
+		elif uname in _UNIFY_STRUCT_PARAMS:
+			parts.append(uname + "=" + str(v))
+	var key := ""
+	for part in parts:
+		key += str(part) + "|"
+	return key
+
+func _mat_tint(m: Material) -> Color:
+	var sm := m as ShaderMaterial
+	if sm == null:
+		return Color.WHITE
+	var v: Variant = sm.get_shader_parameter("tint")
+	if v is Color:
+		return v
+	if v is Vector3:
+		return Color(v.x, v.y, v.z)
+	if v is Vector4:
+		return Color(v.x, v.y, v.z, v.w)
+	return Color.WHITE
+
+func _merge_subtree(root: Node3D, exclude: Array = [],
+		unify_tint := false, vis_end := 0.0) -> void:
 	if root == null or not geometry_merge_enabled:
 		return
 	var excluded := {}
@@ -10767,32 +10582,77 @@ func _merge_subtree(root: Node3D, exclude: Array = []) -> void:
 	if targets.size() <= 1:
 		return
 	var groups := {}  # key -> {mat, cast, tool, ranges, vcount}
+	# per-call caches (stage 3): thousands of parts share materials,
+	# meshes and parents, and key building / surface array reads /
+	# parent-chain walks were a visible slice of merge time
+	var key_cache := {}
+	var vcount_cache := {}
+	var xf_cache := {}
 	for mi_v in targets:
 		var mi := mi_v as MeshInstance3D
 		if mi.mesh == null:
 			continue
-		var rel := _relative_transform(root, mi)
+		var rel := _relative_transform_cached(root, mi, xf_cache)
 		for si in mi.mesh.get_surface_count():
 			var m := mi.get_surface_override_material(si)
 			if m == null:
 				m = mi.mesh.surface_get_material(si)
-			var key := _merge_key(m, int(mi.cast_shadow))
+			var cast := int(mi.cast_shadow)
+			if m != null and m.has_meta("no_shadow_merged"):
+				cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var unify := unify_tint and m is ShaderMaterial \
+				and not _live_mats.has(m.get_rid())
+			var cache_id := "%s|%d|%d" % [
+				str(m.get_rid()) if m else "null", cast, 1 if unify else 0]
+			var key: String = key_cache.get(cache_id, "")
+			if key == "":
+				key = _unify_key(m, cast) if unify else _merge_key(m, cast)
+				key_cache[cache_id] = key
 			if not groups.has(key):
 				var tool := SurfaceTool.new()
 				tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 				groups[key] = {"mat": _merge_material(m),
-					"cast": int(mi.cast_shadow), "tool": tool,
-					"ranges": [], "vcount": 0}
+					"cast": cast, "tool": tool,
+					"ranges": [], "vcount": 0,
+					"rep_tint": _mat_tint(m) if unify else Color.WHITE,
+					"rep_snow": _mat_snow_strength(m) if unify else 0.0}
 			var g: Dictionary = groups[key]
+			if unify and float(g["rep_snow"]) <= 0.0 \
+					and _mat_snow_strength(m) > 0.0:
+				# prefer a snow-carrying representative so winter
+				# caps survive unification (e.g. wood_bench over
+				# plain wood); rescale already-baked tint ratios
+				var old_rt: Color = g["rep_tint"]
+				var new_rt := _mat_tint(m)
+				for r in g["ranges"]:
+					var a: Color = r[2]
+					r[2] = Color(
+						a.r * old_rt.r / maxf(new_rt.r, 0.001),
+						a.g * old_rt.g / maxf(new_rt.g, 0.001),
+						a.b * old_rt.b / maxf(new_rt.b, 0.001), a.a)
+				g["mat"] = _merge_material(m)
+				g["rep_tint"] = new_rt
+				g["rep_snow"] = _mat_snow_strength(m)
 			var tool: SurfaceTool = g["tool"]
 			var before: int = g["vcount"]
 			tool.append_from(mi.mesh, si, rel)
-			# vertex count of the appended surface
-			var arrays := mi.mesh.surface_get_arrays(si)
-			var vc: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			# vertex count of the appended surface (cached per mesh:
+			# surface_get_arrays regenerates primitive arrays)
+			var vc_id := str(mi.mesh.get_rid()) + "|" + str(si)
+			var vc: int = int(vcount_cache.get(vc_id, -1))
+			if vc < 0:
+				var arrays := mi.mesh.surface_get_arrays(si)
+				vc = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+				vcount_cache[vc_id] = vc
 			g["vcount"] = before + vc
 			var albedo := Color.WHITE
-			if m is StandardMaterial3D and not _live_mats.has(m.get_rid()):
+			if unify:
+				var rt: Color = g["rep_tint"]
+				var mt := _mat_tint(m)
+				albedo = Color(mt.r / maxf(rt.r, 0.001),
+					mt.g / maxf(rt.g, 0.001),
+					mt.b / maxf(rt.b, 0.001), 1.0)
+			elif m is StandardMaterial3D and not _live_mats.has(m.get_rid()):
 				albedo = (m as StandardMaterial3D).albedo_color
 			(g["ranges"] as Array).append([before, vc, albedo,
 				mi.has_meta("merged_vc")])
@@ -10833,6 +10693,11 @@ func _merge_subtree(root: Node3D, exclude: Array = []) -> void:
 		var merged := MeshInstance3D.new()
 		merged.mesh = final
 		merged.cast_shadow = g["cast"] as GeometryInstance3D.ShadowCastingSetting
+		if vis_end > 0.0:
+			merged.visibility_range_end = vis_end
+			merged.visibility_range_end_margin = 8.0
+			merged.visibility_range_fade_mode = \
+				GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		merged.set_meta("merged_vc", true)
 		root.add_child(merged)
 
@@ -10872,7 +10737,7 @@ func _merge_scene_static() -> void:
 	for st in staff:
 		if st.has("node"):
 			exclude.append(st["node"])
-	_merge_subtree(self, exclude)
+	_merge_subtree(self, exclude, true)
 
 # ---------- track ----------
 func _prefab_pts(lv: int) -> Array:
@@ -10996,7 +10861,7 @@ func _build_track_mesh() -> void:
 		ch.queue_free()
 	_build_track_mesh_into(track_root, curve, track_length, station_s,
 		lift_start_s, lift_top_s, c_lv[0], Vector3.ZERO, 0)
-	_merge_subtree(track_root)
+	_merge_subtree(track_root, [], true)
 
 func _build_track_mesh_into(parent: Node, c: Curve3D, length: float,
 		st_s: float, lf_a: float, lf_b: float, lv: int, offset: Vector3,
@@ -11289,11 +11154,11 @@ uniform vec4 bottom_color : source_color = vec4(0.60, 0.66, 0.78, 1.0);
 uniform vec4 rim_color : source_color = vec4(1.0, 0.90, 0.75, 1.0);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform float density = 0.90;
-uniform float puff_seed = 0.0;
-uniform float puff_radius = 6.0;
-uniform float puff_alpha = 1.0;
+// per-puff data baked into the merged cloud mesh (stage 2):
+// COLOR = (seed, radius, alpha, local_y_norm), UV = local_xz / radius
 varying vec3 lpos;
 varying vec3 wnormal;
+varying vec4 puff_data;
 float hash13(vec3 p) {
 	p = fract(p * 0.3183099 + vec3(0.1, 0.17, 0.13));
 	p *= 17.0;
@@ -11321,17 +11186,19 @@ float fbm(vec3 p) {
 	return v;
 }
 void vertex() {
-	lpos = VERTEX;
+	puff_data = COLOR;
+	lpos = vec3(UV.x * COLOR.g, (COLOR.a * 2.0 - 1.0) * COLOR.g,
+			UV.y * COLOR.g);
 	wnormal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
 	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	vec3 np = lpos * 0.65 + vec3(puff_seed * 17.0, puff_seed * 9.0,
-			puff_seed * 23.0);
+	vec3 np = lpos * 0.65 + vec3(puff_data.r * 17.0, puff_data.r * 9.0,
+			puff_data.r * 23.0);
 	float billow = fbm(np) * 0.75 + fbm(np * 2.7 + 4.7) * 0.35;
 	float core = pow(ndv, 0.9);
 	float a = smoothstep(0.02, 0.78, core * (0.55 + 0.80 * billow));
-	float h = clamp(lpos.y / puff_radius * 0.5 + 0.5, 0.0, 1.0);
+	float h = clamp(puff_data.a, 0.0, 1.0);
 	vec3 col = mix(bottom_color.rgb, top_color.rgb, pow(h, 1.25));
 	col *= 0.78 + 0.42 * billow;
 	float sun_face = clamp(dot(wnormal, normalize(sun_dir)) * 0.5 + 0.5,
@@ -11339,21 +11206,72 @@ void fragment() {
 	col = mix(col, col * rim_color.rgb * 1.25, pow(sun_face, 2.0) * 0.35);
 	col += rim_color.rgb * pow(1.0 - ndv, 3.0) * pow(sun_face, 3.0) * 0.35;
 	ALBEDO = col;
-	ALPHA = clamp(a * density * puff_alpha, 0.0, 1.0);
+	ALPHA = clamp(a * density * puff_data.b, 0.0, 1.0);
 }
 """
 
-func _cloud_puff_mat(seed_v: float, radius: float, alpha_v: float) -> ShaderMaterial:
+func _cloud_mat() -> ShaderMaterial:
+	# one shared cloud material for the merged puff mesh (stage 2);
+	# per-puff seed/radius/alpha live in vertex colours instead
 	if _cloud_shader == null:
 		_cloud_shader = Shader.new()
 		_cloud_shader.code = CLOUD_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = _cloud_shader
-	m.set_shader_parameter("puff_seed", seed_v)
-	m.set_shader_parameter("puff_radius", radius)
-	m.set_shader_parameter("puff_alpha", alpha_v)
 	cloud_mats.append(m)
 	return m
+
+func _build_clouds(puffs: Array) -> void:
+	# puffs: [pos, radius, seed, alpha]; merged into ONE mesh under
+	# cloud_root (which drifts as a whole), same ellipsoid shape and
+	# shader noise as the old per-puff spheres (stage 2)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var idx := PackedInt32Array()
+	var radial := 20
+	var rings := 12
+	for puff in puffs:
+		var pos: Vector3 = puff[0]
+		var radius: float = puff[1]
+		var seed_v: float = puff[2]
+		var alpha_v: float = puff[3]
+		var base := verts.size()
+		for ri in rings + 1:
+			var phi := PI * float(ri) / float(rings)
+			for si in radial + 1:
+				var theta := TAU * float(si) / float(radial)
+				var local := Vector3(sin(phi) * cos(theta), cos(phi),
+					sin(phi) * sin(theta)) * radius
+				verts.append(pos + Vector3(local.x * 1.7,
+					local.y * 0.38, local.z))
+				normals.append(Vector3(local.x / (1.7 * radius),
+					local.y / (0.38 * radius),
+					local.z / radius).normalized())
+				uvs.append(Vector2(local.x / radius, local.z / radius))
+				colors.append(Color(seed_v, radius, alpha_v,
+					local.y / radius * 0.5 + 0.5))
+		for ri in rings:
+			for si in radial:
+				var a0 := base + ri * (radial + 1) + si
+				var b0 := a0 + radial + 1
+				idx.append_array([a0, b0, a0 + 1, a0 + 1, b0, b0 + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _cloud_mat())
+	var mi := MeshInstance3D.new()
+	mi.name = "Clouds"
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cloud_root.add_child(mi)
 
 # ---------- sky (batch 65) ----------
 # Custom sky shader replacing ProceduralSkyMaterial: the old sky
@@ -11597,6 +11515,7 @@ func _build_environment() -> void:
 	add_child(cloud_root)
 	var cr := RandomNumberGenerator.new()
 	cr.seed = 20261215
+	var cloud_puffs: Array = []
 	for i in 14:
 		var cx := cr.randf_range(-150.0, 190.0)
 		var cz := cr.randf_range(-150.0, 90.0)
@@ -11607,11 +11526,10 @@ func _build_environment() -> void:
 			var puff_r := cr.randf_range(4.5, 9.0)
 			# seed/alpha from indices only: no extra RNG draws, so the
 			# cluster placement and drift stay exactly as before
-			var puff := spherem(cloud_root, puff_pos, puff_r,
-				_cloud_puff_mat(float(i * 7 + j) * 0.618,
-					puff_r, 0.82 + 0.18 * fmod(float(i * 13 + j * 7) * 0.37, 1.0)),
-				Vector3(1.7, 0.38, 1.0))
-			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cloud_puffs.append([puff_pos, puff_r,
+				float(i * 7 + j) * 0.618,
+				0.82 + 0.18 * fmod(float(i * 13 + j * 7) * 0.37, 1.0)])
+	_build_clouds(cloud_puffs)
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
@@ -11699,22 +11617,37 @@ func _build_environment() -> void:
 	boxm(self, Vector3(66.5, 0.035, 11.0), Vector3(4.4, 0.05, 24.5), MATS["sandstone"])
 	boxm(self, Vector3(40.5, 0.035, 8.0), Vector3(3.6, 0.05, 30.0), MATS["sandstone"])
 	_build_horizon()  # far disc + tree lines hide the slab edge (66)
+	_boot_mark("env/horizon")
 	_build_park()
+	_boot_mark("env/park")
 	_build_ruins()
+	_boot_mark("env/ruins")
 	_build_ferris()
+	_boot_mark("env/ferris")
 	_build_fence()
+	_boot_mark("env/fence")
 	_build_trees()
+	_boot_mark("env/trees")
 	_build_queue()
+	_boot_mark("env/queue")
 	_build_shop_exit()
+	_boot_mark("env/shop_exit")
 	_build_rain()
+	_boot_mark("env/rain")
 	_build_snow()
+	_boot_mark("env/snow")
 	_build_kenney_nature()
+	_boot_mark("env/kenney")
 	_build_grass_blades()
+	_boot_mark("env/grass")
 	_build_path_edges()
+	_boot_mark("env/path_edges")
 	if not geometry_merge_enabled:
 		_build_pc_detail()
 	_build_tree_bases()  # after detail trees so their bases count too
+	_boot_mark("env/tree_bases")
 	_build_prop_bases()  # batch 73: hedge/bench/lantern ground rings
+	_boot_mark("env/prop_bases")
 
 func _grass_blade_mesh() -> ArrayMesh:
 	# one tuft: 9 tapered, bent blades fanning from a point.
@@ -11826,6 +11759,10 @@ void fragment() {
 	var density := clampf(float(_quality_settings()["detail_density"]), 0.6, 1.35)
 	if geometry_merge_enabled:
 		density *= 0.55
+	if OS.has_feature("web") or web_quality_forced:
+		# stage 2: Web (OpenGL compatibility) draws a thinner
+		# grass carpet; the colour patches underneath carry the look
+		density *= 0.7
 	var r := RandomNumberGenerator.new()
 	r.seed = 20261218
 	var spots: Array = []  # [pos, scale]
@@ -12069,6 +12006,8 @@ func _build_path_edges() -> void:
 	curb_node.name = "PathCurbs"
 	curb_node.multimesh = cmm
 	curb_node.material_override = MATS["curb_stone"]
+	if geometry_merge_enabled:
+		curb_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	curb_node.custom_aabb = AABB(Vector3(-55, -1, -12),
 			Vector3(130, 3, 45))
 	add_child(curb_node)
@@ -12117,6 +12056,8 @@ void fragment() {
 			0.6, 1.35)
 	if geometry_merge_enabled:
 		density *= 0.55
+	if OS.has_feature("web") or web_quality_forced:
+		density *= 0.7
 	var palette := [Color(0.62, 0.30, 0.10), Color(0.74, 0.42, 0.12),
 			Color(0.80, 0.55, 0.16), Color(0.55, 0.22, 0.10),
 			Color(0.68, 0.48, 0.20), Color(0.48, 0.34, 0.14),
@@ -12892,7 +12833,7 @@ func _build_ferris() -> void:
 		boxm(cab, Vector3(0, 0.05, 0), Vector3(1.94, 0.55, 1.74), MATS["ferris_glass"])
 		boxm(cab, Vector3(0, 0.48, 0), Vector3(2.1, 0.14, 1.9), MATS["ferris_roof"])
 
-	_merge_subtree(ferris_wheel)
+	_merge_subtree(ferris_wheel, [], true)
 
 func _fence_run(p1: Vector3, p2: Vector3) -> void:
 	# park-style timber fence: posts + two rails; the thin rails
@@ -13563,7 +13504,7 @@ func _gate_leaf(hinge_x: float, dir_sign: float, z: float = GATE_Z, side: float 
 		cylm(pivot, Vector3(0, hy, 0), 0.055, 0.055, 0.20, MATS["steel_dark"])
 	boxm(pivot, Vector3(dir_sign * (lw - 0.14), 0.78, 0.045), Vector3(0.16, 0.24, 0.025), MATS["steel_dark"])
 	gate_pivots.append({"pivot": pivot, "sign": -dir_sign * side, "side": side})
-	_merge_subtree(pivot)
+	_merge_subtree(pivot, [], true, 90.0)
 
 func _build_air_gates(side: float = 1.0) -> void:
 	# Air gates exist ONLY in front of cars that actually run: the
@@ -13607,7 +13548,7 @@ func _build_air_gates(side: float = 1.0) -> void:
 		var excl: Array = []
 		for g in gate_pivots:
 			excl.append(g["pivot"])
-		_merge_subtree(root, excl)
+		_merge_subtree(root, excl, true)
 
 # ---------- themed set dressing ----------
 func _crate(pos: Vector3, sc := 0.62, rot_y := 0.0) -> void:
@@ -14328,7 +14269,7 @@ func _build_station() -> void:
 				cylm(lane, Vector3(lx, PLATFORM_Y + 0.03, qz), 0.16, 0.18, 0.06, MATS["stone_dark"])
 		lane.visible = up_extra_car or (ci >= 1 and ci <= 4)
 		gate_lane_roots.append([lane, ci])
-		_merge_subtree(lane)
+		_merge_subtree(lane, [], true, 90.0)
 	# expedition stores corner: crates, barrels, rope
 	# crates tucked into the far west corner, clear of the ramp walkway
 	_crate(Vector3(-12.6, PLATFORM_Y, 3.1), 0.78, 0.2)
@@ -14437,6 +14378,8 @@ func _build_panel() -> void:
 		cylm(root, bp, d[2] + 0.035, d[2] + 0.045, 0.04, MATS["black"], Vector3(slope, 0, 0), 22)
 		var bm := _plastic_glass_mat(0.0, d[3], 0.19 + bp.x * 0.9, 0.15)
 		var btn := cylm(root, bp + normal * 0.045, d[2], d[2] * 1.06, 0.075, bm, Vector3(slope, 0, 0), 22)
+		if geometry_merge_enabled:
+			btn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_panel_label(root, bp + basis * Vector3(0, 0.02, -0.16), d[4], 16, Color(0.95, 0.95, 0.92), slope, d[5], 0.40)
 		_mark_live(bm)
 		panel_buttons[d[0]] = {"pos": PANEL_POS + bp + normal * 0.08, "base": btn.position,
@@ -14674,10 +14617,10 @@ func _build_bicycle() -> void:
 	boxm(self, Vector3(18.2, 1.16, -1.8), Vector3(1.3, 0.12, 1.3), wood)
 	_wheel(self, housing_top + Vector3(0, 0.05, 0), 0.24, MATS["iron_sprocket"], MATS["bronze_dark"])
 	_lantern_post(Vector3(9.78, PLATFORM_Y, 4.05), 2.3)
-	_merge_subtree(crank_node, pedal_nodes)
-	_merge_subtree(drum_node)
+	_merge_subtree(crank_node, pedal_nodes, true, 90.0)
+	_merge_subtree(drum_node, [], true, 90.0)
 	for pedal in pedal_nodes:
-		_merge_subtree(pedal)
+		_merge_subtree(pedal, [], true, 90.0)
 	# player avatar (staff uniform + cap), shown only while pedalling
 	avatar = _make_person(Color(0.22, 0.64, 0.60), Color(0.46, 0.36, 0.26),
 		Color(0.94, 0.74, 0.58), Color(0.14, 0.11, 0.09), 2, 1.0)
@@ -14789,7 +14732,7 @@ func _build_stage2_props() -> void:
 	_chain_run(self, Vector3(11.55, PLATFORM_Y + 0.95, 4.55),
 		BIKE_POS + Vector3(0.05, 0.92, -0.68))
 	motor_node.visible = false
-	_merge_subtree(motor_node)
+	_merge_subtree(motor_node, [], true)
 	# ride-photo camera on a tripod by the drop, with a flash unit
 	var cam_pos := Vector3(6.1, 0, -18.9)
 	for leg_a in [0.0, 2.1, 4.2]:
@@ -15684,7 +15627,7 @@ func _refresh_car_bodies(slot := -1) -> void:
 			root.remove_child(ch)
 			ch.queue_free()
 		_build_car_body(root, int(e["ci"]), int(e["slot"]), e["paint"])
-		_merge_subtree(root)
+		_merge_subtree(root, [], true)
 
 func _build_train() -> void:
 	car_paint_mats = [[], []]
@@ -15722,7 +15665,7 @@ func _build_one_train(car_list: Array, bar_list: Array, slot: int) -> void:
 		car_body_entries.append({"root": body_root, "ci": ci, "slot": slot,
 			"paint": paint})
 		_build_car_body(body_root, ci, slot, paint)
-		_merge_subtree(body_root)
+		_merge_subtree(body_root, [], true)
 		# per-seat ratcheting lap bars + indicator lamps.
 		# Pivot shaft low at the front of the seat base (below the seat
 		# front edge, ahead of the rider's shins); arms rise beside the
@@ -15798,9 +15741,9 @@ func _build_one_train(car_list: Array, bar_list: Array, slot: int) -> void:
 			_mark_live(lamp_mat)
 			# merge the bar's own parts (ratchet teeth etc.) into a few
 			# meshes so Web stays under the visible-instance limit
-			_merge_subtree(pivot)
+			_merge_subtree(pivot, [], true, 90.0)
 
-		_merge_subtree(car, car_bar_pivots + [body_root])
+		_merge_subtree(car, car_bar_pivots + [body_root], true)
 
 func _joint(parent: Node, pos: Vector3) -> Node3D:
 	var j := Node3D.new()
@@ -17859,7 +17802,7 @@ func _c2_gate_leaf(hinge: Vector3, dir_sign: float, side: float) -> void:
 		cylm(pivot, Vector3(dir_sign * (0.20 + i * 0.19), 0.61, 0), 0.028, 0.028, 0.94,
 			MATS["bamboo"], Vector3.ZERO, 8)
 	c2_gate_pivots.append({"pivot": pivot, "sign": -dir_sign * side, "side": side})
-	_merge_subtree(pivot)
+	_merge_subtree(pivot, [], true, 90.0)
 
 func _build_c2() -> void:
 	# drop old name-sign registrations for slot 1 (their nodes are rebuilt)
@@ -18021,7 +17964,7 @@ func _build_c2() -> void:
 		if int(e["slot"]) == 1:
 			c2_exclude.append(e["node"])
 	_build_c2_post_bases()  # batch 77 post-foot rings
-	_merge_subtree(c2_root, c2_exclude)
+	_merge_subtree(c2_root, c2_exclude, true)
 	_place_c2_train()
 
 func _crate_at(parent: Node, pos: Vector3) -> void:
@@ -19323,8 +19266,10 @@ func _synth_loop_noise(kind: String) -> AudioStreamWAV:
 		s[i] = s[i] * wgt + s[n - fade + i] * (1.0 - wgt)
 	return _wav_from_samples(s, rate, true)
 
-func _synth_song(bpm: float, chords: Array, melody: Array, wave: int) -> AudioStreamWAV:
+func _synth_song_notes(bpm: float, chords: Array, melody: Array,
+		wave: int) -> Array:
 	# chords: per bar [root_midi, [intervals]]; melody: [midi, beat, beats]
+	# returns [notes, total_seconds]
 	var beat := 60.0 / bpm
 	var total := beat * 4.0 * chords.size()
 	var notes: Array = []
@@ -19341,7 +19286,147 @@ func _synth_song(bpm: float, chords: Array, melody: Array, wave: int) -> AudioSt
 			notes.append([_midi_hz(root + 12 + iv2), t0 + beat * (0.5 + k), beat * 0.45, 0.04, 0])
 	for m in melody:
 		notes.append([_midi_hz(int(m[0])), float(m[1]) * beat, float(m[2]) * beat * 0.96, 0.16, wave])
-	return _synth_tones(notes, total, BGM_RATE, true)
+	return [notes, total]
+
+# BGM synthesis used to run inside _build_audio and cost ~1.4s of boot
+# (three long songs, sample by sample in GDScript). It now runs as a
+# sliced job from _process after boot: a few ms per frame, track by
+# track, and playback starts as soon as the wanted track is ready.
+# Only the harmonic waves the songs use (0/1/2/4/5/8) are supported;
+# the per-sample maths matches _synth_tones.
+func _bgm_job_begin(idx: int) -> Dictionary:
+	var spec: Array = bgm_specs[idx]
+	var built := _synth_song_notes(float(spec[0]), spec[1], spec[2],
+		int(spec[3]))
+	var notes: Array = built[0]
+	var total := float(built[1])
+	var n := int(total * BGM_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	return {"idx": idx, "notes": notes, "n": n, "buf": buf,
+		"note_i": 0, "i": 0, "phase": 0, "ci": 0,
+		"data": PackedByteArray()}
+
+func _bgm_job_step(job: Dictionary, deadline_usec: int) -> bool:
+	var rate := BGM_RATE
+	var n: int = job["n"]
+	var buf: PackedFloat32Array = job["buf"]
+	while Time.get_ticks_usec() < deadline_usec:
+		match int(job["phase"]):
+			0:  # notes, one note at a time in sample chunks
+				var notes: Array = job["notes"]
+				if int(job["note_i"]) >= notes.size():
+					job["phase"] = 1
+					continue
+				var note: Array = notes[int(job["note_i"])]
+				var freq := float(note[0])
+				var start := int(float(note[1]) * rate)
+				var dur := int(float(note[2]) * rate)
+				var gain := float(note[3])
+				var wave := int(note[4]) if note.size() > 4 else 0
+				if start >= n or dur <= 0:
+					job["note_i"] = int(job["note_i"]) + 1
+					job["i"] = 0
+					continue
+				dur = mini(dur, n - start)
+				var attack := maxi(1, int(0.008 * rate))
+				var release := maxi(1, int(0.05 * rate))
+				if wave == 8:  # pad
+					attack = maxi(1, int(0.30 * rate))
+					release = maxi(1, int(0.30 * rate))
+				var m2 := 0.0
+				var a2 := 0.0
+				var m3 := 0.0
+				var a3 := 0.0
+				match wave:
+					1: m2 = 3.0; a2 = 0.20
+					2: m2 = 3.0; a2 = 0.30; m3 = 5.0; a3 = 0.10
+					4: m2 = 2.76; a2 = 0.38; m3 = 5.40; a3 = 0.14
+					5: m2 = 2.0; a2 = 0.35; m3 = 3.0; a3 = 0.15
+				var step := TAU * freq / rate
+				var i: int = job["i"]
+				var i_end := mini(dur, i + 8192)
+				while i < i_end:
+					var env := minf(1.0, float(i) / attack) \
+						* minf(1.0, float(dur - i) / release)
+					var ph := step * float(i)
+					var v := sin(ph)
+					if a2 != 0.0:
+						v += a2 * sin(ph * m2)
+					if a3 != 0.0:
+						v += a3 * sin(ph * m3)
+					if wave == 4:
+						env *= exp(-3.0 * float(i) / rate)
+					buf[start + i] += v * gain * env
+					i += 1
+				job["i"] = i
+				if i >= dur:
+					job["note_i"] = int(job["note_i"]) + 1
+					job["i"] = 0
+			1:  # clamp + loop crossfade
+				var ci: int = job["ci"]
+				var c_end := mini(n, ci + 65536)
+				while ci < c_end:
+					buf[ci] = clampf(buf[ci], -0.92, 0.92)
+					ci += 1
+				job["ci"] = ci
+				if ci >= n:
+					if n > rate / 5:
+						var fade := rate / 10
+						for k in fade:
+							var wgt := float(k) / float(fade)
+							buf[k] = buf[k] * wgt \
+								+ buf[n - fade + k] * (1.0 - wgt)
+					var data: PackedByteArray = job["data"]
+					data.resize(n * 2)
+					job["data"] = data
+					job["ci"] = 0
+					job["phase"] = 2
+			2:  # encode 16-bit
+				var data: PackedByteArray = job["data"]
+				var ci2: int = job["ci"]
+				var c_end2 := mini(n, ci2 + 65536)
+				while ci2 < c_end2:
+					data.encode_s16(ci2 * 2,
+						int(clampf(buf[ci2], -1.0, 1.0) * 32767.0))
+					ci2 += 1
+				job["ci"] = ci2
+				job["data"] = data
+				if ci2 >= n:
+					job["buf"] = buf
+					return true
+	job["buf"] = buf
+	return false
+
+func _update_bgm_deferred() -> void:
+	if not audio_ready or shot_mode > 0 or bgm_specs.is_empty():
+		return
+	if bgm_job.is_empty():
+		if bgm_next_job >= bgm_specs.size():
+			return
+		bgm_job = _bgm_job_begin(bgm_next_job)
+		bgm_next_job += 1
+	var deadline := Time.get_ticks_usec() + 6000  # ~6ms per frame
+	if _bgm_job_step(bgm_job, deadline):
+		var idx: int = bgm_job["idx"]
+		var w := AudioStreamWAV.new()
+		w.format = AudioStreamWAV.FORMAT_16_BITS
+		w.mix_rate = BGM_RATE
+		w.stereo = false
+		w.data = bgm_job["data"]
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = int(bgm_job["n"])
+		bgm_streams[idx] = w
+		bgm_job = {}
+		print("[audio] bgm %d ready (deferred, total %dms)" % [
+			idx, Time.get_ticks_msec() - boot_t0])
+		if bgm_want == idx:
+			if bgm_player.playing and idx != bgm_index:
+				bgm_fading = -1  # rotate into it via _update_audio
+			elif not bgm_player.playing:
+				_start_bgm(idx)
+			bgm_want = -1
 
 func _build_audio() -> void:
 	var t0 := Time.get_ticks_msec()
@@ -19381,35 +19466,39 @@ func _build_audio() -> void:
 		"bar_rattle": _synth_tones([[0, 0.0, 0.05, 0.26, 7], [0, 0.07, 0.05, 0.22, 7],
 			[0, 0.14, 0.07, 0.18, 7], [340, 0.02, 0.16, 0.10, 2]], 0.28),
 	}
+	_boot_mark("audio/sfx")
 	loop_streams = {
 		"run": _synth_loop_noise("run"),
 		"lift": _synth_loop_noise("lift"),
 		"motor": _synth_loop_noise("motor"),
 	}
+	_boot_mark("audio/loops")
 	var maj := [0, 4, 7]
 	var minr := [0, 3, 7]
-	bgm_streams = [
-		_synth_song(112.0,
+	bgm_specs = [
+		[112.0,
 			[[60, maj], [65, maj], [60, maj], [67, maj], [60, maj], [65, maj], [67, maj], [60, maj]],
 			[[76, 0, 1], [79, 1, 1], [84, 2, 1.5], [83, 3.5, 0.5], [81, 4, 1.5], [79, 5.5, 0.5],
 				[77, 6, 1], [76, 7, 1], [74, 8, 1], [76, 9, 1], [79, 10, 2], [81, 12, 1],
 				[79, 13, 1], [78, 14, 1], [79, 15, 1], [76, 16, 1], [79, 17, 1], [84, 18, 1.5],
 				[83, 19.5, 0.5], [81, 20, 1], [84, 21, 1], [83, 22, 1], [81, 23, 1],
-				[79, 24, 1.5], [77, 25.5, 0.5], [76, 26, 1], [74, 27, 1], [72, 28, 3.5]], 1),
-		_synth_song(96.0,
+				[79, 24, 1.5], [77, 25.5, 0.5], [76, 26, 1], [74, 27, 1], [72, 28, 3.5]], 1],
+		[96.0,
 			[[65, maj], [62, minr], [58, maj], [60, maj], [65, maj], [62, minr], [60, maj], [65, maj]],
 			[[77, 0, 1], [81, 1, 1], [84, 2, 2], [86, 4, 1], [84, 5, 1], [81, 6, 2],
 				[79, 8, 1], [81, 9, 1], [82, 10, 2], [81, 12, 1], [79, 13, 1], [77, 14, 2],
 				[77, 16, 1], [81, 17, 1], [84, 18, 1], [86, 19, 1], [89, 20, 2], [86, 22, 1],
 				[84, 23, 1], [86, 24, 1.5], [84, 25.5, 0.5], [81, 26, 1], [79, 27, 1],
-				[77, 28, 3.5]], 4),
-		_synth_song(84.0,
+				[77, 28, 3.5]], 4],
+		[84.0,
 			[[57, minr], [53, maj], [60, maj], [55, maj], [57, minr], [53, maj], [52, maj], [57, minr]],
 			[[76, 0, 2], [72, 2, 1], [74, 3, 1], [77, 4, 2], [76, 6, 2], [79, 8, 2],
 				[76, 10, 1], [74, 11, 1], [74, 12, 2], [71, 14, 2], [72, 16, 2], [76, 18, 2],
 				[77, 20, 1], [76, 21, 1], [74, 22, 2], [76, 24, 2], [71, 26, 1], [68, 27, 1],
-				[69, 28, 3.5]], 1),
+				[69, 28, 3.5]], 1],
 	]
+	bgm_streams = [null, null, null]  # synthesised after boot (sliced)
+	_boot_mark("audio/bgm")
 	bgm_durations = [32.0 * 60.0 / 112.0, 32.0 * 60.0 / 96.0, 32.0 * 60.0 / 84.0]
 	for i in 10:
 		var p := AudioStreamPlayer.new()
@@ -19529,9 +19618,10 @@ func _set_renderer(pref: String) -> void:
 # safe side; desktop is free to reach ultra. Manual choice always wins
 # (density/texture increases apply on restart, everything else live).
 func _quality_settings(tier := "") -> Dictionary:
+	var q: Dictionary
 	match tier if tier != "" else quality_tier:
 		"low":
-			return {"scale": 0.65, "fps": 30, "camera_far": 300.0,
+			q = {"scale": 0.65, "fps": 30, "camera_far": 300.0,
 				"fog_begin": 34.0, "fog_end": 175.0, "shadow_distance": 95.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_ORTHOGONAL,
 				"shadow_blur": 0.7, "shadow_angular": 0.8, "shadows": true,
@@ -19540,7 +19630,7 @@ func _quality_settings(tier := "") -> Dictionary:
 				"ssao": false, "ssao_intensity": 0.0, "ssil": false,
 				"volumetric_fog": false, "mipmap_bias": 0.25}
 		"high":
-			return {"scale": 1.0, "fps": 120, "camera_far": 700.0,
+			q = {"scale": 1.0, "fps": 120, "camera_far": 700.0,
 				"fog_begin": 55.0, "fog_end": 310.0, "shadow_distance": 220.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 				"shadow_blur": 1.15, "shadow_angular": 0.45, "shadows": true,
@@ -19549,7 +19639,7 @@ func _quality_settings(tier := "") -> Dictionary:
 				"ssao": true, "ssao_intensity": 1.15, "ssil": true,
 				"volumetric_fog": true, "mipmap_bias": -0.35}
 		"ultra":
-			return {"scale": 1.25, "fps": 0, "camera_far": 900.0,
+			q = {"scale": 1.25, "fps": 0, "camera_far": 900.0,
 				"fog_begin": 68.0, "fog_end": 400.0, "shadow_distance": 300.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 				"shadow_blur": 1.35, "shadow_angular": 0.35, "shadows": true,
@@ -19558,7 +19648,7 @@ func _quality_settings(tier := "") -> Dictionary:
 				"ssao": true, "ssao_intensity": 1.45, "ssil": true,
 				"volumetric_fog": true, "mipmap_bias": -0.55}
 		_:  # medium
-			return {"scale": 0.82, "fps": 60, "camera_far": 480.0,
+			q = {"scale": 0.82, "fps": 60, "camera_far": 480.0,
 				"fog_begin": 46.0, "fog_end": 245.0, "shadow_distance": 155.0,
 				"shadow_mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 				"shadow_blur": 0.95, "shadow_angular": 0.6, "shadows": true,
@@ -19566,6 +19656,20 @@ func _quality_settings(tier := "") -> Dictionary:
 				"msaa": Viewport.MSAA_2X, "glow": true,
 				"ssao": true, "ssao_intensity": 0.85, "ssil": false,
 				"volumetric_fog": false, "mipmap_bias": -0.1}
+	# Web tier (stage 0, 2026-12-24): the Compatibility renderer pays
+	# full price for MSAA, glow and multi-split shadows, and the web
+	# auto cap is medium, so cap those three on web whatever tier was
+	# picked. Density/texture/scale stay as the tier says; desktop
+	# (native) settings are untouched.
+	if OS.has_feature("web") or web_quality_forced:
+		q["msaa"] = Viewport.MSAA_DISABLED
+		q["glow"] = false
+		q["shadow_mode"] = DirectionalLight3D.SHADOW_ORTHOGONAL
+		q["shadow_distance"] = minf(float(q["shadow_distance"]), 120.0)
+		q["ssao"] = false
+		q["ssil"] = false
+		q["volumetric_fog"] = false
+	return q
 
 func _tier_rank(tier: String) -> int:
 	return ["low", "medium", "high", "ultra"].find(tier)
@@ -19840,14 +19944,22 @@ func _start_bgm(idx: int) -> void:
 	if not audio_ready or bgm_streams.is_empty():
 		return
 	bgm_index = idx % bgm_streams.size()
+	if bgm_streams[bgm_index] == null:
+		bgm_want = bgm_index  # starts from _update_bgm_deferred
+		return
 	bgm_player.stream = bgm_streams[bgm_index]
 	bgm_player.volume_db = -15.0
 	bgm_fading = 0
 	bgm_timer = bgm_durations[bgm_index] * 2.0 + randf_range(0.0, 8.0)
 	bgm_player.play()
+	print("[audio] bgm %d playing" % bgm_index)
 
 func _next_bgm() -> void:
 	if not audio_ready:
+		return
+	var target := (bgm_index + 1) % maxi(1, bgm_streams.size())
+	if bgm_streams[target] == null:
+		bgm_want = target  # fade starts once it is synthesised
 		return
 	bgm_fading = -1  # fade out, then swap in _update_audio
 
@@ -23882,6 +23994,12 @@ func _advance_person_manual(p: Dictionary, delta: float,
 
 # ---------- update ----------
 func _process(delta: float) -> void:
+	if not boot_done:
+		return
+	_update_bgm_deferred()
+	if not boot_first_frame_done:
+		boot_first_frame_done = true
+		_boot_mark("first_process")
 	_update_daylight()
 	if ferris_wheel:
 		ferris_wheel.rotation.z += delta * 0.05
@@ -24384,6 +24502,8 @@ func _update_player(delta: float) -> void:
 	camera.rotation = Vector3(pitch, yaw, 0)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not boot_done:
+		return
 	if shot_mode > 0 or autotest or movie_mode:
 		return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
