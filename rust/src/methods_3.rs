@@ -126,7 +126,7 @@ impl Main {
 	self.boxm(V::from((badge).clone()), V::from(Vector3::new(gd_f32(0.17), gd_f32(1.34), gd_f32(0.215))), V::from(Vector3::new(gd_f32(0.13), gd_f32(0.17), gd_f32(0.03))), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
 	self.boxm(V::from((badge).clone()), V::from(Vector3::new(gd_f32(0.17), gd_f32(1.34), gd_f32(0.235))), V::from(Vector3::new(gd_f32(0.09), gd_f32(0.05), gd_f32(0.015))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO));
 	badge = badge.set_prop("visible", V::from((false).clone()));
-	self._merge_subtree(V::from((badge).clone()), V::nil());
+	self._merge_subtree(V::from((badge).clone()), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
 	g = g.set_idx(V::from("badge"), V::from((badge).clone()));
 	self._attach_guest_items(V::from((g).clone()), V::from((idx).clone()));
 	self.passengers.callm("append", vec![V::from((g).clone())]);
@@ -152,7 +152,7 @@ impl Main {
 	self.boxm(V::from((bag).clone()), V::from(Vector3::new(gd_f32(-0.38), gd_f32(0.86), gd_f32(0.14))), V::from(Vector3::new(gd_f32(0.16), gd_f32(0.05), gd_f32(0.04))), V::from((unsafe { &mut *__sp })._hand_item_mat(V::from(1), V::from(Color::from_rgb(gd_f32(0.52), gd_f32(0.40), gd_f32(0.24))), V::from(0.0), V::from(0.0))), V::from(Vector3::ZERO));
 	self.boxm(V::from((bag).clone()), V::from(Vector3::new(gd_f32(-0.38), gd_f32(0.70), gd_f32(0.235))), V::from(Vector3::new(gd_f32(0.17), gd_f32(0.13), gd_f32(0.02))), V::from((unsafe { &mut *__sp })._hand_item_mat(V::from(2), V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.90), gd_f32(0.82))), V::nil(), V::nil())), V::from(Vector3::ZERO));
 	bag = bag.set_prop("visible", V::from((false).clone()));
-	self._merge_subtree(V::from((bag).clone()), V::nil());
+	self._merge_subtree(V::from((bag).clone()), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
 	g = g.set_idx(V::from("bag"), V::from((bag).clone()));
 	
 ;V::nil()
@@ -487,7 +487,7 @@ impl Main {
 	let mut off: V = V::from((if slot == 1 { V::from(C2_OFFSET()) } else { V::from(Vector3::ZERO) }));
 	let mut wp: V = V::from(V::array(vec![]));
 	if g.idx(V::from("phase")) == "staged" || g.callm("get", vec![V::from("dest"), V::from("")]) == "stage" {
-		wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(cx), gd_f32(PLATFORM_Y()), gd_f32(3.55 + off.prop("z")))))]);
+		wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(cx.clone()), gd_f32(PLATFORM_Y()), gd_f32(3.55 + off.prop("z")))))]);
 		return V::from((wp).clone());
 	}
 	let mut path: V = V::from((if gd_truthy(g.idx(V::from("priority"))) { V::from(self._fastpass_path(V::from((slot).clone()))) } else { V::from(self._queue_path(V::from((slot).clone()))) }));
@@ -500,7 +500,7 @@ impl Main {
 		acc += seg;
 	}
 	wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32((cx).clone()), gd_f32(PLATFORM_Y()), gd_f32(4.15 + off.prop("z")))))]);
-	wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(cx), gd_f32(PLATFORM_Y()), gd_f32(3.55 + off.prop("z")))))]);
+	wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(cx.clone()), gd_f32(PLATFORM_Y()), gd_f32(3.55 + off.prop("z")))))]);
 	return V::from((wp).clone());
 		V::nil()
 	
@@ -525,7 +525,7 @@ impl Main {
 		let mut wp: V = V::from(self._guest_approach_wp(V::from((g).clone()), V::from((slot).clone()), V::from((cx).clone())));
 		// single file in front of the gate: first guest at the gate,
 		// second directly behind (never side by side)
-		wp = wp.set_idx(V::from(wp.callm("size", vec![]) - 1), V::from(V::from(Vector3::new(gd_f32(cx), gd_f32(PLATFORM_Y()), gd_f32(((if seat % 2 == 0 { V::from(1.80) } else { V::from(2.70) })) + off.prop("z"))))));
+		wp = wp.set_idx(V::from(wp.callm("size", vec![]) - 1), V::from(V::from(Vector3::new(gd_f32(cx.clone()), gd_f32(PLATFORM_Y()), gd_f32(((if seat % 2 == 0 { V::from(1.80) } else { V::from(2.70) })) + off.prop("z"))))));
 		g = g.set_idx(V::from("phase"), V::from("walk"));
 		g = g.set_idx(V::from("dest"), V::from("stage"));
 		g = g.set_idx(V::from("wp"), V::from((wp).clone()));
@@ -886,26 +886,27 @@ impl Main {
 	if !matches!(slot.0.get_type(), VariantType::INT | VariantType::FLOAT) { slot = V::from(0i64); } // gd-default
 	g = g.set_idx(V::from("phase"), V::from("walk"));
 	g = g.set_idx(V::from("dest"), V::from("gone"));
-	// back out along the queue to the entrance, then to the promenade
-	let mut path: V = V::from(self._queue_path(V::from((slot).clone())));
+	// back out along the guest's own lane to its entrance, then to
+	// the promenade (priority guests leave via the VIP lane)
+	let mut path: V = V::from((if gd_truthy(g.callm("get", vec![V::from("priority"), V::from(false)])) { V::from(self._fastpass_path(V::from((slot).clone()))) } else { V::from(self._queue_path(V::from((slot).clone()))) }));
 	let mut wp: V = V::from(V::array(vec![]));
 	let mut acc: V = V::from(0.0);
 	let mut pts: V = V::from(V::array(vec![]));
 	for mut j in gd_range(vec![V::from(path.callm("size", vec![]) - 1)]) {
 		pts.callm("append", vec![V::from(V::array(vec![V::from((acc).clone()), V::from(path.idx(V::from((j).clone())))]))]);
-		acc += path.idx(V::from((j).clone())).callm("distance_to", vec![V::from(path.idx(V::from(j + 1)))]);
+		acc += path.idx(V::from(((j)).clone())).callm("distance_to", vec![V::from(path.idx(V::from((j).clone() + 1)))]);
 	}
 	pts.callm("reverse", vec![]);
-	for mut e in gd_iter(V::from((pts).clone())) {
+	for mut e in gd_iter(V::from(pts)) {
 		if e.idx(V::from(0)) < g.idx(V::from("queue_d")) - 0.2 {
 			wp.callm("append", vec![V::from(e.idx(V::from(1)))]);
 		}
 	}
-	wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(0), gd_f32(21.5))) + ((if slot == 1 { V::from(C2_OFFSET()) } else { V::from(Vector3::ZERO) })))]);
+	wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32((if gd_truthy(g.callm("get", vec![V::from("priority"), V::from(false)])) { V::from(12.6) } else { V::from(12.8) })), gd_f32(0), gd_f32(21.5))) + ((if ((slot)).clone() == 1 { V::from(C2_OFFSET()) } else { V::from(Vector3::ZERO) })))]);
 	if slot == 1 {
 		wp.callm("append", vec![V::from(V::from(Vector3::new(gd_f32(66.5), gd_f32(0), gd_f32(21.5))))]);
 	}
-	g = g.set_idx(V::from("wp"), V::from((wp).clone()));
+	g = g.set_idx(V::from("wp"), V::from(wp));
 	
 ;V::nil()
 }
@@ -1004,8 +1005,9 @@ impl Main {
 }
 	pub fn _cycle_coaster_name(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
-	let mut idx: V = V::from(NAME_PRESETS().callm("find", vec![V::from(self.c_name.idx(V::from((slot).clone())))]));
-	self._set_coaster_name(V::from((slot).clone()), V::from(NAME_PRESETS().idx(V::from((idx + 1) % NAME_PRESETS().callm("size", vec![])))));
+	let mut presets: V = V::from(self._theme_def(V::from(self.c_theme.idx(V::from((slot).clone())))).callm("get", vec![V::from("names"), V::from(NAME_PRESETS())]));
+	let mut idx: V = V::from(presets.callm("find", vec![V::from(self.c_name.idx(V::from(((slot)).clone())))]));
+	self._set_coaster_name(V::from((slot).clone()), V::from(str_(V::from(presets.idx(V::from((idx + 1) % presets.callm("size", vec![])))))));
 	
 ;V::nil()
 }
@@ -1029,9 +1031,22 @@ impl Main {
 			for mut m in gd_iter(V::from(self.car_paint_mats.idx(V::from((slot).clone())))) {
 				if gd_truthy(is_type(&m, "ShaderMaterial")) {
 					(m).callm("set_shader_parameter", vec![V::from("tint"), V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone())))))]);
-					m.callm("set_meta", vec![V::from("base_tint"), V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone())))))]);
+					m.callm("set_meta", vec![V::from("base_tint"), V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from(((slot)).clone())))))]);
 				} else {
-				(m).set_prop("albedo_color", V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))));
+					(m).set_prop("albedo_color", V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from(((slot)).clone()))))));
+				}
+			}
+		}
+	}
+	for mut slot2 in gd_iter((gd_i64(0)..gd_i64(2))) {
+		if slot2 < self.car_paint2_mats.callm("size", vec![]) {
+			let mut accent_col: V = V::from((if self.c_car_color2.idx(V::from((slot2).clone())) >= 0 { V::from(DECOR_COLORS().idx(V::from(self.c_car_color2.idx(V::from((slot2).clone()))))) } else { V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from(((slot2)).clone()))))) }));
+			for mut m2 in gd_iter(V::from(self.car_paint2_mats.idx(V::from(((slot2)).clone())))) {
+				if gd_truthy(is_type(&m2, "ShaderMaterial")) {
+					(m2).callm("set_shader_parameter", vec![V::from("tint"), V::from((accent_col).clone())]);
+					m2.callm("set_meta", vec![V::from("base_tint"), V::from((accent_col).clone())]);
+				} else {
+					(m2).set_prop("albedo_color", V::from(((accent_col)).clone()));
 				}
 			}
 		}
@@ -1041,7 +1056,7 @@ impl Main {
 }
 	pub fn _decor_defs(&mut self) -> V {
 	let __sp = self as *mut Self;
-	return V::from(V::array(vec![V::from(gd_dict(vec![(V::from(("id")), V::from(("statue"))), (V::from(("name")), V::from((self._t(V::from("石像"), V::from("Statue"))))), (V::from(("price")), V::from((600))), (V::from(("score")), V::from((3.0))), (V::from(("desc")), V::from((self._t(V::from("遺跡の守り神の石像"), V::from("Guardian statue of the ruins")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("torch"))), (V::from(("name")), V::from((self._t(V::from("松明"), V::from("Torch"))))), (V::from(("price")), V::from((250))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("炎が揺れる松明"), V::from("Flickering flame torch")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("flag"))), (V::from(("name")), V::from((self._t(V::from("旗"), V::from("Flag"))))), (V::from(("price")), V::from((300))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("探検隊の旗"), V::from("Expedition flag")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("plant"))), (V::from(("name")), V::from((self._t(V::from("植栽"), V::from("Planting"))))), (V::from(("price")), V::from((350))), (V::from(("score")), V::from((1.5))), (V::from(("desc")), V::from((self._t(V::from("ジャングルの植栽"), V::from("Jungle planting")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("bench"))), (V::from(("name")), V::from((self._t(V::from("ベンチ"), V::from("Bench"))))), (V::from(("price")), V::from((400))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("木のベンチ"), V::from("Wooden bench")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("sign"))), (V::from(("name")), V::from((self._t(V::from("看板"), V::from("Sign"))))), (V::from(("price")), V::from((450))), (V::from(("score")), V::from((1.5))), (V::from(("desc")), V::from((self._t(V::from("石板の案内看板"), V::from("Stone guide sign")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("lantern"))), (V::from(("name")), V::from((self._t(V::from("ランタン"), V::from("Lantern"))))), (V::from(("price")), V::from((300))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("暖かい光のランタン"), V::from("Warm glowing lantern")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("fountain"))), (V::from(("name")), V::from((self._t(V::from("噴水"), V::from("Fountain"))))), (V::from(("price")), V::from((1200))), (V::from(("score")), V::from((5.0))), (V::from(("desc")), V::from((self._t(V::from("遺跡の噴水"), V::from("Ruins fountain")))))]))]));
+	return V::from(V::array(vec![V::from(gd_dict(vec![(V::from(("id")), V::from(("statue"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("石像"), V::from("Statue"))))), (V::from(("price")), V::from((600))), (V::from(("score")), V::from((3.0))), (V::from(("desc")), V::from((self._t(V::from("遺跡の守り神の石像"), V::from("Guardian statue of the ruins")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("torch"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("松明"), V::from("Torch"))))), (V::from(("price")), V::from((250))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("炎が揺れる松明"), V::from("Flickering flame torch")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("flag"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("旗"), V::from("Flag"))))), (V::from(("price")), V::from((300))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("探検隊の旗"), V::from("Expedition flag")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("plant"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("植栽"), V::from("Planting"))))), (V::from(("price")), V::from((350))), (V::from(("score")), V::from((1.5))), (V::from(("desc")), V::from((self._t(V::from("ジャングルの植栽"), V::from("Jungle planting")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("bench"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("ベンチ"), V::from("Bench"))))), (V::from(("price")), V::from((400))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("木のベンチ"), V::from("Wooden bench")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("sign"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("看板"), V::from("Sign"))))), (V::from(("price")), V::from((450))), (V::from(("score")), V::from((1.5))), (V::from(("desc")), V::from((self._t(V::from("石板の案内看板"), V::from("Stone guide sign")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("lantern"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("ランタン"), V::from("Lantern"))))), (V::from(("price")), V::from((300))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("暖かい光のランタン"), V::from("Warm glowing lantern")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("fountain"))), (V::from(("cat")), V::from(("ruins"))), (V::from(("name")), V::from((self._t(V::from("噴水"), V::from("Fountain"))))), (V::from(("price")), V::from((1200))), (V::from(("score")), V::from((5.0))), (V::from(("desc")), V::from((self._t(V::from("遺跡の噴水"), V::from("Ruins fountain")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("crate"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("木箱"), V::from("Crate"))))), (V::from(("price")), V::from((250))), (V::from(("score")), V::from((0.8))), (V::from(("desc")), V::from((self._t(V::from("積み荷の木箱"), V::from("Cargo crate")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("barrel"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("樽"), V::from("Barrel"))))), (V::from(("price")), V::from((300))), (V::from(("score")), V::from((0.8))), (V::from(("desc")), V::from((self._t(V::from("木の樽"), V::from("Wooden barrel")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("streetlamp"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("街灯"), V::from("Street lamp"))))), (V::from(("price")), V::from((550))), (V::from(("score")), V::from((1.5))), (V::from(("desc")), V::from((self._t(V::from("園路の街灯"), V::from("Path street lamp")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("flowerbed"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("花壇"), V::from("Flower bed"))))), (V::from(("price")), V::from((450))), (V::from(("score")), V::from((1.8))), (V::from(("desc")), V::from((self._t(V::from("季節の花壇"), V::from("Seasonal flower bed")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("rock"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("岩"), V::from("Rock"))))), (V::from(("price")), V::from((350))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("苔むした岩"), V::from("Mossy rock")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("stump"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("切り株"), V::from("Stump"))))), (V::from(("price")), V::from((250))), (V::from(("score")), V::from((0.8))), (V::from(("desc")), V::from((self._t(V::from("年輪の切り株"), V::from("Tree stump")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("guidepost"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("案内柱"), V::from("Guide post"))))), (V::from(("price")), V::from((400))), (V::from(("score")), V::from((1.2))), (V::from(("desc")), V::from((self._t(V::from("矢印の案内柱"), V::from("Arrow guide post")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("arch"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("小さなアーチ"), V::from("Garden arch"))))), (V::from(("price")), V::from((900))), (V::from(("score")), V::from((2.5))), (V::from(("desc")), V::from((self._t(V::from("旗飾りのアーチ"), V::from("Bunting garden arch")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("fence"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("柵"), V::from("Fence"))))), (V::from(("price")), V::from((300))), (V::from(("score")), V::from((0.8))), (V::from(("desc")), V::from((self._t(V::from("短い木の柵"), V::from("Short wooden fence")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("parasol"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("パラソル"), V::from("Parasol"))))), (V::from(("price")), V::from((650))), (V::from(("score")), V::from((1.8))), (V::from(("desc")), V::from((self._t(V::from("日除けパラソル"), V::from("Shade parasol")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("topiary"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("トピアリー"), V::from("Topiary"))))), (V::from(("price")), V::from((700))), (V::from(("score")), V::from((2.2))), (V::from(("desc")), V::from((self._t(V::from("丸く刈った植木"), V::from("Clipped topiary")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("well"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("井戸"), V::from("Well"))))), (V::from(("price")), V::from((1000))), (V::from(("score")), V::from((3.0))), (V::from(("desc")), V::from((self._t(V::from("石積みの井戸"), V::from("Stone well")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("cart"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("荷車"), V::from("Cart"))))), (V::from(("price")), V::from((800))), (V::from(("score")), V::from((2.0))), (V::from(("desc")), V::from((self._t(V::from("荷物を積んだ荷車"), V::from("Loaded hand cart")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("balloons"))), (V::from(("cat")), V::from(("generic"))), (V::from(("name")), V::from((self._t(V::from("風船スタンド"), V::from("Balloon stand"))))), (V::from(("price")), V::from((500))), (V::from(("score")), V::from((1.6))), (V::from(("desc")), V::from((self._t(V::from("色とりどりの風船"), V::from("Colourful balloons")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("anchor"))), (V::from(("cat")), V::from(("pirate"))), (V::from(("name")), V::from((self._t(V::from("錨"), V::from("Anchor"))))), (V::from(("price")), V::from((500))), (V::from(("score")), V::from((1.8))), (V::from(("desc")), V::from((self._t(V::from("海賊港の錨"), V::from("Pirate port anchor")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("ship_wheel"))), (V::from(("cat")), V::from(("pirate"))), (V::from(("name")), V::from((self._t(V::from("舵輪"), V::from("Ship's wheel"))))), (V::from(("price")), V::from((650))), (V::from(("score")), V::from((2.0))), (V::from(("desc")), V::from((self._t(V::from("船の舵輪"), V::from("Ship's wheel")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("treasure_chest"))), (V::from(("cat")), V::from(("pirate"))), (V::from(("name")), V::from((self._t(V::from("宝箱"), V::from("Treasure chest"))))), (V::from(("price")), V::from((900))), (V::from(("score")), V::from((2.8))), (V::from(("desc")), V::from((self._t(V::from("金貨の宝箱"), V::from("Chest of gold coins")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("cannon"))), (V::from(("cat")), V::from(("pirate"))), (V::from(("name")), V::from((self._t(V::from("大砲"), V::from("Cannon"))))), (V::from(("price")), V::from((1100))), (V::from(("score")), V::from((3.2))), (V::from(("desc")), V::from((self._t(V::from("港を守る大砲"), V::from("Harbour cannon")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("pirate_mast"))), (V::from(("cat")), V::from(("pirate"))), (V::from(("name")), V::from((self._t(V::from("海賊旗マスト"), V::from("Pirate mast"))))), (V::from(("price")), V::from((800))), (V::from(("score")), V::from((2.6))), (V::from(("desc")), V::from((self._t(V::from("海賊旗のマスト"), V::from("Mast with pirate flag")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("rum_barrels"))), (V::from(("cat")), V::from(("pirate"))), (V::from(("name")), V::from((self._t(V::from("ラム樽積み"), V::from("Rum barrels"))))), (V::from(("price")), V::from((550))), (V::from(("score")), V::from((1.6))), (V::from(("desc")), V::from((self._t(V::from("積み上げたラム樽"), V::from("Stacked rum barrels")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("snowman"))), (V::from(("cat")), V::from(("snow"))), (V::from(("name")), V::from((self._t(V::from("雪だるま"), V::from("Snowman"))))), (V::from(("price")), V::from((600))), (V::from(("score")), V::from((2.0))), (V::from(("desc")), V::from((self._t(V::from("マフラーの雪だるま"), V::from("Snowman with a scarf")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("snow_pine"))), (V::from(("cat")), V::from(("snow"))), (V::from(("name")), V::from((self._t(V::from("雪松"), V::from("Snow pine"))))), (V::from(("price")), V::from((550))), (V::from(("score")), V::from((1.8))), (V::from(("desc")), V::from((self._t(V::from("雪をかぶった松"), V::from("Pine under snow")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("sled"))), (V::from(("cat")), V::from(("snow"))), (V::from(("name")), V::from((self._t(V::from("そり"), V::from("Sled"))))), (V::from(("price")), V::from((650))), (V::from(("score")), V::from((2.0))), (V::from(("desc")), V::from((self._t(V::from("毛布付きのそり"), V::from("Sled with a blanket")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("firewood"))), (V::from(("cat")), V::from(("snow"))), (V::from(("name")), V::from((self._t(V::from("薪束"), V::from("Firewood"))))), (V::from(("price")), V::from((350))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("積み上げた薪"), V::from("Stacked firewood")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("ice_lantern"))), (V::from(("cat")), V::from(("snow"))), (V::from(("name")), V::from((self._t(V::from("氷ランタン"), V::from("Ice lantern"))))), (V::from(("price")), V::from((700))), (V::from(("score")), V::from((2.2))), (V::from(("desc")), V::from((self._t(V::from("青く光る氷の灯り"), V::from("Glowing ice lantern")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("ski_rack"))), (V::from(("cat")), V::from(("snow"))), (V::from(("name")), V::from((self._t(V::from("スキー立て"), V::from("Ski rack"))))), (V::from(("price")), V::from((500))), (V::from(("score")), V::from((1.6))), (V::from(("desc")), V::from((self._t(V::from("スキーとストック"), V::from("Skis and poles")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("holo_sign"))), (V::from(("cat")), V::from(("future"))), (V::from(("name")), V::from((self._t(V::from("ホロ看板"), V::from("Holo sign"))))), (V::from(("price")), V::from((750))), (V::from(("score")), V::from((2.4))), (V::from(("desc")), V::from((self._t(V::from("浮かぶホログラム看板"), V::from("Floating holo sign")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("robot"))), (V::from(("cat")), V::from(("future"))), (V::from(("name")), V::from((self._t(V::from("案内ロボット"), V::from("Guide robot"))))), (V::from(("price")), V::from((1100))), (V::from(("score")), V::from((3.2))), (V::from(("desc")), V::from((self._t(V::from("まるい案内ロボット"), V::from("Round guide robot")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("rocket_model"))), (V::from(("cat")), V::from(("future"))), (V::from(("name")), V::from((self._t(V::from("ロケット模型"), V::from("Rocket model"))))), (V::from(("price")), V::from((950))), (V::from(("score")), V::from((2.8))), (V::from(("desc")), V::from((self._t(V::from("発射台付きロケット"), V::from("Rocket on its pad")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("neon_pylon"))), (V::from(("cat")), V::from(("future"))), (V::from(("name")), V::from((self._t(V::from("ネオン柱"), V::from("Neon pylon"))))), (V::from(("price")), V::from((600))), (V::from(("score")), V::from((1.9))), (V::from(("desc")), V::from((self._t(V::from("光るネオンの柱"), V::from("Glowing neon pylon")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("charge_pod"))), (V::from(("cat")), V::from(("future"))), (V::from(("name")), V::from((self._t(V::from("充電ポッド"), V::from("Charge pod"))))), (V::from(("price")), V::from((550))), (V::from(("score")), V::from((1.6))), (V::from(("desc")), V::from((self._t(V::from("未来の充電ポッド"), V::from("Future charge pod")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("satellite"))), (V::from(("cat")), V::from(("future"))), (V::from(("name")), V::from((self._t(V::from("衛星アンテナ"), V::from("Satellite dish"))))), (V::from(("price")), V::from((850))), (V::from(("score")), V::from((2.5))), (V::from(("desc")), V::from((self._t(V::from("通信アンテナ"), V::from("Comms antenna")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("stone_lantern"))), (V::from(("cat")), V::from(("japanese"))), (V::from(("name")), V::from((self._t(V::from("石灯籠"), V::from("Stone lantern"))))), (V::from(("price")), V::from((700))), (V::from(("score")), V::from((2.2))), (V::from(("desc")), V::from((self._t(V::from("庭園の石灯籠"), V::from("Garden stone lantern")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("torii"))), (V::from(("cat")), V::from(("japanese"))), (V::from(("name")), V::from((self._t(V::from("鳥居"), V::from("Torii gate"))))), (V::from(("price")), V::from((1100))), (V::from(("score")), V::from((3.4))), (V::from(("desc")), V::from((self._t(V::from("朱色の鳥居"), V::from("Vermilion torii gate")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("taiko"))), (V::from(("cat")), V::from(("japanese"))), (V::from(("name")), V::from((self._t(V::from("太鼓"), V::from("Taiko drum"))))), (V::from(("price")), V::from((850))), (V::from(("score")), V::from((2.6))), (V::from(("desc")), V::from((self._t(V::from("祭りの太鼓"), V::from("Festival taiko drum")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("bamboo_cluster"))), (V::from(("cat")), V::from(("japanese"))), (V::from(("name")), V::from((self._t(V::from("竹林"), V::from("Bamboo"))))), (V::from(("price")), V::from((500))), (V::from(("score")), V::from((1.7))), (V::from(("desc")), V::from((self._t(V::from("青竹の群生"), V::from("Cluster of bamboo")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("paper_lantern"))), (V::from(("cat")), V::from(("japanese"))), (V::from(("name")), V::from((self._t(V::from("提灯柱"), V::from("Lantern post"))))), (V::from(("price")), V::from((550))), (V::from(("score")), V::from((1.8))), (V::from(("desc")), V::from((self._t(V::from("和紙の提灯"), V::from("Paper lantern post")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("bonsai"))), (V::from(("cat")), V::from(("japanese"))), (V::from(("name")), V::from((self._t(V::from("盆栽"), V::from("Bonsai"))))), (V::from(("price")), V::from((900))), (V::from(("score")), V::from((2.7))), (V::from(("desc")), V::from((self._t(V::from("台座の盆栽松"), V::from("Bonsai pine on a stand")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("lollipop"))), (V::from(("cat")), V::from(("candy"))), (V::from(("name")), V::from((self._t(V::from("ロリポップ"), V::from("Lollipop"))))), (V::from(("price")), V::from((600))), (V::from(("score")), V::from((2.0))), (V::from(("desc")), V::from((self._t(V::from("渦巻きキャンディ"), V::from("Swirl lollipop")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("cupcake"))), (V::from(("cat")), V::from(("candy"))), (V::from(("name")), V::from((self._t(V::from("カップケーキ"), V::from("Cupcake"))))), (V::from(("price")), V::from((750))), (V::from(("score")), V::from((2.4))), (V::from(("desc")), V::from((self._t(V::from("チェリー付きカップケーキ"), V::from("Cupcake with a cherry")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("candy_cane"))), (V::from(("cat")), V::from(("candy"))), (V::from(("name")), V::from((self._t(V::from("キャンディケーン"), V::from("Candy cane"))))), (V::from(("price")), V::from((500))), (V::from(("score")), V::from((1.7))), (V::from(("desc")), V::from((self._t(V::from("赤白ストライプの杖"), V::from("Red-white candy cane")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("gumdrop"))), (V::from(("cat")), V::from(("candy"))), (V::from(("name")), V::from((self._t(V::from("グミドロップ"), V::from("Gumdrop"))))), (V::from(("price")), V::from((450))), (V::from(("score")), V::from((1.5))), (V::from(("desc")), V::from((self._t(V::from("砂糖まぶしのグミ"), V::from("Sugar-dusted gumdrop")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("gingerbread"))), (V::from(("cat")), V::from(("candy"))), (V::from(("name")), V::from((self._t(V::from("ジンジャーブレッド"), V::from("Gingerbread"))))), (V::from(("price")), V::from((800))), (V::from(("score")), V::from((2.5))), (V::from(("desc")), V::from((self._t(V::from("クッキーの人形"), V::from("Gingerbread figure")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("ice_cream"))), (V::from(("cat")), V::from(("candy"))), (V::from(("name")), V::from((self._t(V::from("アイスクリーム"), V::from("Ice cream"))))), (V::from(("price")), V::from((700))), (V::from(("score")), V::from((2.2))), (V::from(("desc")), V::from((self._t(V::from("二段重ねのアイス"), V::from("Double-scoop ice cream")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("cactus"))), (V::from(("cat")), V::from(("western"))), (V::from(("name")), V::from((self._t(V::from("サボテン"), V::from("Cactus"))))), (V::from(("price")), V::from((500))), (V::from(("score")), V::from((1.7))), (V::from(("desc")), V::from((self._t(V::from("花付きサボテン"), V::from("Flowering cactus")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("hay_bale"))), (V::from(("cat")), V::from(("western"))), (V::from(("name")), V::from((self._t(V::from("干し草"), V::from("Hay bale"))))), (V::from(("price")), V::from((350))), (V::from(("score")), V::from((1.0))), (V::from(("desc")), V::from((self._t(V::from("丸めた干し草"), V::from("Rolled hay bale")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("water_trough"))), (V::from(("cat")), V::from(("western"))), (V::from(("name")), V::from((self._t(V::from("水飲み桶"), V::from("Water trough"))))), (V::from(("price")), V::from((550))), (V::from(("score")), V::from((1.6))), (V::from(("desc")), V::from((self._t(V::from("馬の水飲み桶"), V::from("Horse water trough")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("wanted_board"))), (V::from(("cat")), V::from(("western"))), (V::from(("name")), V::from((self._t(V::from("指名手配看板"), V::from("Wanted board"))))), (V::from(("price")), V::from((650))), (V::from(("score")), V::from((2.0))), (V::from(("desc")), V::from((self._t(V::from("手配書の掲示板"), V::from("Wanted poster board")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("windmill"))), (V::from(("cat")), V::from(("western"))), (V::from(("name")), V::from((self._t(V::from("小型風車"), V::from("Windmill"))))), (V::from(("price")), V::from((1050))), (V::from(("score")), V::from((3.0))), (V::from(("desc")), V::from((self._t(V::from("牧場の風車"), V::from("Ranch windmill")))))])), V::from(gd_dict(vec![(V::from(("id")), V::from(("horseshoe_post"))), (V::from(("cat")), V::from(("western"))), (V::from(("name")), V::from((self._t(V::from("馬蹄柱"), V::from("Horseshoe post"))))), (V::from(("price")), V::from((600))), (V::from(("score")), V::from((1.9))), (V::from(("desc")), V::from((self._t(V::from("保安官バッジと馬蹄"), V::from("Sheriff badge and horseshoe")))))]))]));
 		V::nil()
 	
 ;V::nil()
@@ -1072,131 +1087,418 @@ impl Main {
 	pub fn _decor_sat_bonus(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
 	// placed decorations lift satisfaction (and through it reputation);
-	// the per-coaster decoration level adds on top
-	return V::from(minf(V::from(8.0), V::from(self._decor_score() * 0.30)) + float(V::from(self.c_decor_lv.idx(V::from((slot).clone())))) * 2.0);
+	// the per-coaster decoration level adds on top. Cap unchanged.
+	return V::from(minf(V::from(8.0), V::from(self._decor_score() * 0.30)) + float(V::from(self.c_decor_lv.idx(V::from(slot)))) * 2.0);
 		V::nil()
 	
 ;V::nil()
 }
-	pub fn _build_decor_node(&mut self, mut id: V) -> V {
+	pub fn _build_decor_node(&mut self, mut id: V, mut color_idx: V, mut with_base: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(color_idx.0.get_type(), VariantType::INT | VariantType::FLOAT) { color_idx = V::from(-1i64); } // gd-default
+	if with_base.0.get_type() != VariantType::BOOL { with_base = V::from(true); } // gd-default
 	let mut root: V = V::from(V::new_class("Node3D"));
+	let mut accent: V = V::from(self._decor_accent(V::from((color_idx).clone()), V::from(self.MATS.idx(V::from("gold")))));
+	let mut cloth_accent: V = V::from(self._flag_cloth_mat(V::from((if color_idx >= 0 { V::from(DECOR_COLORS().idx(V::from((color_idx).clone())) * 1.25) } else { V::from(Color::from_rgb(gd_f32(1.38), gd_f32(0.44), gd_f32(0.31))) })), V::from((if color_idx >= 0 { V::from(DECOR_COLORS().idx(V::from((color_idx).clone()))) } else { V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.20))) })), V::from(0.17), V::nil(), V::nil()));
 	{ let __m: V = V::from((id).clone()); if __m == V::from("statue") { 
 			self._statue(V::from(Vector3::ZERO), V::from(0.0), V::from(0.85), V::from((root).clone()));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.62), gd_f32(0.30))), V::from(Vector3::new(gd_f32(0.72), gd_f32(0.16), gd_f32(0.06))), V::from(accent), V::from(Vector3::ZERO));
  } else if __m == V::from("bench") { 
 			self._bench(V::from(Vector3::ZERO), V::from(0.0), V::from((root).clone()));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.52), gd_f32(-0.02))), V::from(Vector3::new(gd_f32(2.2), gd_f32(0.07), gd_f32(0.52))), V::from(accent), V::from(Vector3::ZERO));
  } else if __m == V::from("lantern") { 
 			self._lantern_post(V::from(Vector3::ZERO), V::from(2.5), V::from((root).clone()));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.72), gd_f32(0))), V::from(Vector3::new(gd_f32(0.40), gd_f32(0.08), gd_f32(0.40))), V::from(accent), V::from(Vector3::ZERO));
  } else if __m == V::from("torch") { 
-			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.75), gd_f32(0))), V::from(0.05), V::from(0.08), V::from(1.5), V::from(self.MATS.idx(V::from("bark_post"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.75), gd_f32(0))), V::from(0.05), V::from(0.08), V::from(1.5), V::from(self.MATS.idx(V::from("bark_post"))), V::from(Vector3::ZERO), V::from(12i64));
 			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.58), gd_f32(0))), V::from(0.16), V::from(0.09), V::from(0.22), V::from(self.MATS.idx(V::from("bronze_dark"))), V::from(Vector3::ZERO), V::from(12));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.34), gd_f32(0))), V::from(0.09), V::from(0.09), V::from(0.10), V::from(accent), V::from(Vector3::ZERO), V::from(12));
 			let mut flame_node: V = V::from(self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.88), gd_f32(0))), V::from(0.17), V::from(self.MATS.idx(V::from("flame"))), V::from(Vector3::new(gd_f32(0.8), gd_f32(1.5), gd_f32(0.8)))));
 			flame_node = flame_node.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
 			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.12), gd_f32(0))), V::from(0.30), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.5), gd_f32(1.1))));
  } else if __m == V::from("flag") { 
-			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.7), gd_f32(0))), V::from(0.04), V::from(0.06), V::from(3.4), V::from(self.MATS.idx(V::from("bark_post"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.7), gd_f32(0))), V::from(0.04), V::from(0.06), V::from(3.4), V::from(self.MATS.idx(V::from("bark_post"))), V::from(Vector3::ZERO), V::from(12i64));
 			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(3.48), gd_f32(0))), V::from(0.09), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
-			let mut banner: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.55), gd_f32(2.95), gd_f32(0))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.62), gd_f32(0.04))), V::from((unsafe { &mut *__sp })._flag_cloth_mat(V::from(Color::from_rgb(gd_f32(1.38), gd_f32(0.44), gd_f32(0.31))), V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.20))), V::from(0.17), V::nil(), V::nil())), V::from(Vector3::ZERO)));
+			let mut banner: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.55), gd_f32(2.95), gd_f32(0))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.62), gd_f32(0.04))), V::from(cloth_accent), V::from(Vector3::ZERO)));
 			banner = banner.set_prop("rotation", V::from(banner.prop("rotation").set_prop("y", V::from(0.12))));
 			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.55), gd_f32(2.95), gd_f32(0.035))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.30), gd_f32(0.02))), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO)).prop("rotation").set_prop("z", V::from(std::f64::consts::PI / 4.0));
 			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.12), gd_f32(0))), V::from(0.32), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.5), gd_f32(1.1))));
  } else if __m == V::from("plant") { 
-			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.28), gd_f32(0))), V::from(0.62), V::from(0.48), V::from(0.56), V::from((unsafe { &mut *__sp })._prop_mat(V::from(3))), V::from(Vector3::ZERO), V::from(14));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.28), gd_f32(0))), V::from(0.62), V::from(0.48), V::from(0.56), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._prop_mat(V::from(3))) })), V::from(Vector3::ZERO), V::from(14));
 			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.58), gd_f32(0))), V::from(0.58), V::from(0.58), V::from(0.08), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO), V::from(14));
 			for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
 				let mut a: V = V::from(std::f64::consts::TAU * float(V::from((i).clone())) / 5.0);
-				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 0.34), gd_f32(0.95 + 0.12 * float(V::from((i).clone() % 2))), gd_f32(sin(V::from(((a).clone()).clone())) * 0.34))), V::from(0.34), V::from(self.MATS.idx(V::from(gd_format(V::from("foliage%d"), V::array(vec![V::from((i % 3 + 1))]))))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.8), gd_f32(1.1))));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 0.34), gd_f32(0.95 + 0.12 * float(V::from((i).clone() % 2))), gd_f32(sin(V::from(a)) * 0.34))), V::from(0.34), V::from(self.MATS.idx(V::from(gd_format(V::from("foliage%d"), V::array(vec![V::from((i % 3 + 1))]))))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.8), gd_f32(1.1))));
 			}
 			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.25), gd_f32(0))), V::from(0.40), V::from(self.MATS.idx(V::from("foliage2"))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.85), gd_f32(1.1))));
 			for mut i in gd_iter((gd_i64(0)..gd_i64(6))) {
 				let mut a2: V = V::from(std::f64::consts::TAU * float(V::from((i).clone())) / 6.0 + 0.4);
-				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(cos(V::from((a2).clone())) * 0.52), gd_f32(1.05), gd_f32(sin(V::from((a2).clone())) * 0.52))), V::from(0.07), V::from((unsafe { &mut *__sp })._flower_mat(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.45), gd_f32(0.35)))), V::from(V::from(Color::from_rgb(gd_f32(0.92), gd_f32(0.75), gd_f32(0.32))))]).idx(V::from((i).clone() % 2)), i % 2, V::nil())), V::from(Vector3::ZERO));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(cos(V::from((a2).clone())) * 0.52), gd_f32(1.05), gd_f32(sin(V::from(a2)) * 0.52))), V::from(0.07), V::from((unsafe { &mut *__sp })._flower_mat(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.45), gd_f32(0.35)))), V::from(V::from(Color::from_rgb(gd_f32(0.92), gd_f32(0.75), gd_f32(0.32))))]).idx(V::from((i).clone() % 2)), i % 2, V::nil())), V::from(Vector3::ZERO));
 			}
  } else if __m == V::from("sign") { 
 		for mut px in gd_iter(V::from(V::array(vec![V::from(-0.55), V::from(0.55)]))) {
-			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(0.65), gd_f32(0))), V::from(0.05), V::from(0.07), V::from(1.3), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(0.65), gd_f32(0))), V::from(0.05), V::from(0.07), V::from(1.3), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
 		}
 		self._sign_board(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0))), V::from(1.7), V::from(0.72), V::nil(), V::nil());
+		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.98), gd_f32(0.06))), V::from(Vector3::new(gd_f32(1.78), gd_f32(0.10), gd_f32(0.10))), V::from(accent), V::from(Vector3::ZERO));
 		self._sign_text(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0.10))), V::from("探検"), V::from("EXPEDITION"), V::from(0.48), V::from(0.0), V::nil(), V::from(""), V::from(1.45), V::from(0.56));
  } else if __m == V::from("fountain") { 
 			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.35), gd_f32(0))), V::from(1.55), V::from(1.70), V::from(0.70), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO), V::from(22));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(0))), V::from(1.58), V::from(1.58), V::from(0.10), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(22));
 			let mut basin_water: V = V::from(self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.66), gd_f32(0))), V::from(1.38), V::from(1.38), V::from(0.08), V::from(self.MATS.idx(V::from("water_fountain"))), V::from(Vector3::ZERO), V::from(22)));
 			basin_water = basin_water.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
 			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0))), V::from(0.20), V::from(0.30), V::from(1.4), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(14));
 			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.85), gd_f32(0))), V::from(0.62), V::from(0.42), V::from(0.28), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO), V::from(16));
-			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.22), gd_f32(0))), V::from(0.20), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.22), gd_f32(0))), V::from(0.20), V::from(accent), V::from(Vector3::ZERO));
 			for mut i in gd_iter((gd_i64(0)..gd_i64(6))) {
-				let mut a: V = V::from(std::f64::consts::TAU * float(V::from((i).clone())) / 6.0);
-				let mut jet: V = V::from(self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0))), V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 1.15), gd_f32(0.72), gd_f32(sin(V::from((a).clone())) * 1.15))), V::from(0.035), V::from(self.MATS.idx(V::from("water_fall"))), V::from(8)));
+				let mut a: V = V::from(std::f64::consts::TAU * float(V::from(i)) / 6.0);
+				let mut jet: V = V::from(self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0))), V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 1.15), gd_f32(0.72), gd_f32(sin(V::from(a)) * 1.15))), V::from(0.035), V::from(self.MATS.idx(V::from("water_fall"))), V::from(8)));
 				jet = jet.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
 			}
- } }
-	self._merge_subtree(V::from((root).clone()), V::nil());
-	// batch 78: mode-4 soil ring at thin decor post feet
-	// (torch / flag pole / sign posts), one MultiMesh per
-	// item so it follows placement and removal; added after
-	// the subtree merge so it is not baked into the prop.
-	// batch 79: the remaining decor (bench / lantern /
-	// statue / plant / fountain) gets the same ring in the
-	// mode and size its fixed counterpart uses (batches
-	// 73/74), so placed props ground like the built-in
-	// ones. Entries are [pos, scale, mode]; the shared
-	// prop-base shader carries season (autumn leaves /
-	// winter snow), wet darkening and day dimming.
-	let mut feet: V = V::from(V::array(vec![]));
-	{ let __m: V = V::from((id).clone()); if __m == V::from("torch") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(0.50), gd_f32(0.22), gd_f32(0.50)))), V::from(4)]))]));
- } else if __m == V::from("flag") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(0.52), gd_f32(0.22), gd_f32(0.52)))), V::from(4)]))]));
- } else if __m == V::from("sign") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(-0.55), gd_f32(0), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(0.34), gd_f32(0.22), gd_f32(0.34)))), V::from(4)])), V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(0.55), gd_f32(0), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(0.34), gd_f32(0.22), gd_f32(0.34)))), V::from(4)]))]));
- } else if __m == V::from("bench") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(1.62), gd_f32(0.28), gd_f32(0.70)))), V::from(1)]))]));
- } else if __m == V::from("lantern") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(0.50), gd_f32(0.40), gd_f32(0.50)))), V::from(2)]))]));
- } else if __m == V::from("statue") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(1.02), gd_f32(0.32), gd_f32(1.02)))), V::from(3)]))]));
- } else if __m == V::from("plant") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(0.88), gd_f32(0.30), gd_f32(0.88)))), V::from(3)]))]));
- } else if __m == V::from("fountain") { 
-			feet = V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::ZERO)), V::from(V::from(Vector3::new(gd_f32(2.18), gd_f32(0.34), gd_f32(2.18)))), V::from(3)]))]));
- } }
-	if !feet.callm("is_empty", vec![]) {
-		let mut mm: V = V::from(V::new_class("MultiMesh"));
-		mm = mm.set_prop("transform_format", V::from(V::class_const("MultiMesh", "TRANSFORM_3D")));
-		mm = mm.set_prop("use_colors", V::from((true).clone()));
-		mm = mm.set_prop("mesh", V::from(self._tree_base_mesh()));
-		mm = mm.set_prop("instance_count", V::from(feet.callm("size", vec![])));
-		let mut ext: V = V::from(1.4);
-		for mut i in gd_iter(V::from(feet.callm("size", vec![]))) {
-			let mut fsc: V = V::from(feet.idx(V::from((i).clone())).idx(V::from(1)));
-			ext = V::from(maxf(V::from((ext).clone()), V::from(maxf(fsc.prop("x"), fsc.prop("z")) + 0.25)));
-			// round rings rotate for seed variety; the
-			// elliptical bench patch must stay aligned
-			let mut frot: V = V::from((if absf(V::from(fsc.prop("x") - fsc.prop("z"))) < 0.01 { V::from(float(V::from((i).clone())) * 2.4) } else { V::from(0.0) }));
-			mm.callm("set_instance_transform", vec![V::from((i).clone()), V::from(V::from(Transform3D::new(V::from(V::from(Basis::from_axis_angle(V::from(V::from(Vector3::UP)).0.try_to().unwrap_or_default(), gd_f32(frot))).callm("scaled", vec![V::from((fsc).clone())])).0.try_to().unwrap_or_default(), V::from((feet.idx(V::from((i).clone())).idx(V::from(0))) + V::from(Vector3::new(gd_f32(0), gd_f32(0.012), gd_f32(0)))).0.try_to().unwrap_or_default())))]);
-			mm.callm("set_instance_color", vec![V::from((i).clone()), V::from(V::from(Color::from_rgba(gd_f32(1), gd_f32(1), gd_f32(1), gd_f32(float(V::from(feet.idx(V::from((i).clone())).idx(V::from(2)))) + 0.11 + float(V::from((i).clone())) * 0.37))))]);
+ } else if __m == V::from("crate") { 
+		self._crate_at2(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.78), V::from(0.0));
+		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.82), gd_f32(0))), V::from(Vector3::new(gd_f32(0.82), gd_f32(0.08), gd_f32(0.82))), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("barrel") { 
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::ZERO), V::from((if color_idx >= 0 { V::from(accent) } else { V::nil() })));
+ } else if __m == V::from("streetlamp") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.35), gd_f32(0))), V::from(0.05), V::from(0.07), V::from(2.7), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.68), gd_f32(0))), V::from(Vector3::new(gd_f32(0.55), gd_f32(2.82), gd_f32(0))), V::from(0.035), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(8));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(2.68), gd_f32(0))), V::from(0.16), V::from(self.MATS.idx(V::from("lampshade"))), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(2.86), gd_f32(0))), V::from(0.05), V::from(0.22), V::from(0.14), V::from(accent), V::from(Vector3::ZERO), V::from(12));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.12), gd_f32(0))), V::from(0.20), V::from(0.26), V::from(0.24), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(12));
+ } else if __m == V::from("flowerbed") { 
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.22), gd_f32(0))), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.44), gd_f32(1.0))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.47), gd_f32(0))), V::from(Vector3::new(gd_f32(1.56), gd_f32(0.08), gd_f32(0.86))), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(7))) {
+				let mut fx: V = V::from(-0.66 + float(V::from((i).clone())) * 0.22);
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32((fx).clone()), gd_f32(0.62), gd_f32((if (i).clone() % 2 == 0 { V::from(0.22) } else { V::from(-0.22) })))), V::from(0.16), V::from(self.MATS.idx(V::from(gd_format(V::from("foliage%d"), V::array(vec![V::from(((i).clone() % 3 + 1))]))))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.7), gd_f32(1.1))));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(fx), gd_f32(0.78), gd_f32((if (i).clone() % 2 == 0 { V::from(0.22) } else { V::from(-0.22) })))), V::from(0.075), V::from((if color_idx >= 0 { V::from((accent).clone()) } else { V::from((unsafe { &mut *__sp })._flower_mat(V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.48), gd_f32(0.55))), i % 2, V::nil())) })), V::from(Vector3::ZERO));
+			}
+ } else if __m == V::from("rock") { 
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.38), gd_f32(0))), V::from(0.62), V::from(self.MATS.idx(V::from("rock"))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.75), gd_f32(1.0))));
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.38), gd_f32(0.68), gd_f32(0.15))), V::from(0.30), V::from(self.MATS.idx(V::from("moss"))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.5), gd_f32(1.0))));
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.45), gd_f32(0.20), gd_f32(0.35))), V::from(0.30), V::from(self.MATS.idx(V::from("rock"))), V::from(Vector3::new(gd_f32(1.0), gd_f32(0.7), gd_f32(0.9))));
+		if color_idx >= 0 {
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.1), gd_f32(0.82), gd_f32(-0.2))), V::from(0.10), V::from(accent), V::from(Vector3::ZERO));
 		}
-		let mut ring: V = V::from(V::new_class("MultiMeshInstance3D"));
-		ring = ring.set_prop("name", V::from("DecorBaseRing"));
-		ring = ring.set_prop("multimesh", V::from((mm).clone()));
-		ring = ring.set_prop("material_override", V::from(self._prop_base_material()));
-		ring = ring.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
-		ring = ring.set_prop("custom_aabb", V::from(V::from(Aabb::new(V::from(V::from(Vector3::new(gd_f32(-(ext).clone()), gd_f32(-0.2), gd_f32(-(ext).clone())))).0.try_to().unwrap_or_default(), V::from(V::from(Vector3::new(gd_f32((ext).clone() * 2.0), gd_f32(0.6), gd_f32(ext * 2.0)))).0.try_to().unwrap_or_default()))));
-		root.callm("add_child", vec![V::from((ring).clone())]);
+ } else if __m == V::from("stump") { 
+		self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.32), gd_f32(0))), V::from(0.46), V::from(0.56), V::from(0.64), V::from(self.MATS.idx(V::from("bark"))), V::from(Vector3::ZERO), V::from(16));
+		self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.66), gd_f32(0))), V::from(0.44), V::from(0.44), V::from(0.05), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO), V::from(16));
+		self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.70), gd_f32(0))), V::from(0.26), V::from(0.26), V::from(0.03), V::from(accent), V::from(Vector3::ZERO), V::from(16));
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.55), gd_f32(0.2))), V::from(0.16), V::from(self.MATS.idx(V::from("moss"))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.5), gd_f32(0.9))));
+ } else if __m == V::from("guidepost") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0))), V::from(0.06), V::from(0.08), V::from(1.7), V::from(self.MATS.idx(V::from("bark_post"))), V::from(Vector3::ZERO), V::from(10));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0))), V::from(0.09), V::from((accent).clone()), V::from(Vector3::ZERO));
+			let mut b1: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.42), gd_f32(1.48), gd_f32(0))), V::from(Vector3::new(gd_f32(0.95), gd_f32(0.24), gd_f32(0.06))), V::from(accent), V::from(Vector3::ZERO)));
+			b1 = b1.set_prop("rotation", V::from(b1.prop("rotation").set_prop("y", V::from(0.15))));
+			let mut b2: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.40), gd_f32(1.14), gd_f32(0))), V::from(Vector3::new(gd_f32(0.90), gd_f32(0.24), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO)));
+			b2 = b2.set_prop("rotation", V::from(b2.prop("rotation").set_prop("y", V::from(-0.35))));
+ } else if __m == V::from("arch") { 
+			for mut px in gd_iter(V::from(V::array(vec![V::from(-1.05), V::from(1.05)]))) {
+				self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(1.25), gd_f32(0))), V::from(0.07), V::from(0.09), V::from(2.5), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO), V::from(10));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(2.58), gd_f32(0))), V::from(0.11), V::from((accent).clone()), V::from(Vector3::ZERO));
+			}
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.52), gd_f32(0))), V::from(Vector3::new(gd_f32(2.45), gd_f32(0.16), gd_f32(0.14))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self._pennant_string(V::from((root).clone()), V::from(Vector3::new(gd_f32(-1.05), gd_f32(2.42), gd_f32(0.10))), V::from(Vector3::new(gd_f32(1.05), gd_f32(2.42), gd_f32(0.10))));
+			for mut px2 in gd_iter(V::from(V::array(vec![V::from(-1.05), V::from(1.05)]))) {
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(px2), gd_f32(0.45), gd_f32(0.25))), V::from(0.34), V::from(self.MATS.idx(V::from("foliage2"))), V::from(Vector3::new(gd_f32(1.0), gd_f32(1.25), gd_f32(1.0))));
+			}
+ } else if __m == V::from("fence") { 
+		for mut px in gd_iter(V::from(V::array(vec![V::from(-1.05), V::from(-0.35), V::from(0.35), V::from(1.05)]))) {
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(0.45), gd_f32(0))), V::from(Vector3::new(gd_f32(0.11), gd_f32(0.9), gd_f32(0.11))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(0.95), gd_f32(0))), V::from(0.08), V::from((accent).clone()), V::from(Vector3::ZERO));
+		}
+		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.78), gd_f32(0))), V::from(Vector3::new(gd_f32(2.3), gd_f32(0.10), gd_f32(0.06))), V::from(accent), V::from(Vector3::ZERO));
+		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.38), gd_f32(0))), V::from(Vector3::new(gd_f32(2.3), gd_f32(0.10), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+ } else if __m == V::from("parasol") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.15), gd_f32(0))), V::from(0.035), V::from(0.045), V::from(2.3), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.28), gd_f32(0))), V::from(0.06), V::from(1.25), V::from(0.42), V::from(cloth_accent), V::from(Vector3::ZERO), V::from(18));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.56), gd_f32(0))), V::from(0.08), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(0.34), V::from(0.40), V::from(0.20), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(14));
+ } else if __m == V::from("topiary") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.30), gd_f32(0))), V::from(0.52), V::from(0.40), V::from(0.60), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._prop_mat(V::from(3))) })), V::from(Vector3::ZERO), V::from(14));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0))), V::from(0.06), V::from(0.08), V::from(0.55), V::from(self.MATS.idx(V::from("bark_post"))), V::from(Vector3::ZERO), V::from(10));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0))), V::from(0.62), V::from(self.MATS.idx(V::from("foliage1"))), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.28), gd_f32(0))), V::from(0.42), V::from(self.MATS.idx(V::from("foliage2"))), V::from(Vector3::ZERO));
+ } else if __m == V::from("well") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.45), gd_f32(0))), V::from(0.78), V::from(0.88), V::from(0.9), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO), V::from(18));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.88), gd_f32(0))), V::from(0.66), V::from(0.66), V::from(0.08), V::from(self.MATS.idx(V::from("water"))), V::from(Vector3::ZERO), V::from(18));
+			for mut px in gd_iter(V::from(V::array(vec![V::from(-0.78), V::from(0.78)]))) {
+				self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(1.15), gd_f32(0))), V::from(0.06), V::from(0.07), V::from(2.3), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO), V::from(10));
+			}
+			let mut wr1: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.48), gd_f32(2.42), gd_f32(0))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.09), gd_f32(1.7))), V::from((accent).clone()), V::from(Vector3::ZERO)));
+			wr1 = wr1.set_prop("rotation", V::from(wr1.prop("rotation").set_prop("z", V::from(0.48))));
+			let mut wr2: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.48), gd_f32(2.42), gd_f32(0))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.09), gd_f32(1.7))), V::from(accent), V::from(Vector3::ZERO)));
+			wr2 = wr2.set_prop("rotation", V::from(wr2.prop("rotation").set_prop("z", V::from(-0.48))));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0))), V::from(0.07), V::from(0.07), V::from(1.5), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(10));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0))), V::from(Vector3::new(gd_f32(0), gd_f32(1.25), gd_f32(0))), V::from(0.025), V::from(self.MATS.idx(V::from("rope"))), V::from(6));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.12), gd_f32(0))), V::from(0.17), V::from(0.13), V::from(0.26), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO), V::from(12));
+ } else if __m == V::from("cart") { 
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.78), gd_f32(0))), V::from(Vector3::new(gd_f32(1.9), gd_f32(0.14), gd_f32(1.05))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+			for mut sz in gd_iter(V::from(V::array(vec![V::from(-0.52), V::from(0.52)]))) {
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.02), gd_f32(sz))), V::from(Vector3::new(gd_f32(1.9), gd_f32(0.38), gd_f32(0.07))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			}
+			for mut sx in gd_iter(V::from(V::array(vec![V::from(-0.92), V::from(0.92)]))) {
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(sx), gd_f32(1.02), gd_f32(0))), V::from(Vector3::new(gd_f32(0.07), gd_f32(0.38), gd_f32(1.05))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			}
+			for mut sz2 in gd_iter(V::from(V::array(vec![V::from(-0.62), V::from(0.62)]))) {
+				self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.45), gd_f32(0.48), gd_f32((sz2).clone()))), V::from(0.48), V::from(0.48), V::from(0.09), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(18));
+				self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.45), gd_f32(0.48), gd_f32((sz2).clone() * 1.04))), V::from(0.13), V::from(0.13), V::from(0.06), V::from((accent).clone()), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(12));
+				self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.85), gd_f32(0.72), gd_f32((sz2).clone() * 0.72))), V::from(Vector3::new(gd_f32(1.65), gd_f32(0.30), gd_f32(sz2 * 0.72))), V::from(0.04), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(8));
+			}
+			self._crate_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.42), gd_f32(0.85), gd_f32(0))), V::from(0.62), V::from(0.15));
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.48), gd_f32(0.85), gd_f32(0))), V::from((if color_idx >= 0 { V::from(accent) } else { V::nil() })));
+ } else if __m == V::from("balloons") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.75), gd_f32(0))), V::from(0.035), V::from(0.05), V::from(1.5), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(0.30), V::from(0.36), V::from(0.20), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(14));
+			let mut bcols: V = V::from(V::array(vec![V::from(accent), V::from(self.MATS.idx(V::from("teal_paint"))), V::from(self.MATS.idx(V::from("yellow"))), V::from(self.MATS.idx(V::from("red_paint"))), V::from(self.MATS.idx(V::from("cream")))]));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
+				let mut a: V = V::from(std::f64::consts::TAU * float(V::from((i).clone())) / 5.0);
+				let mut bp: V = V::from(V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 0.34), gd_f32(2.05 + 0.16 * float(V::from((i).clone() % 2))), gd_f32(sin(V::from(a)) * 0.34))));
+				self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.48), gd_f32(0))), V::from((bp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(-0.34), gd_f32(0)))), V::from(0.012), V::from(self.MATS.idx(V::from("rope"))), V::from(5));
+				self.spherem(V::from((root).clone()), V::from(bp), V::from(0.30), V::from(bcols.idx(V::from(i))), V::from(Vector3::new(gd_f32(0.92), gd_f32(1.12), gd_f32(0.92))));
+			}
+ } else if __m == V::from("anchor") { 
+		self._anchor_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.05), gd_f32(0))), V::from(0.0), V::from(1.0));
+		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0.28))), V::from(Vector3::new(gd_f32(0.9), gd_f32(0.18), gd_f32(0.5))), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("ship_wheel") { 
+			self._ship_wheel_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.0), V::from(1.15));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.08), gd_f32(0.30))), V::from(Vector3::new(gd_f32(0.8), gd_f32(0.14), gd_f32(0.4))), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("treasure_chest") { 
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.34), gd_f32(0))), V::from(Vector3::new(gd_f32(1.25), gd_f32(0.68), gd_f32(0.82))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			let mut lid: V = V::from(self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.68), gd_f32(0))), V::from(0.42), V::from(0.42), V::from(1.25), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(16)));
+			lid = lid.set_prop("scale", V::from(V::from(Vector3::new(gd_f32(1.0), gd_f32(1.0), gd_f32(0.72)))));
+			for mut bx in gd_iter(V::from(V::array(vec![V::from(-0.42), V::from(0.42)]))) {
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(bx), gd_f32(0.52), gd_f32(0))), V::from(Vector3::new(gd_f32(0.13), gd_f32(0.95), gd_f32(0.88))), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+			}
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.58), gd_f32(0.45))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.36), gd_f32(0.08))), V::from(accent), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.58), gd_f32(0.52))), V::from(0.09), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(7))) {
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55 + float(V::from(i)) * 0.18), gd_f32(0.07), gd_f32(0.62))), V::from(0.085), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::new(gd_f32(1.0), gd_f32(0.45), gd_f32(1.0))));
+			}
+ } else if __m == V::from("cannon") { 
+		for mut sz in gd_iter(V::from(V::array(vec![V::from(-0.42), V::from(0.42)]))) {
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.15), gd_f32(0.52), gd_f32((sz).clone()))), V::from(Vector3::new(gd_f32(1.35), gd_f32(0.62), gd_f32(0.12))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.34), gd_f32((sz).clone() * 1.18))), V::from(0.34), V::from(0.34), V::from(0.10), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(16));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.38), gd_f32(0.26), gd_f32(sz * 1.18))), V::from(0.26), V::from(0.26), V::from(0.10), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(16));
+		}
+		let mut barrel_c: V = V::from(self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.18), gd_f32(0.92), gd_f32(0))), V::from(0.17), V::from(0.24), V::from(1.85), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0 - 0.16))), V::from(18)));
+		self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(1.02), gd_f32(1.07), gd_f32(0))), V::from(0.21), V::from(0.21), V::from(0.16), V::from(accent), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0 - 0.16))), V::from(18));
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.85), gd_f32(0.20), gd_f32(0.55))), V::from(0.20), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.85), gd_f32(0.20), gd_f32(0.12))), V::from(0.20), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
+		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.85), gd_f32(0.54), gd_f32(0.34))), V::from(0.20), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
+ } else if __m == V::from("pirate_mast") { 
+			self._mast_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(4.6), V::nil());
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.55), gd_f32(0), gd_f32(0.35))), V::from((if color_idx >= 0 { V::from(accent) } else { V::nil() })));
+ } else if __m == V::from("rum_barrels") { 
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.36), gd_f32(0), gd_f32(0))), V::from((if color_idx >= 0 { V::from((accent).clone()) } else { V::from(self.MATS.idx(V::from("red_paint"))) })));
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.36), gd_f32(0), gd_f32(0.10))), V::from(self.MATS.idx(V::from("teal_paint"))));
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.84), gd_f32(0.05))), V::from((if color_idx >= 0 { V::from(accent) } else { V::from(self.MATS.idx(V::from("red_paint"))) })));
+ } else if __m == V::from("snowman") { 
+			self._snowman_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.95), V::from((if color_idx >= 0 { V::from(accent) } else { V::from(self.MATS.idx(V::from("red_paint"))) })));
+ } else if __m == V::from("snow_pine") { 
+			self._pine_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(3.1), V::from(true));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.08), gd_f32(0))), V::from(0.55), V::from(0.65), V::from(0.16), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO), V::from(16));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(3.22), gd_f32(0))), V::from(0.10), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("sled") { 
+			self._sled_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.0), V::from(1.05), V::from((if color_idx >= 0 { V::from(accent) } else { V::from(self.MATS.idx(V::from("red_paint"))) })));
+ } else if __m == V::from("firewood") { 
+			self._firewood_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.0));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.92), gd_f32(0))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.10), gd_f32(0.95))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.3), gd_f32(1.02), gd_f32(0.2))), V::from(0.09), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("ice_lantern") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(0.42), V::from(0.50), V::from(0.20), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(14));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.78), gd_f32(0))), V::from(0.30), V::from(0.38), V::from(1.15), V::from((unsafe { &mut *__sp })._glow_mat(V::from(Color::from_rgb(gd_f32(0.62), gd_f32(0.85), gd_f32(0.98))))), V::from(Vector3::ZERO), V::from(8));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.52), gd_f32(0))), V::from(0.02), V::from(0.42), V::from(0.36), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO), V::from(8));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0))), V::from(0.09), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("ski_rack") { 
+			for mut px in gd_iter(V::from(V::array(vec![V::from(-0.55), V::from(0.55)]))) {
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(0.55), gd_f32(-0.18))), V::from(Vector3::new(gd_f32(0.09), gd_f32(1.1), gd_f32(0.09))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			}
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.02), gd_f32(-0.18))), V::from(Vector3::new(gd_f32(1.25), gd_f32(0.09), gd_f32(0.09))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self._skis_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.28), gd_f32(0), gd_f32(0.05))), V::from(0.0), V::from(0.92), V::from((if color_idx >= 0 { V::from((accent).clone()) } else { V::from(self.MATS.idx(V::from("red_paint"))) })), V::from(self.MATS.idx(V::from("teal_paint"))));
+			self._skis_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.34), gd_f32(0), gd_f32(0.05))), V::from(0.0), V::from(0.92), V::from(self.MATS.idx(V::from("teal_paint"))), V::from((if color_idx >= 0 { V::from(accent) } else { V::from(self.MATS.idx(V::from("yellow"))) })));
+ } else if __m == V::from("holo_sign") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.75), gd_f32(0))), V::from(0.05), V::from(0.08), V::from(1.5), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0))), V::from(Vector3::new(gd_f32(1.35), gd_f32(0.85), gd_f32(0.06))), V::from(self.MATS.idx(V::from("glass"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.42), gd_f32(0))), V::from(Vector3::new(gd_f32(1.42), gd_f32(0.08), gd_f32(0.09))), V::from((accent).clone()), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.48), gd_f32(0))), V::from(Vector3::new(gd_f32(1.42), gd_f32(0.08), gd_f32(0.09))), V::from((unsafe { &mut *__sp })._glow_mat(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.90), gd_f32(0.95))))), V::from(Vector3::ZERO));
+			self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0.06))), V::from(0.20), V::from(0.29), V::from(accent), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0.08))), V::from(0.08), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO));
+ } else if __m == V::from("robot") { 
+			self._robot_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.0), V::from(1.05), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._glow_mat(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.90), gd_f32(0.95))))) })));
+ } else if __m == V::from("rocket_model") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.14), gd_f32(0))), V::from(0.62), V::from(0.72), V::from(0.28), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(18));
+			self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.30), gd_f32(0))), V::from(0.52), V::from(0.62), V::from((unsafe { &mut *__sp })._glow_mat(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.90), gd_f32(0.95))))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.25), gd_f32(0))), V::from(0.34), V::from(0.40), V::from(1.75), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO), V::from(18));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.72), gd_f32(0))), V::from(0.41), V::from(0.41), V::from(0.24), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(18));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.42), gd_f32(0))), V::from(0.03), V::from(0.34), V::from(0.62), V::from(self.MATS.idx(V::from("red_paint"))), V::from(Vector3::ZERO), V::from(18));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(3))) {
+				let mut a: V = V::from(std::f64::consts::TAU * float(V::from(i)) / 3.0 + 0.5);
+				let mut fin: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 0.44), gd_f32(0.62), gd_f32(sin(V::from((a).clone())) * 0.44))), V::from(Vector3::new(gd_f32(0.08), gd_f32(0.72), gd_f32(0.42))), V::from((accent).clone()), V::from(Vector3::ZERO)));
+				fin = fin.set_prop("rotation", V::from(fin.prop("rotation").set_prop("y", V::from(-a))));
+			}
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0.37))), V::from(0.13), V::from(0.13), V::from(0.06), V::from(self.MATS.idx(V::from("glass"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(14));
+ } else if __m == V::from("neon_pylon") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.14), gd_f32(0))), V::from(0.36), V::from(0.44), V::from(0.28), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(14));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.35), gd_f32(0))), V::from(Vector3::new(gd_f32(0.20), gd_f32(2.2), gd_f32(0.20))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.35), gd_f32(0.12))), V::from(Vector3::new(gd_f32(0.09), gd_f32(2.05), gd_f32(0.05))), V::from((accent).clone()), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.12), gd_f32(1.35), gd_f32(0))), V::from(Vector3::new(gd_f32(0.05), gd_f32(2.05), gd_f32(0.09))), V::from((unsafe { &mut *__sp })._glow_mat(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.90), gd_f32(0.95))))), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.58), gd_f32(0))), V::from(0.13), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("charge_pod") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.62), gd_f32(0))), V::from(0.40), V::from(0.50), V::from(1.24), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO), V::from(18));
+			self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.02), gd_f32(0))), V::from(0.36), V::from(0.45), V::from(accent), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.72), gd_f32(0.44))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.42), gd_f32(0.07))), V::from(self.MATS.idx(V::from("glass"))), V::from(Vector3::ZERO));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.42), gd_f32(0))), V::from(0.15), V::from((unsafe { &mut *__sp })._glow_mat(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.90), gd_f32(0.95))))), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(0.56), V::from(0.62), V::from(0.20), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(18));
+ } else if __m == V::from("satellite") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0))), V::from(0.09), V::from(0.16), V::from(1.1), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::ZERO), V::from(12));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.12), gd_f32(0))), V::from(0.48), V::from(0.56), V::from(0.24), V::from(self.MATS.idx(V::from("concrete"))), V::from(Vector3::ZERO), V::from(16));
+			let mut dish: V = V::from(self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0))), V::from(0.78), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::new(gd_f32(1), gd_f32(1), gd_f32(0.34)))));
+			dish = dish.set_prop("rotation", V::from(dish.prop("rotation").set_prop("x", V::from(-0.65))));
+			self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.72), gd_f32(0.22))), V::from(0.62), V::from(0.72), V::from((accent).clone()), V::from(Vector3::new(gd_f32(0.65), gd_f32(0), gd_f32(0))));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0.15))), V::from(Vector3::new(gd_f32(0), gd_f32(2.05), gd_f32(0.62))), V::from(0.03), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(7));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.08), gd_f32(0.65))), V::from(0.09), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("stone_lantern") { 
+			self._stone_lantern_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(1.0));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.20), gd_f32(0))), V::from(0.07), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("torii") { 
+			self._torii_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.0), V::from(1.05), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.24), gd_f32(0.16))), V::nil())) })));
+ } else if __m == V::from("taiko") { 
+			self._taiko_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(0.0), V::from(1.05), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.24), gd_f32(0.16))), V::nil())) })));
+ } else if __m == V::from("bamboo_cluster") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.14), gd_f32(0))), V::from(0.58), V::from(0.68), V::from(0.28), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(14));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(7))) {
+				let mut bx: V = V::from((float(V::from((i).clone() % 3)) - 1.0) * 0.30 + ((if i >= 6 { V::from(0.12) } else { V::from(0.0) })));
+				let mut bz: V = V::from((float(V::from((i).clone() / 3)) - 1.0) * 0.30);
+				let mut bh: V = V::from(2.3 + 0.35 * float(V::from(i % 3)));
+				self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32((bx).clone()), gd_f32((bh).clone() * 0.5 + 0.2), gd_f32((bz).clone()))), V::from(0.05), V::from(0.065), V::from((bh).clone()), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO), V::from(10));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(bx), gd_f32(bh + 0.38), gd_f32(bz))), V::from(0.32), V::from(self.MATS.idx(V::from("foliage2"))), V::from(Vector3::new(gd_f32(1.3), gd_f32(0.55), gd_f32(1.3))));
+			}
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.42), gd_f32(0.42))), V::from(0.09), V::from(accent), V::from(Vector3::ZERO));
+ } else if __m == V::from("paper_lantern") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0))), V::from(0.05), V::from(0.07), V::from(2.1), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.32), gd_f32(2.08), gd_f32(0))), V::from(Vector3::new(gd_f32(0.72), gd_f32(0.08), gd_f32(0.08))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(2.04), gd_f32(0))), V::from(Vector3::new(gd_f32(0.62), gd_f32(1.82), gd_f32(0))), V::from(0.02), V::from(self.MATS.idx(V::from("rope"))), V::from(6));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(1.42), gd_f32(0))), V::from(0.34), V::from(self.MATS.idx(V::from("lampshade"))), V::from(Vector3::new(gd_f32(1), gd_f32(1.18), gd_f32(1))));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(1.42), gd_f32(0))), V::from(0.35), V::from(0.35), V::from(0.10), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(16));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.92), gd_f32(0))), V::from(Vector3::new(gd_f32(0.16), gd_f32(0.32), gd_f32(0.04))), V::from(accent), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(0.30), V::from(0.38), V::from(0.20), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(12));
+ } else if __m == V::from("bonsai") { 
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.42), gd_f32(0))), V::from(Vector3::new(gd_f32(0.95), gd_f32(0.84), gd_f32(0.95))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.88), gd_f32(0))), V::from(Vector3::new(gd_f32(1.10), gd_f32(0.09), gd_f32(1.10))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.08), gd_f32(0))), V::from(0.46), V::from(0.36), V::from(0.32), V::from(accent), V::from(Vector3::ZERO), V::from(16));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.20), gd_f32(0))), V::from(Vector3::new(gd_f32(0.22), gd_f32(1.72), gd_f32(0.05))), V::from(0.07), V::from(self.MATS.idx(V::from("bark_post"))), V::from(8));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.22), gd_f32(1.72), gd_f32(0.05))), V::from(Vector3::new(gd_f32(-0.28), gd_f32(2.05), gd_f32(0))), V::from(0.05), V::from(self.MATS.idx(V::from("bark_post"))), V::from(8));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.42), gd_f32(2.18), gd_f32(0))), V::from(0.42), V::from(self.MATS.idx(V::from("conifer"))), V::from(Vector3::new(gd_f32(1.35), gd_f32(0.55), gd_f32(1.1))));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.38), gd_f32(1.92), gd_f32(0.10))), V::from(0.34), V::from(self.MATS.idx(V::from("conifer"))), V::from(Vector3::new(gd_f32(1.3), gd_f32(0.55), gd_f32(1.05))));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.05), gd_f32(2.42), gd_f32(-0.05))), V::from(0.30), V::from(self.MATS.idx(V::from("foliage2"))), V::from(Vector3::new(gd_f32(1.25), gd_f32(0.55), gd_f32(1.0))));
+ } else if __m == V::from("lollipop") { 
+			self._lollipop_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(1.55), V::from(1.15), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.55), gd_f32(0.70))), V::nil())) })), V::from(self.MATS.idx(V::from("cream"))));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.09), gd_f32(0))), V::from(0.38), V::from(0.46), V::from(0.18), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO), V::from(14));
+ } else if __m == V::from("cupcake") { 
+			self._cupcake_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(1.15), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.55), gd_f32(0.70))), V::nil())) })), V::from(self.MATS.idx(V::from("teal_paint"))));
+ } else if __m == V::from("candy_cane") { 
+			self._candy_cane_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.18), gd_f32(0), gd_f32(0))), V::from(1.9), V::from(1.1), V::from(self.MATS.idx(V::from("red_paint"))), V::from(self.MATS.idx(V::from("cream"))));
+			self._candy_cane_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.34), gd_f32(0), gd_f32(0.18))), V::from(1.35), V::from(0.9), V::from(accent), V::from(self.MATS.idx(V::from("cream"))));
+ } else if __m == V::from("gumdrop") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.52), gd_f32(0))), V::from(0.18), V::from(0.58), V::from(1.04), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.55), gd_f32(0.70))), V::nil())) })), V::from(Vector3::ZERO), V::from(18));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.10), gd_f32(0))), V::from(0.20), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(9))) {
+				let mut a: V = V::from(std::f64::consts::TAU * float(V::from(i)) / 9.0);
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 0.44), gd_f32(0.48), gd_f32(sin(V::from(a)) * 0.44))), V::from(0.07), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
+			}
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.34), gd_f32(0.30))), V::from(0.12), V::from(0.38), V::from(0.68), V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.85), gd_f32(0.72))), V::nil())), V::from(Vector3::ZERO), V::from(14));
+ } else if __m == V::from("gingerbread") { 
+			let mut cookie: V = V::from(self._paint_mat(V::from(Color::from_rgb(gd_f32(0.62), gd_f32(0.42), gd_f32(0.24))), V::nil()));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0))), V::from(0.36), V::from((cookie).clone()), V::from(Vector3::new(gd_f32(1), gd_f32(1), gd_f32(0.55))));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0))), V::from(Vector3::new(gd_f32(0.68), gd_f32(0.85), gd_f32(0.24))), V::from((cookie).clone()), V::from(Vector3::ZERO));
+			for mut sx in gd_iter(V::from(V::array(vec![V::from(-1.0), V::from(1.0)]))) {
+				let mut arm: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 0.55), gd_f32(1.28), gd_f32(0))), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.24), gd_f32(0.22))), V::from((cookie).clone()), V::from(Vector3::ZERO)));
+				arm = arm.set_prop("rotation", V::from(arm.prop("rotation").set_prop("z", V::from((sx).clone() * -0.35))));
+				let mut leg: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 0.24), gd_f32(0.36), gd_f32(0))), V::from(Vector3::new(gd_f32(0.28), gd_f32(0.72), gd_f32(0.24))), V::from((cookie).clone()), V::from(Vector3::ZERO)));
+				leg = leg.set_prop("rotation", V::from(leg.prop("rotation").set_prop("z", V::from((sx).clone() * 0.14))));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 0.13), gd_f32(1.86), gd_f32(0.19))), V::from(0.045), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(sx * 0.80), gd_f32(1.16), gd_f32(0.10))), V::from(0.07), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
+			}
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.70), gd_f32(0.20))), V::from(0.06), V::from(self.MATS.idx(V::from("red_paint"))), V::from(Vector3::ZERO));
+			for mut by in gd_iter(V::from(V::array(vec![V::from(1.28), V::from(1.05), V::from(0.82)]))) {
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(by), gd_f32(0.15))), V::from(0.075), V::from((accent).clone()), V::from(Vector3::ZERO));
+			}
+			self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.10), gd_f32(0.10))), V::from(0.20), V::from(0.29), V::from(accent), V::from(Vector3::new(gd_f32(0.5), gd_f32(0), gd_f32(0))));
+ } else if __m == V::from("ice_cream") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.62), gd_f32(0))), V::from(0.46), V::from(0.10), V::from(1.24), V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.58), gd_f32(0.34))), V::nil())), V::from(Vector3::ZERO), V::from(16));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(2))) {
+				self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.42 + (i).clone() * 0.38), gd_f32(0))), V::from(0.20 + (i).clone() * 0.12), V::from(0.27 + i * 0.12), V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.26), gd_f32(0.16))), V::nil())), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))));
+			}
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.52), gd_f32(0))), V::from(0.54), V::from((if color_idx >= 0 { V::from(accent) } else { V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.55), gd_f32(0.70))), V::nil())) })), V::from(Vector3::new(gd_f32(1), gd_f32(0.88), gd_f32(1))));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.05), gd_f32(0))), V::from(0.38), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::new(gd_f32(1), gd_f32(0.85), gd_f32(1))));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.44), gd_f32(0))), V::from(0.13), V::from(self.MATS.idx(V::from("red_paint"))), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.08), gd_f32(0))), V::from(0.40), V::from(0.48), V::from(0.16), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO), V::from(14));
+ } else if __m == V::from("cactus") { 
+			self._cactus_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(1.05), V::from(accent));
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.16), gd_f32(0.42))), V::from(0.22), V::from(self.MATS.idx(V::from("rock"))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.65), gd_f32(1.0))));
+ } else if __m == V::from("hay_bale") { 
+			let mut hay: V = V::from(self._paint_mat(V::from(Color::from_rgb(gd_f32(0.86), gd_f32(0.70), gd_f32(0.34))), V::nil()));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0))), V::from(0.55), V::from(0.55), V::from(0.95), V::from(hay), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(18));
+			for mut dz in gd_iter(V::from(V::array(vec![V::from(-0.30), V::from(0.0), V::from(0.30)]))) {
+				self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(dz))), V::from(0.50), V::from(0.58), V::from((accent).clone()), V::from(Vector3::ZERO));
+			}
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0.49))), V::from(0.34), V::from(0.34), V::from(0.04), V::from((unsafe { &mut *__sp })._paint_mat(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.60), gd_f32(0.26))), V::nil())), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(16));
+ } else if __m == V::from("water_trough") { 
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.42), gd_f32(0))), V::from(Vector3::new(gd_f32(1.75), gd_f32(0.55), gd_f32(0.78))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.68), gd_f32(0))), V::from(Vector3::new(gd_f32(1.58), gd_f32(0.10), gd_f32(0.62))), V::from(self.MATS.idx(V::from("water"))), V::from(Vector3::ZERO));
+			for mut dx in gd_iter(V::from(V::array(vec![V::from(-0.72), V::from(0.72)]))) {
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(dx), gd_f32(0.20), gd_f32(0))), V::from(Vector3::new(gd_f32(0.14), gd_f32(0.42), gd_f32(0.70))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			}
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(0.42))), V::from(Vector3::new(gd_f32(1.82), gd_f32(0.09), gd_f32(0.10))), V::from((accent).clone()), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(-0.42))), V::from(Vector3::new(gd_f32(1.82), gd_f32(0.09), gd_f32(0.10))), V::from((accent).clone()), V::from(Vector3::ZERO));
+			self._barrel_at2(V::from((root).clone()), V::from(Vector3::new(gd_f32(1.25), gd_f32(0), gd_f32(0.25))), V::from((if color_idx >= 0 { V::from(accent) } else { V::nil() })));
+ } else if __m == V::from("wanted_board") { 
+			for mut px in gd_iter(V::from(V::array(vec![V::from(-0.62), V::from(0.62)]))) {
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(0.85), gd_f32(0))), V::from(Vector3::new(gd_f32(0.11), gd_f32(1.7), gd_f32(0.11))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			}
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.55), gd_f32(0))), V::from(Vector3::new(gd_f32(1.55), gd_f32(1.05), gd_f32(0.09))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+			let mut cap: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(2.16), gd_f32(0))), V::from(Vector3::new(gd_f32(1.75), gd_f32(0.10), gd_f32(0.42))), V::from((accent).clone()), V::from(Vector3::ZERO)));
+			cap = cap.set_prop("rotation", V::from(cap.prop("rotation").set_prop("x", V::from(0.18))));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(3))) {
+				let mut px2: V = V::from(-0.48 + i * 0.48);
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32((px2).clone()), gd_f32(1.52), gd_f32(0.07))), V::from(Vector3::new(gd_f32(0.40), gd_f32(0.72), gd_f32(0.03))), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
+				self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32((px2).clone()), gd_f32(1.68), gd_f32(0.10))), V::from(0.10), V::from(self.MATS.idx(V::from("leather_dark"))), V::from(Vector3::new(gd_f32(1), gd_f32(1.15), gd_f32(0.35))));
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32((px2).clone()), gd_f32(1.34), gd_f32(0.10))), V::from(Vector3::new(gd_f32(0.28), gd_f32(0.06), gd_f32(0.02))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+				self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px2), gd_f32(1.22), gd_f32(0.10))), V::from(Vector3::new(gd_f32(0.28), gd_f32(0.06), gd_f32(0.02))), V::from((accent).clone()), V::from(Vector3::ZERO));
+			}
+ } else if __m == V::from("windmill") { 
+		self._windmill_at(V::from((root).clone()), V::from(Vector3::ZERO), V::from(2.9), V::from(1.0), V::from(accent));
+ } else if __m == V::from("horseshoe_post") { 
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.95), gd_f32(0))), V::from(0.07), V::from(0.09), V::from(1.9), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.92), gd_f32(0))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.13), gd_f32(0.13))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self._torus_at(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.28), gd_f32(1.42), gd_f32(0.08))), V::from(0.20), V::from(0.30), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.28), gd_f32(1.14), gd_f32(0.08))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.14), gd_f32(0.05))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+			for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
+				let mut a: V = V::from(std::f64::consts::TAU * float(V::from(i)) / 5.0 - std::f64::consts::PI / 2.0);
+				let mut spike: V = V::from(self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.32 + cos(V::from((a).clone())) * 0.22), gd_f32(1.42 + sin(V::from((a).clone())) * 0.22), gd_f32(0.08))), V::from(Vector3::new(gd_f32(0.11), gd_f32(0.30), gd_f32(0.05))), V::from((accent).clone()), V::from(Vector3::ZERO)));
+				spike = spike.set_prop("rotation", V::from(spike.prop("rotation").set_prop("z", V::from(a - std::f64::consts::PI / 2.0))));
+			}
+			self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.32), gd_f32(1.42), gd_f32(0.10))), V::from(0.10), V::from(accent), V::from(Vector3::ZERO));
+			self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(0.34), V::from(0.42), V::from(0.20), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(12));
+ } }
+	if gd_truthy(with_base) {
+		self._add_decor_base_ring(V::from(root.clone()), V::from((unsafe { &mut *__sp })._decor_feet(id)));
 	}
-	return V::from((root).clone());
+	return V::from(root);
 		V::nil()
 	
 ;V::nil()
 }
-	pub fn _decor_valid(&mut self, mut pos: V) -> V {
+	pub fn _decor_valid(&mut self, mut pos: V, mut ignore_idx: V) -> V {
 	let __sp = self as *mut Self;
+	if !matches!(ignore_idx.0.get_type(), VariantType::INT | VariantType::FLOAT) { ignore_idx = V::from(-1i64); } // gd-default
 	// inside a coaster area, clear of track / station / queue / shop
 	let mut in1: V = V::from(pos.prop("x") > -19.0 && pos.prop("x") < 19.0 && pos.prop("z") > -25.0 && pos.prop("z") < 19.0);
 	let mut in2: V = V::from(self.c_lv.idx(V::from(1)) > 0 && pos.prop("x") > 37.0 && pos.prop("x") < 75.0 && pos.prop("z") > -42.0 && pos.prop("z") < 0.0);
 	if !in1 && !in2 {
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	for mut slot in gd_iter((gd_i64(0)..gd_i64(2))) {
 		let mut off: V = V::from((if slot == 1 { V::from(C2_OFFSET()) } else { V::from(Vector3::ZERO) }));
@@ -1206,123 +1508,154 @@ impl Main {
 		let mut lx: V = V::from(pos.prop("x") - off.prop("x"));
 		let mut lz: V = V::from(pos.prop("z") - off.prop("z"));
 		if absf(V::from((lx).clone())) < 13.5 && lz > -5.5 && lz < 9.8 {
-			return V::from((false).clone());
+			return V::from(false);
 		}
-		if lx > -13.5 && lx < 13.5 && lz > 9.5 && lz < 19.5 {
-			return V::from((false).clone());
+		if ((lx)).clone() > -13.5 && lx < 13.5 && lz > 9.5 && lz < 19.5 {
+			return V::from(false);
 		}
 		if lx > -21.0 && lx < -12.0 && lz > -5.0 && lz < 19.5 {
-			return V::from((false).clone());
+			return V::from(false);
 		}
 	}
 	let mut cp: V = V::from(self.curve.callm("get_closest_point", vec![V::from(V::from(Vector3::new(gd_f32(pos.prop("x")), gd_f32(1), gd_f32(pos.prop("z")))))]));
 	if V::from(Vector2::new(gd_f32(cp.prop("x") - pos.prop("x")), gd_f32(cp.prop("z") - pos.prop("z")))).callm("length", vec![]) < 2.3 {
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	if self.c_lv.idx(V::from(1)) > 0 {
 		let mut cp2: V = V::from(self.curve2.callm("get_closest_point", vec![V::from(V::from(Vector3::new(gd_f32(pos.prop("x")), gd_f32(1), gd_f32(pos.prop("z")))))]));
 		if V::from(Vector2::new(gd_f32(cp2.prop("x") - pos.prop("x")), gd_f32(cp2.prop("z") - pos.prop("z")))).callm("length", vec![]) < 2.3 {
-			return V::from((false).clone());
+			return V::from(false);
 		}
 	}
-	for mut it in gd_iter(V::from((self.decor_items).clone())) {
-		if (it.idx(V::from("pos"))).callm("distance_to", vec![V::from((pos).clone())]) < 1.3 {
-			return V::from((false).clone());
+	for mut i in gd_iter(V::from(self.decor_items.callm("size", vec![]))) {
+		if i == ignore_idx {
+			continue;
+		}
+		if (self.decor_items.idx(V::from(i)).idx(V::from("pos"))).callm("distance_to", vec![V::from((pos).clone())]) < 1.3 {
+			return V::from(false);
 		}
 	}
-	return V::from((true).clone());
+	return V::from(true);
 		V::nil()
 	
 ;V::nil()
 }
-	pub fn _place_decor(&mut self, mut id: V, mut pos: V, mut rot_y: V, mut free: V) -> V {
+	pub fn _place_decor(&mut self, mut id: V, mut pos: V, mut rot_y: V, mut free: V, mut color_idx: V, mut scale_idx: V) -> V {
 	let __sp = self as *mut Self;
 	if free.0.get_type() != VariantType::BOOL { free = V::from(false); } // gd-default
+	if !matches!(color_idx.0.get_type(), VariantType::INT | VariantType::FLOAT) { color_idx = V::from(-999i64); } // gd-default
+	if !matches!(scale_idx.0.get_type(), VariantType::INT | VariantType::FLOAT) { scale_idx = V::from(-1i64); } // gd-default
 	let mut d: V = V::from(self._decor_def(V::from((id).clone())));
 	if gd_truthy(d.callm("is_empty", vec![])) {
-		return V::from((false).clone());
+		return V::from(false);
+	}
+	if !gd_truthy(free.clone()) && !self._decor_usable(V::from((id).clone())) {
+		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
+		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%sは海賊港テーマ解放で使えます"), V::array(vec![V::from(d.idx(V::from("name")))])), gd_format(V::from("%s needs the Pirate Port theme"), V::array(vec![V::from(d.idx(V::from("name")))])))));
+		return V::from(false);
+	}
+	if self.decor_items.callm("size", vec![]) >= DECOR_LIMIT() {
+		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
+		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("装飾は上限 %d個までです（撤去してから配置してください）"), V::array(vec![V::from(DECOR_LIMIT())])), gd_format(V::from("Decoration limit %d reached"), V::array(vec![V::from(DECOR_LIMIT())])))));
+		return V::from(false);
 	}
 	pos = pos.set_prop("y", V::from(self._terrain_height_at(V::from(pos.prop("x")), V::from(pos.prop("z")))));
-	if !self._decor_valid(V::from((pos).clone())) {
+	if !self._decor_valid(V::from((pos).clone()), V::nil()) {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("そこには配置できません（コース・駅・待ち列を避けてください）"), V::from("Cannot place there (avoid track, station and queue)"))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
-	if !(free).clone() && (self.coins).clone() < int(V::from(d.idx(V::from("price")))) {
+	if !gd_truthy(free.clone()) && self.coins < int(V::from(d.idx(V::from("price")))) {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("コインが足りません（必要 %d）"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])), gd_format(V::from("Not enough coins (need %d)"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
-	if !(free).clone() {
+	if !gd_truthy(free.clone()) {
 		self.coins -= int(V::from(d.idx(V::from("price"))));
 	}
-	let mut node: V = V::from(self._build_decor_node(V::from((id).clone())));
-	node = node.set_prop("position", V::from((pos).clone()));
-	node = node.set_prop("rotation", V::from(node.prop("rotation").set_prop("y", V::from((rot_y).clone()))));
-	self.decor_root.callm("add_child", vec![V::from((node).clone())]);
-	self.decor_items.callm("append", vec![V::from(gd_dict(vec![(V::from(("type")), V::from((id))), (V::from(("pos")), V::from((pos))), (V::from(("rot")), V::from((rot_y))), (V::from(("node")), V::from((node)))]))]);
-	if !free {
+	let mut col: V = V::from((if color_idx == -999 { V::from((self.decor_color_idx).clone()) } else { V::from(color_idx) }));
+	let mut scl: V = V::from((if scale_idx < 0 { V::from((self.decor_scale_idx).clone()) } else { V::from(clampi(V::from(scale_idx), V::from(0), V::from(2))) }));
+	self.decor_items.callm("append", vec![V::from(gd_dict(vec![(V::from(("type")), V::from((id))), (V::from(("pos")), V::from((pos))), (V::from(("rot")), V::from((rot_y))), (V::from(("color")), V::from((col))), (V::from(("scale")), V::from((scl))), (V::from(("node")), V::from((V::nil())))]))]);
+	self._rebuild_decor_visuals();
+	if !gd_truthy(free.clone()) {
 		self._play_sfx(V::from("purchase"), V::from(-8.0), V::nil());
 	}
-	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%sを配置しました（満足度ボーナス 合計 +%.1f）"), V::array(vec![V::from(d.idx(V::from("name"))), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0)))])), gd_format(V::from("Placed %s (satisfaction bonus total +%.1f)"), V::array(vec![V::from(d.idx(V::from("name"))), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0)))])))));
-	if (self.phase).clone() == V::from((0i64).clone()) || (self.phase).clone() == V::from((3i64).clone()) {
+	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%sを配置しました（%d/%d個・満足度ボーナス 合計 +%.1f）"), V::array(vec![V::from(d.idx(V::from("name"))), V::from(self.decor_items.callm("size", vec![])), V::from(DECOR_LIMIT()), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0)))])), gd_format(V::from("Placed %s (%d/%d)"), V::array(vec![V::from(d.idx(V::from("name"))), V::from(self.decor_items.callm("size", vec![])), V::from(DECOR_LIMIT())])))));
+	if self.phase == V::from(0i64) || self.phase == V::from(3i64) {
 		self._save_game();
 	}
 	self._refresh_overlay();
-	return V::from((true).clone());
+	return V::from(true);
 		V::nil()
 	
 ;V::nil()
 }
 	pub fn _remove_decor_at(&mut self, mut pos: V) -> V {
 	let __sp = self as *mut Self;
-	let mut best: V = V::from(-1);
-	let mut best_d: V = V::from(2.2);
-	for mut i in gd_iter(V::from(self.decor_items.callm("size", vec![]))) {
-		let mut dist: V = V::from((self.decor_items.idx(V::from((i).clone())).idx(V::from("pos"))).callm("distance_to", vec![V::from((pos).clone())]));
-		if dist < best_d {
-			best_d = V::from((dist).clone());
-			best = V::from((i).clone());
-		}
-	}
+	let mut best: V = V::from(self._decor_at(V::from(pos)));
 	if best < 0 {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("近くに撤去できる装飾がありません"), V::from("No decoration nearby to remove"))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	let mut it: V = V::from(self.decor_items.idx(V::from((best).clone())));
 	let mut refund: V = V::from(int(V::from(self._decor_def(V::from(it.idx(V::from("type")))).idx(V::from("price")))) / 2);
 	self.coins += (refund).clone();
-	if gd_truthy(is_instance_valid(V::from(it.idx(V::from("node"))))) {
-		it.idx(V::from("node")).callm("queue_free", vec![]);
-	}
 	self.decor_items.callm("remove_at", vec![V::from((best).clone())]);
+	if self.decor_move_idx == best {
+		self.decor_move_idx = V::from(-1);
+	}
+	self._rebuild_decor_visuals();
 	self._play_sfx(V::from("coin"), V::from(-6.0), V::nil());
-	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("装飾を撤去しました（返金 +%d コイン）"), V::array(vec![V::from((refund).clone())])), gd_format(V::from("Decoration removed (refund +%d coins)"), V::array(vec![V::from((refund).clone())])))));
-	if (self.phase).clone() == V::from((0i64).clone()) || (self.phase).clone() == V::from((3i64).clone()) {
+	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("装飾を撤去しました（返金 +%d コイン）"), V::array(vec![V::from((refund).clone())])), gd_format(V::from("Decoration removed (refund +%d coins)"), V::array(vec![V::from(refund)])))));
+	if self.phase == V::from(0i64) || self.phase == V::from(3i64) {
 		self._save_game();
 	}
 	self._refresh_overlay();
-	return V::from((true).clone());
+	return V::from(true);
 		V::nil()
 	
 ;V::nil()
 }
 	pub fn _rebuild_decor_visuals(&mut self) -> V {
 	let __sp = self as *mut Self;
-	if (self.decor_root).clone() == V::nil() {
+	if self.decor_root == V::nil() {
 		return V::nil();
 	}
 	for mut ch in gd_iter(V::from(self.decor_root.callm("get_children", vec![]))) {
 		self.decor_root.callm("remove_child", vec![V::from((ch).clone())]);
-		ch.callm("queue_free", vec![]);
+		((ch)).clone().callm("queue_free", vec![]);
 	}
-	for mut it in gd_iter(V::from((self.decor_items).clone())) {
-		let mut node: V = V::from(self._build_decor_node(V::from(it.idx(V::from("type")))));
-		node = node.set_prop("position", V::from(it.idx(V::from("pos"))));
-		node = node.set_prop("rotation", V::from(node.prop("rotation").set_prop("y", V::from(float(V::from(it.idx(V::from("rot"))))))));
-		self.decor_root.callm("add_child", vec![V::from((node).clone())]);
-		it = it.set_idx(V::from("node"), V::from((node).clone()));
+	if gd_truthy((self.geometry_merge_enabled).clone()) {
+		// merged build: every placed item goes into one material-grouped
+		// merge (same kind + same colour shares groups) plus ONE shared
+		// base-ring MultiMesh, so 120 items add tens of draw calls,
+		// not hundreds.
+		let mut feet: V = V::from(V::array(vec![]));
+		for mut it in gd_iter(V::from((self.decor_items).clone())) {
+			let mut node: V = V::from(self._build_decor_node(V::from(it.idx(V::from("type"))), V::from(int(V::from(it.callm("get", vec![V::from("color"), V::from(-1)])))), V::from(false)));
+			node = node.set_prop("position", V::from(it.idx(V::from("pos"))));
+			node = node.set_prop("rotation", V::from(node.prop("rotation").set_prop("y", V::from(float(V::from(it.idx(V::from("rot"))))))));
+			let mut sc: V = V::from(DECOR_SCALES().idx(V::from(clampi(V::from(int(it.callm("get", vec![V::from("scale"), V::from(1)]))), V::from(0), V::from(2)))));
+			node = node.set_prop("scale", V::from(V::from(Vector3::ONE) * (sc).clone()));
+			self.decor_root.callm("add_child", vec![V::from(node)]);
+			it = it.set_idx(V::from("node"), V::from(V::nil()));
+			let mut basis: V = V::from(V::from(Basis::from_axis_angle(V::from(V::from(Vector3::UP)).0.try_to().unwrap_or_default(), gd_f32(float(V::from(it.idx(V::from("rot"))))))).callm("scaled", vec![V::from(V::from(Vector3::ONE) * ((sc)).clone())]));
+			for mut f in gd_iter(V::from(self._decor_feet(V::from(it.idx(V::from("type")))))) {
+				feet.callm("append", vec![V::from(V::array(vec![V::from((basis).clone() * (f.idx(V::from(0))) + (it.idx(V::from("pos")))), V::from((f.idx(V::from(1))) * (sc).clone()), V::from(f.idx(V::from(2)))]))]);
+			}
+		}
+		self._merge_subtree(V::from((self.decor_root).clone()), V::from(V::array(vec![])), V::from(true), V::from(0.0), V::from(true), V::from(false));
+		self._add_decor_base_ring(V::from((self.decor_root).clone()), V::from(feet));
+	} else {
+		for mut it in gd_iter(V::from((self.decor_items).clone())) {
+			let mut node: V = V::from(self._build_decor_node(V::from(it.idx(V::from("type"))), V::from(int(V::from(it.callm("get", vec![V::from("color"), V::from(-1)])))), V::nil()));
+			node = node.set_prop("position", V::from(it.idx(V::from("pos"))));
+			node = node.set_prop("rotation", V::from(node.prop("rotation").set_prop("y", V::from(float(V::from(it.idx(V::from("rot"))))))));
+			node = node.set_prop("scale", V::from(V::from(Vector3::ONE) * DECOR_SCALES().idx(V::from(clampi(V::from(int(it.callm("get", vec![V::from("scale"), V::from(1)]))), V::from(0), V::from(2))))));
+			self.decor_root.callm("add_child", vec![V::from((node).clone())]);
+			it = it.set_idx(V::from("node"), V::from(((node)).clone()));
+		}
 	}
 	
 ;V::nil()
@@ -1381,45 +1714,47 @@ impl Main {
 	let __sp = self as *mut Self;
 	if force.0.get_type() != VariantType::BOOL { force = V::from(false); } // gd-default
 	if lv < 1 || lv > 5 {
-		return V::from((false).clone());
+		return V::from(false);
 	}
-	if gd_truthy((self.demo_mode).clone()) && lv >= 3 && !(force).clone() {
+	if gd_truthy((self.demo_mode).clone()) && lv >= 3 && !gd_truthy(force.clone()) {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
-		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d は製品版で解放されます（体験版は Lv2 まで）"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d needs the full version (demo up to Lv2)"), V::array(vec![V::from((lv).clone())])))));
-		return V::from((false).clone());
+		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d は製品版で解放されます（体験版は Lv2 まで）"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d needs the full version (demo up to Lv2)"), V::array(vec![V::from(lv)])))));
+		return V::from(false);
 	}
-	if slot == 1 && self.c_lv.idx(V::from(1)) <= 0 && !(force).clone() {
+	if slot == 1 && self.c_lv.idx(V::from(1)) <= 0 && !gd_truthy(force.clone()) {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("2台目は自作コースから始まります。コースタータブの「自作コースで建設」から設計してください"), V::from("Coaster 2 starts as a custom course - design it from the Coasters tab"))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
-	if !force && (self.unlocked_lv).clone() < self._prefab_rep_required(V::from((lv).clone())) {
+	if !gd_truthy(force.clone()) && self.unlocked_lv < (unsafe { &mut *__sp })._prefab_rep_required(V::from((lv).clone())) {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d の解放には評判 Lv%d が必要です（現在 Lv%d）。お金だけでは買えません"), V::array(vec![V::from((lv).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required((lv).clone())), V::from((self.unlocked_lv).clone())])), gd_format(V::from("Prefab Lv%d needs reputation Lv%d (now Lv%d), not just money"), V::array(vec![V::from((lv).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required(lv)), V::from((self.unlocked_lv).clone())])))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	if self.c_lv.idx(V::from((slot).clone())) == lv {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
-		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("すでに既製 Lv%d です"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Already prefab Lv%d"), V::array(vec![V::from((lv).clone())])))));
-		return V::from((false).clone());
+		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("すでに既製 Lv%d です"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Already prefab Lv%d"), V::array(vec![V::from(lv)])))));
+		return V::from(false);
 	}
 	let mut net: V = V::from(self._prefab_net_price(V::from((slot).clone()), V::from((lv).clone())));
-	if (self.coins).clone() < net {
+	if self.coins < net {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
-		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("コインが足りません（必要 %d）"), V::array(vec![V::from((net).clone())])), gd_format(V::from("Not enough coins (need %d)"), V::array(vec![V::from((net).clone())])))));
-		return V::from((false).clone());
+		self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("コインが足りません（必要 %d）"), V::array(vec![V::from((net).clone())])), gd_format(V::from("Not enough coins (need %d)"), V::array(vec![V::from(net)])))));
+		return V::from(false);
 	}
 	self.coins -= net;
 	let mut was_built: V = V::from(self.c_lv.idx(V::from((slot).clone())) > 0);
 	self.c_lv = self.c_lv.set_idx(V::from((slot).clone()), V::from((lv).clone()));
 	self.c_cost = self.c_cost.set_idx(V::from((slot).clone()), V::from((unsafe { &mut *__sp })._prefab_price(V::from((lv).clone()))));
 	if slot == 0 {
-		self.custom_active = V::from((false).clone());
+		self.custom_active = V::from(false);
 	} else {
-		self.custom2_active = V::from((false).clone());
+		self.custom2_active = V::from(false);
 	}
 	self.c_gimmicks = self.c_gimmicks.set_idx(V::from((slot).clone()), V::from(V::array(vec![])));
 	self.c_custom_cost = self.c_custom_cost.set_idx(V::from((slot).clone()), V::from(0));
+	self.c_theme = self.c_theme.set_idx(V::from((slot).clone()), V::from("ruins"));
+	self._apply_theme_visuals(V::from((slot).clone()));
 	self.c_material = self.c_material.set_idx(V::from((slot).clone()), V::from((unsafe { &mut *__sp })._prefab_material(V::from((lv).clone()))));
 	self._refresh_car_bodies(V::from((slot).clone()));
 	if slot == 0 {
@@ -1435,12 +1770,12 @@ impl Main {
 	}
 	let mut gim: V = V::from(PREFAB_GIMMICKS().idx(V::from((lv).clone())));
 	self._play_sfx(V::from("purchase"), V::from(-3.0), V::nil());
-	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目を既製 Lv%d に%sしました（%s）"), V::array(vec![V::from((slot).clone() + 1), V::from((lv).clone()), V::from((if gd_truthy((was_built).clone()) { V::from("建て替え") } else { V::from("建設") })), V::from((if !gim.callm("is_empty", vec![]) { V::from(V::from("・").callm("join", vec![V::from((gim).clone())])) } else { V::from("ギミックなし") }))])),  gd_format(V::from("Coaster %d %s as prefab Lv%d"), V::array(vec![V::from((slot).clone() + 1), V::from((if gd_truthy(was_built) { V::from("rebuilt") } else { V::from("built") })), V::from((lv).clone())])))));
-	if (self.phase).clone() == V::from((0i64).clone()) || (self.phase).clone() == V::from((3i64).clone()) {
+	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目を既製 Lv%d に%sしました（%s）"), V::array(vec![V::from((slot).clone() + 1), V::from((lv).clone()), V::from((if gd_truthy((was_built).clone()) { V::from("建て替え") } else { V::from("建設") })), V::from((if !gim.callm("is_empty", vec![]) { V::from(V::from("・").callm("join", vec![V::from(gim)])) } else { V::from("ギミックなし") }))])),  gd_format(V::from("Coaster %d %s as prefab Lv%d"), V::array(vec![V::from(slot + 1), V::from((if gd_truthy(was_built) { V::from("rebuilt") } else { V::from("built") })), V::from(lv)])))));
+	if self.phase == V::from(0i64) || self.phase == V::from(3i64) {
 		self._save_game();
 	}
 	self._refresh_overlay();
-	return V::from((true).clone());
+	return V::from(true);
 		V::nil()
 	
 ;V::nil()
@@ -1450,34 +1785,36 @@ impl Main {
 	if slot == 0 {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("1台目は撤去できません（建て替えで旧コースは50パーセントで下取りされます）"), V::from("Coaster 1 cannot be removed (rebuilds trade it in at 50 percent)"))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	if self.c_lv.idx(V::from((slot).clone())) <= 0 {
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	let mut refund: V = V::from(self.c_cost.idx(V::from((slot).clone())) / 2);
 	self.coins += (refund).clone();
 	self.c_lv = self.c_lv.set_idx(V::from((slot).clone()), V::from(0));
 	self.c_cost = self.c_cost.set_idx(V::from((slot).clone()), V::from(0));
-	self.custom2_active = V::from((false).clone());
+	self.custom2_active = V::from(false);
 	self.custom2_pts = V::from(V::array(vec![]));
 	self.c_gimmicks = self.c_gimmicks.set_idx(V::from((slot).clone()), V::from(V::array(vec![])));
 	self.c_custom_cost = self.c_custom_cost.set_idx(V::from((slot).clone()), V::from(0));
+	self.c_theme = self.c_theme.set_idx(V::from((slot).clone()), V::from("ruins"));
+	self._apply_theme_visuals(V::from((slot).clone()));
 	self.c_material = self.c_material.set_idx(V::from((slot).clone()), V::from("wood"));
-	self.c_decor_lv = self.c_decor_lv.set_idx(V::from((slot).clone()), V::from(0));
+	self.c_decor_lv = self.c_decor_lv.set_idx(V::from(slot), V::from(0));
 	self.remove_armed = V::from(-1);
-	while !(self.queue2).clone().callm("is_empty", vec![]) {
-		self._guest_give_up(V::from(0), V::from((false).clone()), V::from(1));
+	while !self.queue2.callm("is_empty", vec![]) {
+		self._guest_give_up(V::from(0), V::from(false), V::from(1));
 	}
 	self.c2_riders = V::from(V::array(vec![]));
 	self._build_c2();
 	self._play_sfx(V::from("coin"), V::from(-4.0), V::nil());
-	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("2台目を撤去しました（売却返金 +%d コイン）"), V::array(vec![V::from((refund).clone())])), gd_format(V::from("Coaster 2 removed (refund +%d coins)"), V::array(vec![V::from((refund).clone())])))));
-	if (self.phase).clone() == V::from((0i64).clone()) || (self.phase).clone() == V::from((3i64).clone()) {
+	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("2台目を撤去しました（売却返金 +%d コイン）"), V::array(vec![V::from((refund).clone())])), gd_format(V::from("Coaster 2 removed (refund +%d coins)"), V::array(vec![V::from(refund)])))));
+	if self.phase == V::from(0i64) || self.phase == V::from(3i64) {
 		self._save_game();
 	}
 	self._refresh_overlay();
-	return V::from((true).clone());
+	return V::from(true);
 		V::nil()
 	
 ;V::nil()
@@ -1711,13 +2048,18 @@ impl Main {
 }
 	pub fn _refresh_decor_heights(&mut self) -> V {
 	let __sp = self as *mut Self;
+	let mut changed: V = V::from(false);
 	for mut it in gd_iter(V::from((self.decor_items).clone())) {
 		let mut pos: V = V::from(it.idx(V::from("pos")));
-		pos = pos.set_prop("y", V::from(self._terrain_height_at(V::from(pos.prop("x")), V::from(pos.prop("z")))));
-		it = it.set_idx(V::from("pos"), V::from((pos).clone()));
-		if gd_truthy(is_instance_valid(V::from(it.callm("get", vec![V::from("node")])))) {
-			it = it.set_idx(V::from("node"), V::from(it.idx(V::from("node")).set_prop("position", V::from((pos).clone()))));
+		let mut ny: V = V::from(self._terrain_height_at(V::from(pos.prop("x")), V::from(pos.prop("z"))));
+		if absf(V::from((ny).clone() - pos.prop("y"))) > 0.001 {
+			pos = pos.set_prop("y", V::from(((ny)).clone()));
+			it = it.set_idx(V::from("pos"), V::from(pos));
+			changed = V::from(true);
 		}
+	}
+	if gd_truthy(changed) {
+		self._rebuild_decor_visuals();
 	}
 	
 ;V::nil()
@@ -1850,6 +2192,8 @@ impl Main {
 	self._build_c2();
 	self._reset_c2();
 	self._build_terrain();
+	self._apply_theme_visuals(V::from(0));
+	self._apply_theme_visuals(V::from(1));
 	self._rebuild_decor_visuals();
 	self._refresh_decor_heights();
 	self._refresh_name_signs(V::nil());
@@ -1864,19 +2208,19 @@ impl Main {
 	pub fn _c2_gate_leaf(&mut self, mut hinge: V, mut dir_sign: V, mut side: V) -> V {
 	let __sp = self as *mut Self;
 	let mut pivot: V = V::from(V::new_class("Node3D"));
-	pivot = pivot.set_prop("position", V::from((hinge).clone()));
+	pivot = pivot.set_prop("position", V::from(hinge));
 	self.c2_root.callm("add_child", vec![V::from((pivot).clone())]);
 	let mut lw: V = V::from(GATE_HALF() - 0.03);
 	let mut mid: V = V::from((dir_sign).clone() * (lw).clone() * 0.5);
-	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((mid).clone()), gd_f32(1.08), gd_f32(0))), V::from(Vector3::new(gd_f32((lw).clone()), gd_f32(0.10), gd_f32(0.08))), V::from(self.MATS.idx(V::from("wood_bench"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((mid).clone()), gd_f32(0.14), gd_f32(0))), V::from(Vector3::new(gd_f32((lw).clone()), gd_f32(0.07), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32(mid), gd_f32(0.61), gd_f32(0))), V::from(Vector3::new(gd_f32((lw).clone()), gd_f32(0.05), gd_f32(0.045))), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((dir_sign).clone() * (lw - 0.03)), gd_f32(0.61), gd_f32(0))), V::from(Vector3::new(gd_f32(0.06), gd_f32(1.0), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(((pivot)).clone()), V::from(Vector3::new(gd_f32((mid).clone()), gd_f32(1.08), gd_f32(0))), V::from(Vector3::new(gd_f32(((lw)).clone()), gd_f32(0.10), gd_f32(0.08))), V::from(self.MATS.idx(V::from("wood_bench"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32(((mid)).clone()), gd_f32(0.14), gd_f32(0))), V::from(Vector3::new(gd_f32((lw).clone()), gd_f32(0.07), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((mid).clone()), gd_f32(0.61), gd_f32(0))), V::from(Vector3::new(gd_f32((lw).clone()), gd_f32(0.05), gd_f32(0.045))), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32(((dir_sign)).clone() * ((lw).clone() - 0.03)), gd_f32(0.61), gd_f32(0))), V::from(Vector3::new(gd_f32(0.06), gd_f32(1.0), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(3))) {
-		self.cylm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((dir_sign).clone() * (0.20 + i * 0.19)),gd_f32(0.61), gd_f32(0))), V::from(0.028), V::from(0.028), V::from(0.94), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO), V::from(8));
+		self.cylm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((dir_sign).clone() * (0.20 + i * 0.19)), gd_f32(0.61), gd_f32(0))), V::from(0.028), V::from(0.028), V::from(0.94), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO), V::from(8));
 	}
-	self.c2_gate_pivots.callm("append", vec![V::from(gd_dict(vec![(V::from(("pivot")), V::from(((pivot)).clone())), (V::from(("sign")), V::from((-dir_sign * (side).clone()))), (V::from(("side")), V::from((side)))]))]);
-	self._merge_subtree(V::from((pivot).clone()), V::nil());
+	self.c2_gate_pivots.callm("append", vec![V::from(gd_dict(vec![(V::from(("pivot")), V::from(((pivot)).clone())), (V::from(("sign")), V::from((-(dir_sign).clone() * (side).clone()))), (V::from(("side")), V::from((((side))).clone()))]))]);
+	self._merge_subtree(V::from((pivot).clone()), V::from(V::array(vec![])), V::from(true), V::from(90.0), V::from(true), V::from(true));
 	
 ;V::nil()
 }
@@ -1886,11 +2230,17 @@ impl Main {
 	let mut kept: V = V::from(V::array(vec![]));
 	for mut e in gd_iter(V::from((self.name_signs).clone())) {
 		if int(V::from(e.idx(V::from("slot")))) != 1 {
-			kept.callm("append", vec![V::from((e).clone())]);
+			kept.callm("append", vec![V::from(e)]);
 		}
 	}
-	self.name_signs = V::from((kept).clone());
-	{ let mut kept2: V = V::from(V::array(vec![])); for mut e in gd_iter(V::from((self.dynamic_signs).clone())) { if str_(V::from(e.callm("get", vec![V::from("group"), V::from("")]))) != "c2" { kept2.callm("append", vec![V::from((e).clone())]); } } self.dynamic_signs = V::from((kept2).clone()); }
+	self.name_signs = V::from(kept);
+	let mut kept_signs: V = V::from(V::array(vec![]));
+	for mut e in gd_iter(V::from(self.dynamic_signs.clone())) {
+		if str_(V::from(e.callm("get", vec![V::from("group"), V::from("")]))) != "c2" {
+			kept_signs.callm("append", vec![V::from(e)]);
+		}
+	}
+	self.dynamic_signs = V::from(kept_signs);
 	self.c2_gate_pivots = V::from(V::array(vec![]));
 	self.c2_post_base_spots = V::from(V::array(vec![]));
 	self.wait2_sign_root = V::from(V::nil());
@@ -1899,14 +2249,14 @@ impl Main {
 	if gd_truthy((self.c2_root).clone()) {
 		for mut ch in gd_iter(V::from(self.c2_root.callm("get_children", vec![]))) {
 			self.c2_root.callm("remove_child", vec![V::from((ch).clone())]);
-			ch.callm("queue_free", vec![]);
+			(ch).clone().callm("queue_free", vec![]);
 		}
 	}
-	let mut preview: V = V::from(gd_truthy((self.editor_active).clone()) && (self.editor_slot).clone() == 1);
+	let mut preview: V = V::from(gd_truthy((self.editor_active).clone()) && self.editor_slot == 1);
 	for mut ci in gd_iter(V::from(self.c2_cars.callm("size", vec![]))) {
-		self.c2_cars = self.c2_cars.set_idx(V::from((ci).clone()), V::from(self.c2_cars.idx(V::from((ci).clone())).set_prop("visible", V::from((self.c_lv.idx(V::from(1)) > 0 || gd_truthy((preview).clone())) && ci < 4))));
+		self.c2_cars = self.c2_cars.set_idx(V::from((ci).clone()), V::from(self.c2_cars.idx(V::from((ci).clone())).set_prop("visible", V::from((self.c_lv.idx(V::from(1)) > 0 || gd_truthy((preview).clone())) && (ci).clone() < 4))));
 	}
-	if self.c_lv.idx(V::from(1)) <= 0 && !preview {
+	if self.c_lv.idx(V::from(1)) <= 0 && !(preview).clone() {
 		return V::nil();
 	}
 	let mut off: V = V::from(C2_OFFSET());
@@ -1915,14 +2265,14 @@ impl Main {
 	self.curve2 = V::from(built.idx(V::from("curve")));
 	self.track2_length = V::from(float(V::from(built.idx(V::from("length")))));
 	self.station2_s = V::from(self.curve2.callm("get_closest_offset", vec![V::from(V::from(Vector3::new(gd_f32(0), gd_f32(1), gd_f32(0))) + (off).clone())]));
-	self.lift2_start_s = V::from(self.curve2.callm("get_closest_offset", vec![V::from(pts.idx(V::from(8)) + (off).clone())]));
+	self.lift2_start_s = V::from(self.curve2.callm("get_closest_offset", vec![V::from((pts).clone().idx(V::from(8)) + (off).clone())]));
 	self.lift2_top_s = V::from(self.curve2.callm("get_closest_offset", vec![V::from(pts.idx(V::from(10)) + (off).clone())]));
 	self._build_frames(V::from(1), V::from((self.curve2).clone()), V::from((self.track2_length).clone()), V::from(built.idx(V::from("pts"))), V::from(built.idx(V::from("spans"))), V::from((off).clone()), V::from((self.station2_s).clone()));
 	self._build_track_mesh_into(V::from((self.c2_root).clone()), V::from((self.curve2).clone()), V::from((self.track2_length).clone()), V::from((self.station2_s).clone()), V::from((self.lift2_start_s).clone()), V::from((self.lift2_top_s).clone()), V::from(maxi(V::from(1), V::from(self.c_lv.idx(V::from(1))))), V::from((off).clone()), V::from(1));
 	// fence around the expanded area
 	for mut seg in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(30.5), gd_f32(0), gd_f32(-45.5)))), V::from(V::from(Vector3::new(gd_f32(83.5), gd_f32(0), gd_f32(-45.5))))])), V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(30.5), gd_f32(0), gd_f32(-45.5)))), V::from(V::from(Vector3::new(gd_f32(30.5), gd_f32(0), gd_f32(-18.6))))])), V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(83.5), gd_f32(0), gd_f32(-45.5)))), V::from(V::from(Vector3::new(gd_f32(83.5), gd_f32(0), gd_f32(-18.6))))]))]))) {
-	self.beam(V::from((self.c2_root).clone()), V::from(seg.idx(V::from(0)) + V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0)))), V::from(seg.idx(V::from(1)) + V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0)))), V::from(0.05), V::from(self.MATS.idx(V::from("wood_rail"))), V::from((12i64).clone()));
-	self.beam(V::from((self.c2_root).clone()), V::from(seg.idx(V::from(0)) + V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0)))), V::from(seg.idx(V::from(1)) + V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0)))), V::from(0.04), V::from(self.MATS.idx(V::from("wood_rail"))), V::from((12i64).clone()));
+		self.beam(V::from((self.c2_root).clone()), V::from(seg.idx(V::from(0)) + V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0)))), V::from(seg.idx(V::from(1)) + V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(0)))), V::from(0.05), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(12i64));
+		self.beam(V::from((self.c2_root).clone()), V::from(seg.idx(V::from(0)) + V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0)))), V::from(seg.idx(V::from(1)) + V::from(Vector3::new(gd_f32(0), gd_f32(0.55), gd_f32(0)))), V::from(0.04), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(12i64));
 	}
 	// boarding platform + roof + name sign
 	self._platform_slab(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(5.08))) + (off).clone()), V::from(Vector3::new(gd_f32(24), gd_f32(0), gd_f32(8.25))));
@@ -1949,71 +2299,80 @@ impl Main {
 	self._sign_board(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 2.62), gd_f32(-4.42))) + (off).clone()), V::from(3.1), V::from(1.0), V::nil(), V::nil());
 	self._sign_text(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 2.62), gd_f32(-4.32))) + (off).clone()), V::from("降り場"), V::from("ALIGHTING"), V::from(0.72), V::from(0.0), V::nil(), V::from("c2"), V::from(2.8), V::from(0.82));
 	self._stairs(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(19.9), gd_f32(0), gd_f32(-3.1))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(12.7), gd_f32(PLATFORM_Y()), gd_f32(-3.1))) + (off).clone()), V::from(1.3));
-	// air gates for the four cars in use (both sides) + fence runs
+	// air gates for the four cars in use (boarding side only; the
+	// alighting side is fence with open gaps, no gate) + fence runs
 	for mut side in gd_iter(V::from(V::array(vec![V::from(1.0), V::from(-1.0)]))) {
 		let mut z: V = V::from(GATE_Z() * (side).clone() + off.prop("z"));
 		let mut edges: V = V::from(V::array(vec![V::from(-12.0)]));
 		let mut centers: V = V::from(V::array(vec![]));
 		for mut ci in gd_iter((gd_i64(0)..gd_i64(4))) {
-			centers.callm("append", vec![V::from(CAR_OFFSETS().idx(V::from((ci).clone())))]);
+			centers.callm("append", vec![V::from(CAR_OFFSETS().idx(V::from(ci)))]);
 		}
 		centers.callm("sort", vec![]);
-		for mut cx in gd_iter(V::from((centers).clone())) {
+		for mut cx in gd_iter(V::from(centers)) {
 			edges.callm("append", vec![V::from((cx).clone() - GATE_HALF())]);
-			edges.callm("append", vec![V::from(cx + GATE_HALF())]);
+			edges.callm("append", vec![V::from((cx).clone() + GATE_HALF())]);
 		}
 		edges.callm("append", vec![V::from(12.0)]);
 		for mut i in gd_range(vec![V::from(0), V::from(edges.callm("size", vec![]) - 1), V::from(2 as usize)]) {
 			let mut x1: V = V::from(edges.idx(V::from((i).clone())) + off.prop("x"));
-			let mut x2: V = V::from(edges.idx(V::from(i + 1)) + off.prop("x"));
+			let mut x2: V = V::from(edges.idx(V::from((i).clone() + 1)) + off.prop("x"));
 			self.boxm(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32(((x1).clone() + (x2).clone()) * 0.5), gd_f32(PLATFORM_Y() + 1.08), gd_f32((z).clone()))), V::from(Vector3::new(gd_f32((x2).clone() - (x1).clone()), gd_f32(0.09), gd_f32(0.08))), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(Vector3::ZERO));
 			self.boxm(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32(((x1).clone() + (x2).clone()) * 0.5), gd_f32(PLATFORM_Y() + 0.14), gd_f32((z).clone()))), V::from(Vector3::new(gd_f32((x2).clone() - (x1).clone()), gd_f32(0.07), gd_f32(0.06))), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(Vector3::ZERO));
 			let mut nb: V = V::from(int(V::from(((x2).clone() - (x1).clone()) / 0.24)));
 			for mut j in gd_range(vec![V::from((nb).clone() + 1)]) {
-				self.cylm(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32((x1).clone() + 0.06 + ((x2).clone() - (x1).clone() - 0.12) * float(V::from((j).clone())) / maxf(V::from(1.0), V::from(float((nb).clone())))), gd_f32(PLATFORM_Y() + 0.61), gd_f32((z).clone()))), V::from(0.028), V::from(0.028), V::from(0.94), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO), V::from(8));
+				self.cylm(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32((x1).clone() + 0.06 + ((x2).clone() - (x1).clone() - 0.12) * float(V::from(j)) / maxf(V::from(1.0), V::from(float((nb).clone())))), gd_f32(PLATFORM_Y() + 0.61), gd_f32((z).clone()))), V::from(0.028), V::from(0.028), V::from(0.94), V::from(self.MATS.idx(V::from("bamboo"))), V::from(Vector3::ZERO), V::from(8));
 			}
 		}
 		for mut ci in gd_iter((gd_i64(0)..gd_i64(4))) {
 			let mut cx2: V = V::from(CAR_OFFSETS().idx(V::from((ci).clone())) + off.prop("x"));
-			self._c2_gate_leaf(V::from(Vector3::new(gd_f32((cx2).clone() - GATE_HALF()), gd_f32(PLATFORM_Y()), gd_f32((z).clone()))), V::from(1.0), V::from((side).clone()));
-			self._c2_gate_leaf(V::from(Vector3::new(gd_f32((cx2).clone() + GATE_HALF()), gd_f32(PLATFORM_Y()), gd_f32((z).clone()))), V::from(-1.0), V::from((side).clone()));
-			if side > 0.0 {
+			if (side).clone() > 0.0 {
+				self._c2_gate_leaf(V::from(Vector3::new(gd_f32((cx2).clone() - GATE_HALF()), gd_f32(PLATFORM_Y()), gd_f32((z).clone()))), V::from(1.0), V::from((side).clone()));
+				self._c2_gate_leaf(V::from(Vector3::new(gd_f32((cx2).clone() + GATE_HALF()), gd_f32(PLATFORM_Y()), gd_f32((z).clone()))), V::from(-1.0), V::from((side).clone()));
+			}
+			if (side).clone() > 0.0 {
 				self._sign_board(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32((cx2).clone()), gd_f32(PLATFORM_Y() + 1.50), gd_f32((z).clone()))), V::from(0.40), V::from(0.40), V::nil(), V::nil());
-				self._carved_text(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32(cx2), gd_f32(PLATFORM_Y() + 1.50), gd_f32((z).clone() + 0.085))), V::from(str_(V::from(ci + 1))), V::from(0.30), V::from(0.0), V::nil(), V::from(0.30), V::from(0.32));
+				self._carved_text(V::from((self.c2_root).clone()), V::from(Vector3::new(gd_f32((cx2).clone()), gd_f32(PLATFORM_Y() + 1.50), gd_f32((z).clone() + 0.085))), V::from(str_(V::from((ci).clone() + 1))), V::from(0.30), V::from(0.0), V::nil(), V::from(0.30), V::from(0.32));
 			}
 		}
 	}
 	// switchback queue + entrance arch + wait board
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(16.4))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(9.4), gd_f32(0), gd_f32(16.4))) + (off).clone()), V::from((self.c2_root).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(14.45))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(7.6), gd_f32(0), gd_f32(14.45))) + (off).clone()), V::from((self.c2_root).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-7.6), gd_f32(0), gd_f32(12.55))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(12.55))) + (off).clone()), V::from((self.c2_root).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(10.65))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(10.65))) + (off).clone()), V::from((self.c2_root).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(12.55))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(16.4))) + (off).clone()), V::from((self.c2_root).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(10.65))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(14.45))) + (off).clone()), V::from((self.c2_root).clone()));
-	for mut ax in gd_iter(V::from(V::array(vec![V::from(9.2), V::from(11.8)]))) {
-		self.cylm(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(1.9), gd_f32(18.8))) + (off).clone()), V::from(0.14), V::from(0.18), V::from(3.8), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-		self._add_post_base(V::from(V::from(Vector3::new(gd_f32(ax), gd_f32(0), gd_f32(18.8))) + (off).clone()), V::from((true).clone()),V::from(0.62));
+	// switchback columns + VIP south straight (same layout as coaster 1)
+	self.boxm(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(0.5), gd_f32(0.025), gd_f32(14.3))) + (off).clone()), V::from(Vector3::new(gd_f32(26), gd_f32(0.05), gd_f32(10.6))), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(9.65), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from((self.c2_root).clone()));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(17.6))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(7.35), gd_f32(0), gd_f32(17.6))) + (off).clone()), V::from((self.c2_root).clone()));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(9.65), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(9.65), gd_f32(0), gd_f32(17.25))) + (off).clone()), V::from((self.c2_root).clone()));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(16.05))) + (off).clone()), V::from((self.c2_root).clone()));
+	for mut dx in gd_iter(V::from(V::array(vec![V::from(7.35), V::from(1.55), V::from(-4.25)]))) {
+		self._queue_rail(V::from(V::from(Vector3::new(gd_f32((dx).clone()), gd_f32(0), gd_f32(12.45))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32((dx).clone()), gd_f32(0), gd_f32(17.6))) + (off).clone()), V::from((self.c2_root).clone()));
 	}
-	self.cylm(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.92), gd_f32(18.8))) + (off).clone()), V::from(0.13), V::from(0.13), V::from(4.6), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(12));
-	self._sign_board(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.8))) + (off).clone()), V::from(4.7), V::from(1.12), V::nil(), V::nil());
-	self._register_name_sign(V::from(1), V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.90))) + (off).clone()), V::from(0.58), V::from(0.0), V::from(4.25), V::from(0.92));
-	self._sign_chains(V::from((self.c2_root).clone()), V::from(4.86 + off.prop("y")), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.64), gd_f32(18.8))) + (off).clone()), V::from(1.75));
-	self._sign_board(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.8))) + (off).clone()), V::from(1.55), V::from(0.60), V::from(0.0), V::from((true).clone()));
-	self._sign_text(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.90))) + (off).clone()), V::from("入口"), V::from("ENTRANCE"), V::from(0.40), V::from(0.0), V::nil(), V::from("c2"), V::from(1.3), V::from(0.46));
+	for mut dx2 in gd_iter(V::from(V::array(vec![V::from(4.45), V::from(-1.35)]))) {
+		self._queue_rail(V::from(V::from(Vector3::new(gd_f32((dx2).clone()), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32((dx2).clone()), gd_f32(0), gd_f32(16.05))) + (off).clone()), V::from((self.c2_root).clone()));
+	}
+	for mut ax in gd_iter(V::from(V::array(vec![V::from(9.2), V::from(11.8)]))) {
+		self.cylm(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(1.9), gd_f32(18.1))) + (off).clone()), V::from(0.14), V::from(0.18), V::from(3.8), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+		self._add_post_base(V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0), gd_f32(18.1))) + (off).clone()), V::from(true), V::from(0.62));
+	}
+	self.cylm(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.92), gd_f32(18.1))) + (off).clone()), V::from(0.13), V::from(0.13), V::from(4.6), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(12));
+	self._sign_board(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.1))) + (off).clone()), V::from(4.7), V::from(1.12), V::nil(), V::nil());
+	self._register_name_sign(V::from(1), V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.20))) + (off).clone()), V::from(0.58), V::from(0.0), V::from(4.25), V::from(0.92));
+	self._sign_chains(V::from((self.c2_root).clone()), V::from(4.86 + (off).clone().prop("y")), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(4.64), gd_f32(18.1))) + (off).clone()), V::from(1.75));
+	self._sign_board(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.1))) + (off).clone()), V::from(1.55), V::from(0.60), V::from(0.0), V::from(true));
+	self._sign_text(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.20))) + (off).clone()), V::from("入口"), V::from("ENTRANCE"), V::from(0.40), V::from(0.0), V::nil(), V::from("c2"), V::from(1.3), V::from(0.46));
 	self._sign_glow(V::from(V::from(Vector3::new(gd_f32(10.5), gd_f32(3.9), gd_f32(20.6))) + (off).clone()), V::from(0.6), V::from(7.0));
-	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(8.9), gd_f32(0), gd_f32(18.8))) + (off).clone()), V::from(2.7), V::from((self.c2_root).clone()));
-	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(12.1), gd_f32(0), gd_f32(18.8))) + (off).clone()), V::from(2.7), V::from((self.c2_root).clone()));
+	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(10.2), gd_f32(0), gd_f32(16.9))) + (off).clone()), V::from(2.7), V::from((self.c2_root).clone()));
+	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(13.9), gd_f32(0), gd_f32(17.6))) + (off).clone()), V::from(2.7), V::from((self.c2_root).clone()));
 	let mut wb: V = V::from(V::from(Vector3::new(gd_f32(14.6), gd_f32(0), gd_f32(19.6))) + (off).clone());
-	self.cylm(V::from((self.c2_root).clone()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0)))), V::from(0.06), V::from(0.07), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-	self._add_post_base(V::from((wb).clone()), V::from((true).clone()), V::nil());
+	self.cylm(V::from((self.c2_root).clone()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0)))), V::from(0.06), V::from(0.07), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+	self._add_post_base(V::from((wb).clone()), V::from(true), V::nil());
 	self._sign_board(V::from((self.c2_root).clone()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.02), gd_f32(0)))), V::from(1.45), V::from(1.12), V::nil(), V::nil());
 	self._sign_text(V::from((self.c2_root).clone()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.30), gd_f32(0.10)))), V::from("待ち時間"), V::from("WAIT TIME"), V::from(0.30), V::from(0.0), V::nil(), V::from("c2"), V::from(1.2), V::from(0.42));
-	self.wait2_sign_root = V::from((unsafe { &mut *__sp })._carved_text(V::from((self.c2_root).clone()), V::from(wb + V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0.10)))), V::from("約0分"), V::from(0.40), V::from(0.0), V::from(self.MATS.idx(V::from("vermilion_letter"))), V::from(1.20), V::from(0.44)));
+	self.wait2_sign_root = V::from(self._carved_text(V::from((self.c2_root).clone()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0.10)))), V::from("約0分"), V::from(0.40), V::from(0.0), V::from(self.MATS.idx(V::from("vermilion_letter"))), V::from(1.20), V::from(0.44)));
 	// queue dressing + ramp to the platform
-	self._crate_at(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(6.6), gd_f32(0), gd_f32(14.45))) + (off).clone()));
-	self._barrel_at(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(0.8), gd_f32(0), gd_f32(14.45))) + (off).clone()));
-	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(14.45))) + (off).clone()), V::from(2.4), V::from((self.c2_root).clone()));
-	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(12.55))) + (off).clone()), V::from(2.4), V::from((self.c2_root).clone()));
+	self._crate_at(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.8), gd_f32(0), gd_f32(11.8))) + (off).clone()));
+	self._barrel_at(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(0), gd_f32(15.6))) + (off).clone()));
+	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(7.35), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(2.4), V::from((self.c2_root).clone()));
+	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(1.55), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(2.4), V::from((self.c2_root).clone()));
 	self._stairs(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(-11.0), gd_f32(0), gd_f32(15.3))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(-11.0), gd_f32(PLATFORM_Y()), gd_f32(8.3))) + (off).clone()), V::from(1.4));
 	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-9.8), gd_f32(PLATFORM_Y()), gd_f32(9.05))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(11.9), gd_f32(PLATFORM_Y()), gd_f32(9.05))) + (off).clone()), V::from((self.c2_root).clone()));
 	self._build_fastpass_lane(V::from((self.c2_root).clone()), V::from((off).clone()));
@@ -2025,7 +2384,7 @@ impl Main {
 	for mut i in gd_iter((gd_i64(0)..gd_i64(3))) {
 		self.boxm(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(3.30), gd_f32(1.55 + (i).clone() * 0.55), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.07), gd_f32(4.2))), V::from(self.MATS.idx(V::from("wood_counter"))), V::from(Vector3::ZERO));
 		for mut j in gd_iter((gd_i64(0)..gd_i64(7))) {
-			self.cylm(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(3.30), gd_f32(1.78 + (i).clone() * 0.55), gd_f32(-1.8 + (j).clone() * 0.6)))), V::from(0.13), V::from(0.13), V::from(0.40), V::from((unsafe { &mut *__sp })._can_mat(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.44), gd_f32(0.24)))), V::from(V::from(Color::from_rgb(gd_f32(0.38), gd_f32(0.56), gd_f32(0.42)))), V::from(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.68), gd_f32(0.30)))), V::from(V::from(Color::from_rgb(gd_f32(0.60), gd_f32(0.34), gd_f32(0.48))))]).idx(V::from(((i).clone() + j) % 4)))), V::from(Vector3::ZERO), V::from(12));
+			self.cylm(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(3.30), gd_f32(1.78 + (i).clone() * 0.55), gd_f32(-1.8 + (j).clone() * 0.6)))), V::from(0.13), V::from(0.13), V::from(0.40), V::from((unsafe { &mut *__sp })._can_mat(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.44), gd_f32(0.24)))), V::from(V::from(Color::from_rgb(gd_f32(0.38), gd_f32(0.56), gd_f32(0.42)))), V::from(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.68), gd_f32(0.30)))), V::from(V::from(Color::from_rgb(gd_f32(0.60), gd_f32(0.34), gd_f32(0.48))))]).idx(V::from(((i).clone() + (j).clone()) % 4)))), V::from(Vector3::ZERO), V::from(12));
 		}
 	}
 	let mut roof_l: V = V::from(self.boxm(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(-1.55), gd_f32(3.85), gd_f32(0)))), V::from(Vector3::new(gd_f32(3.9), gd_f32(0.16), gd_f32(5.9))), V::from(self.MATS.idx(V::from("thatch_shrine"))), V::from(Vector3::ZERO)));
@@ -2033,13 +2392,19 @@ impl Main {
 	let mut roof_r: V = V::from(self.boxm(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(1.55), gd_f32(3.85), gd_f32(0)))), V::from(Vector3::new(gd_f32(3.9), gd_f32(0.16), gd_f32(5.9))), V::from(self.MATS.idx(V::from("thatch_shrine"))), V::from(Vector3::ZERO)));
 	roof_r = roof_r.set_prop("rotation", V::from(roof_r.prop("rotation").set_prop("z", V::from(-0.42))));
 	self._sign_board(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(3.42), gd_f32(3.32), gd_f32(0)))), V::from(4.3), V::from(0.92), V::from(std::f64::consts::PI / 2.0), V::nil());
-	self._sign_text(V::from((self.c2_root).clone()), V::from(sp + V::from(Vector3::new(gd_f32(3.53), gd_f32(3.32), gd_f32(0)))), V::from("探検用品店"), V::from("EXPEDITION SHOP"), V::from(0.66), V::from(std::f64::consts::PI / 2.0), V::nil(), V::from("c2"), V::from(3.95), V::from(0.74));
-	self.shop2_price_label = V::from((unsafe { &mut *__sp }).label3d(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(-13.75), gd_f32(2.25), gd_f32(15.8))) + (off).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%s %d / 写真 %d"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name(V::from(0))), V::from(self.c_goods_price.idx(V::from(0))), V::from(self.c_photo_price.idx(V::from(0)))])), gd_format(V::from("%s %d / Photo %d"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name(V::from(0))), V::from(self.c_goods_price.idx(V::from(0))), V::from(self.c_photo_price.idx(V::from(0)))])))), V::from(56), V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.93), gd_f32(0.72))), V::from(std::f64::consts::PI / 2.0), V::from(3.4)));
+	self._sign_text(V::from((self.c2_root).clone()), V::from((sp).clone() + V::from(Vector3::new(gd_f32(3.53), gd_f32(3.32), gd_f32(0)))), V::from("探検用品店"), V::from("EXPEDITION SHOP"), V::from(0.66), V::from(std::f64::consts::PI / 2.0), V::nil(), V::from("c2"), V::from(3.95), V::from(0.74));
+	self.shop2_price_label = V::from(self.label3d(V::from((self.c2_root).clone()), V::from(V::from(Vector3::new(gd_f32(-13.75), gd_f32(2.25), gd_f32(15.8))) + (off).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%s %d / 写真 %d"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name(V::from(0))), V::from(self.c_goods_price.idx(V::from(0))), V::from(self.c_photo_price.idx(V::from(0)))])), gd_format(V::from("%s %d / Photo %d"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name(V::from(0))), V::from(self.c_goods_price.idx(V::from(0))), V::from(self.c_photo_price.idx(V::from(0)))])))), V::from(56), V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.93), gd_f32(0.72))), V::from(std::f64::consts::PI / 2.0), V::from(3.4)));
 	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(-13.1), gd_f32(0), gd_f32(15.8))) + (off).clone()), V::from(2.6), V::from((self.c2_root).clone()));
 	// a few ruins inside the new loop so it reads as the same park
-	self._statue(V::from(V::from(Vector3::new(gd_f32(7.0), gd_f32(0), gd_f32(-6.2))) + (off).clone()), V::from(-0.15), V::from(1.05), V::from((self.c2_root).clone()));
-	self._statue(V::from(V::from(Vector3::new(gd_f32(-7.0), gd_f32(0), gd_f32(-6.2))) + off), V::from(0.15), V::from(1.05), V::from((self.c2_root).clone()));
-	let mut c2_exclude: V = V::from(V::array(vec![V::from((self.wait2_sign_root).clone())]));
+	// (toggleable root: a non-ruins theme hides them for its landmark)
+	self.c2_ruins_root = V::from(V::new_class("Node3D"));
+	self.c2_ruins_root = self.c2_ruins_root.set_prop("name", V::from("C2RuinsLandmark"));
+	self.c2_root.callm("add_child", vec![V::from((self.c2_ruins_root).clone())]);
+	self._statue(V::from(V::from(Vector3::new(gd_f32(7.0), gd_f32(0), gd_f32(-6.2))) + (off).clone()), V::from(-0.15), V::from(1.05), V::from((self.c2_ruins_root).clone()));
+	self._statue(V::from(V::from(Vector3::new(gd_f32(-7.0), gd_f32(0), gd_f32(-6.2))) + (off).clone()), V::from(0.15), V::from(1.05), V::from((self.c2_ruins_root).clone()));
+	self.c2_ruins_root = self.c2_ruins_root.set_prop("visible", V::from(self.c_theme.idx(V::from(1)) == "ruins"));
+	self._merge_subtree(V::from((self.c2_ruins_root).clone()), V::from(V::array(vec![])), V::from(true), V::from(0.0), V::from(true), V::from(false));
+	let mut c2_exclude: V = V::from(V::array(vec![V::from((self.wait2_sign_root).clone()), V::from((self.c2_ruins_root).clone())]));
 	for mut g in gd_iter(V::from((self.c2_gate_pivots).clone())) {
 		c2_exclude.callm("append", vec![V::from(g.idx(V::from("pivot")))]);
 	}
@@ -2049,7 +2414,7 @@ impl Main {
 		}
 	}
 	self._build_c2_post_bases();
-	self._merge_subtree(V::from((self.c2_root).clone()), V::from((c2_exclude).clone()));
+	self._merge_subtree(V::from((self.c2_root).clone()), V::from(c2_exclude), V::from(true), V::from(0.0), V::from(true), V::from(false));
 	self._place_c2_train();
 	
 ;V::nil()
@@ -2091,12 +2456,11 @@ impl Main {
 	self.c2_riders = V::from(V::array(vec![]));
 	self.c2_dwell = V::from("wait");
 	self.c2_timer = V::from(0.0);
-	self.c2_photo_taken = V::from((false).clone());
+	self.c2_photo_taken = V::from(false);
 	self.c2_priority_count = V::from(0);
 	self.c2_gate_target = V::from(0.0);
-	self.c2_gate_target_alight = V::from(0.0);
 	for mut b in gd_iter(V::from((self.c2_bars).clone())) {
-		self._reset_bar(V::from((b).clone()), V::nil());
+		self._reset_bar(V::from(b), V::nil());
 	}
 	self._place_c2_train();
 	
@@ -2142,25 +2506,25 @@ impl Main {
 	pub fn _c2_start_alight(&mut self) -> V {
 	let __sp = self as *mut Self;
 	for mut b in gd_iter(V::from((self.c2_bars).clone())) {
-		self._reset_bar(V::from((b).clone()), V::nil());
+		self._reset_bar(V::from(b), V::nil());
 	}
 	let mut sat: V = V::from(self._ride_satisfaction(V::from((self.c2_riders).clone()), V::from(0), V::from(0.0), V::from((self.c2_priority_count).clone()), V::from(1)));
-	self._award_ride(V::from((self.c2_riders).clone()), V::from((sat).clone()), V::from(1));
+	self._award_ride(V::from((self.c2_riders).clone()), V::from(sat), V::from(1));
 	self._plan_after_ride(V::from((self.c2_riders).clone()), V::from(1));
 	self._merch_roll(V::from((self.c2_riders).clone()), V::from((self.c2_photo_taken).clone()), V::from(1));
 	self._maybe_post_ride_reviews(V::from((self.c2_riders).clone()), V::from(1));
-	self.c2_gate_target_alight = V::from(1.0);
+	self.c2_gate_target = V::from(1.0);
 	self.c2_dwell = V::from("alight");
 	self.c2_timer = V::from(0.0);
 	for mut p in gd_iter(V::from((self.c2_riders).clone())) {
 		p.idx(V::from("node")).callm("reparent", vec![V::from(self.to_gd())]);
-		p = p.set_idx(V::from("stand"), V::from(p.idx(V::from("stand")).set_prop("visible", V::from((true).clone()))));
-		p = p.set_idx(V::from("sit"), V::from(p.idx(V::from("sit")).set_prop("visible", V::from((false).clone()))));
+		p = p.set_idx(V::from("stand"), V::from(p.idx(V::from("stand")).set_prop("visible", V::from(true))));
+		p = p.set_idx(V::from("sit"), V::from(p.idx(V::from("sit")).set_prop("visible", V::from(false))));
 		p = p.set_idx(V::from("node"), V::from(p.idx(V::from("node")).set_prop("global_position", V::from(V::from(Vector3::new(gd_f32(self._c2_seat_x(V::from(int(V::from(p.idx(V::from("seat"))))))), gd_f32(PLATFORM_Y()), gd_f32(-0.98 + C2_OFFSET().prop("z"))))))));
 		p = p.set_idx(V::from("node"), V::from(p.idx(V::from("node")).set_prop("rotation", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(std::f64::consts::PI), gd_f32(0)))))));
 		p = p.set_idx(V::from("phase"), V::from("walk"));
-		p = p.set_idx(V::from("dest"), V::from(self._after_dest(V::from((p).clone()))));
-		p = p.set_idx(V::from("wp"), V::from(self._exit_waypoints(V::from((p).clone()))));
+		p = p.set_idx(V::from("dest"), V::from(self._after_dest(V::from(p.clone()))));
+		p = p.set_idx(V::from("wp"), V::from(self._exit_waypoints(V::from(p.clone()))));
 	}
 	
 ;V::nil()
@@ -2183,33 +2547,33 @@ impl Main {
 	if self.c_lv.idx(V::from(1)) <= 0 {
 		return V::nil();
 	}
-	if (self.c2_dwell).clone() != "" {
+	if self.c2_dwell != "" {
 		self.c2_timer += delta;
 		{ let __m: V = V::from((self.c2_dwell).clone()); if __m == V::from("alight") { 
-				let mut gone: V = V::from((true).clone());
+				let mut gone: V = V::from(true);
 				for mut p in gd_iter(V::from((self.c2_riders).clone())) {
 					if p.idx(V::from("phase")) != "gone" && p.idx(V::from("node")).prop("global_position").prop("z") > -2.75 + C2_OFFSET().prop("z") {
-					gone = V::from((false).clone());
+						gone = V::from(false);
 					}
 				}
-				if gd_truthy(gone) || (self.c2_timer).clone() > 20.0 {
-					self.c2_gate_target_alight = V::from(0.0);
+				if gd_truthy(gone) || self.c2_timer > 20.0 {
 					self.c2_riders = V::from(V::array(vec![]));
-					if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue2).clone().callm("is_empty", vec![]) {
+					if self.phase == V::from(1i64) && !self.queue2.callm("is_empty", vec![]) {
 						self._c2_start_board();
 					} else {
-					self.c2_dwell = V::from("wait");
-					self.c2_timer = V::from(0.0);
+						self.c2_gate_target = V::from(0.0);
+						self.c2_dwell = V::from("wait");
+						self.c2_timer = V::from(0.0);
 					}
 				}
  } else if __m == V::from("board") { 
-			let mut seated: V = V::from(!(self.c2_riders).clone().callm("is_empty", vec![]));
+			let mut seated: V = V::from(!self.c2_riders.callm("is_empty", vec![]));
 			for mut p in gd_iter(V::from((self.c2_riders).clone())) {
 				if p.idx(V::from("phase")) != "seated" {
-					seated = V::from((false).clone());
+					seated = V::from(false);
 				}
 			}
-			if gd_truthy(seated) || (self.c2_timer).clone() > 24.0 {
+			if gd_truthy(seated) || self.c2_timer > 24.0 {
 				self.c2_gate_target = V::from(0.0);
 				self._roll_unlatch(V::from((self.c2_bars).clone()), V::from((self.c2_riders).clone()));
 				self._schedule_empty_bars(V::from((self.c2_bars).clone()), V::from(1));
@@ -2217,46 +2581,46 @@ impl Main {
 				self.c2_timer = V::from(0.0);
 			}
  } else if __m == V::from("bar") { 
-			if (self.c2_timer).clone() >= 0.32 {
+			if self.c2_timer >= 0.32 {
 				self.c2_timer = V::from(0.0);
 				let mut next_idx: V = V::from(-1);
 				for mut i in gd_iter(V::from(self.c2_bars.callm("size", vec![]))) {
-					if int(V::from(self.c2_bars.idx(V::from((i).clone())).idx(V::from("car")))) < 4 && !(self.c2_bars).clone().idx(V::from((i).clone())).idx(V::from("checked")) && gd_truthy(self.c2_bars.idx(V::from((i).clone())).idx(V::from("lowered"))) {
+					if int(V::from(self.c2_bars.idx(V::from((i).clone())).idx(V::from("car")))) < 4 && !self.c2_bars.idx(V::from((i).clone())).idx(V::from("checked")) && gd_truthy(self.c2_bars.idx(V::from((i).clone())).idx(V::from("lowered"))) {
 						next_idx = V::from((i).clone());
 						break;
 					}
 				}
 				if next_idx >= 0 {
-					let mut b: V = V::from(self.c2_bars.idx(V::from((next_idx).clone())));
-					b = b.set_idx(V::from("checked"), V::from((true).clone()));
+					let mut b: V = V::from(self.c2_bars.idx(V::from(next_idx)));
+					b = b.set_idx(V::from("checked"), V::from(true));
 					b = b.set_idx(V::from("tug"), V::from(0.22));
-					if gd_truthy(b.callm("get", vec![V::from("unlatched"), V::from((false).clone())])) {
-						self._fix_unlatched(V::from((b).clone()), V::from((true).clone()));
+					if gd_truthy(b.callm("get", vec![V::from("unlatched"), V::from(false)])) {
+						self._fix_unlatched(V::from((b).clone()), V::from(true));
 					}
-					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("albedo_color", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
+					b = (b).clone().set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("albedo_color", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("emission", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 				} else if self._bars_done(V::from((self.c2_bars).clone())) >= self._capacity_of(V::from(1)) {
-				self.c2_dwell = V::from("signal");
-				self.c2_timer = V::from(0.0);
-				self._play_sfx(V::from("signal_buzzer"), V::from(-13.0), V::nil());
-				self._play_sfx(V::from("announce"), V::from(-14.0), V::nil());
+					self.c2_dwell = V::from("signal");
+					self.c2_timer = V::from(0.0);
+					self._play_sfx(V::from("signal_buzzer"), V::from(-13.0), V::nil());
+					self._play_sfx(V::from("announce"), V::from(-14.0), V::nil());
 				}
 			}
  } else if __m == V::from("signal") { 
-			if (self.c2_timer).clone() >= 0.9 {
+			if self.c2_timer >= 0.9 {
 				self._c2_dispatch();
 			}
  } else if __m == V::from("wait") { 
-			if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue2).clone().callm("is_empty", vec![]) {
+			if self.phase == V::from(1i64) && !self.queue2.callm("is_empty", vec![]) {
 				self._c2_start_board();
 			}
 		 } }
 		return V::nil();
 	}
 	// running (automatic: motor lift, gravity return, stop at its station)
-	let mut lift_a: V = V::from(fmod(V::from(((((((((self.lift2_start_s).clone() - (self.station2_s).clone())))))).clone() + (self.track2_length).clone()).clone()), V::from((self.track2_length).clone())));
-	let mut lift_b: V = V::from(fmod(V::from(((((((((self.lift2_top_s).clone() - (self.station2_s).clone())))))).clone() + (self.track2_length).clone()).clone()), V::from((self.track2_length).clone())));
-	let mut travelled2: V = V::from(fmod(V::from(((((((((self.c2_s).clone() - (self.station2_s).clone())))))).clone() + (self.track2_length).clone()).clone()), V::from((self.track2_length).clone())));
+	let mut lift_a: V = V::from(fmod(V::from((self.lift2_start_s).clone() - (self.station2_s).clone() + (self.track2_length).clone()), V::from((self.track2_length).clone())));
+	let mut lift_b: V = V::from(fmod(V::from((self.lift2_top_s).clone() - (self.station2_s).clone() + (self.track2_length).clone()), V::from((self.track2_length).clone())));
+	let mut travelled2: V = V::from(fmod(V::from((self.c2_s).clone() - (self.station2_s).clone() + (self.track2_length).clone()), V::from((self.track2_length).clone())));
 	let mut target_v: V = V::from(0.0);
 	if travelled2 > lift_a && travelled2 < lift_b {
 		target_v = V::from(2.6);
@@ -2266,39 +2630,38 @@ impl Main {
 		let mut h: V = V::from(self._sample_c(V::from((self.curve2).clone()), V::from((self.track2_length).clone()), V::from((self.c2_s).clone())).prop("y"));
 		target_v = V::from(sqrt(V::from(maxf(V::from(9.0), 2.0 * 9.8 * 0.55 * (self._lift_top_y(V::from(1)) + 0.2 - h) + 9.0))) * self._speed_factor());
 	}
-	let mut dist_station: V = V::from(fmod(V::from(((((((((self.station2_s).clone() - (self.c2_s).clone())))))).clone() + (self.track2_length).clone()).clone()), V::from((self.track2_length).clone())));
-	if dist_station < 20.0 && travelled2 > lift_b {
-		target_v = V::from(minf(V::from((target_v).clone()), V::from(maxf(V::from(0.0), ((dist_station).clone() - 0.15) * 0.38))));
-	} else if travelled2 > lift_b {
-		target_v = V::from(self._span_speed_adjust(V::from(1), V::from((self.c2_s).clone()), V::from((target_v).clone())));
+	let mut dist_station: V = V::from(fmod(V::from((self.station2_s).clone() - (self.c2_s).clone() + (self.track2_length).clone()), V::from((self.track2_length).clone())));
+	if dist_station < 20.0 && (travelled2).clone() > (lift_b).clone() {
+		target_v = V::from(minf(V::from(target_v), V::from(maxf(V::from(0.0), ((dist_station).clone() - 0.15) * 0.38))));
+	} else if (travelled2).clone() > (lift_b).clone() {
+		target_v = V::from(self._span_speed_adjust(V::from(1), V::from((self.c2_s).clone()), V::from(target_v)));
 	}
-	self.c2_v = V::from(move_toward(V::from((self.c2_v).clone()), V::from((target_v).clone()), V::from(delta.clone() * 2.6)));
-	if dist_station < 0.4 && travelled2 > lift_b && (self.c2_v).clone() < 0.45 {
+	self.c2_v = V::from(move_toward(V::from((self.c2_v).clone()), V::from(target_v), V::from((delta).clone() * 2.6)));
+	if (dist_station).clone() < 0.4 && (travelled2).clone() > (lift_b).clone() && self.c2_v < 0.45 {
 		self.c2_s = V::from((self.station2_s).clone());
 		self.c2_v = V::from(0.0);
 		self._place_c2_train();
-		if !(self.c2_riders).clone().callm("is_empty", vec![]) {
+		if !self.c2_riders.callm("is_empty", vec![]) {
 			self._c2_start_alight();
 		} else {
-		if (self.phase).clone() == V::from((2i64).clone()) && ((((!(self.c2_test_done).clone())))).clone() {
-			self.c2_test_done = V::from((true).clone());
-			self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%sのテスト走行が終わりました"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])), gd_format(V::from("%s finished its test run"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])))));
+			if self.phase == V::from(2i64) && !(self.c2_test_done).clone() {
+				self.c2_test_done = V::from(true);
+				self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%sのテスト走行が終わりました"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])), gd_format(V::from("%s finished its test run"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])))));
+			}
+			if self.phase == V::from(1i64) && !self.queue2.callm("is_empty", vec![]) {
+				self._c2_start_board();
+			} else {
+				self.c2_dwell = V::from("wait");
+				self.c2_timer = V::from(0.0);
+			}
 		}
-		if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue2).clone().callm("is_empty", vec![]) {
-			self._c2_start_board();
-		} else {
-		self.c2_dwell = V::from("wait");
-		self.c2_timer = V::from(0.0);
-		}
-		}
-	// gd-restore: return belongs inside station-stop branch
-	return V::nil();
+		return V::nil();
 	}
-	if !(self.c2_photo_taken).clone() && !(self.c2_riders).clone().callm("is_empty", vec![]) && travelled2 > (self.track2_length).clone() * 0.52 && travelled2 < (self.track2_length).clone() * 0.62 {
-	self.c2_photo_taken = V::from((true).clone());
-	self._fire_photo_flash(V::from(1));
+	if !(self.c2_photo_taken).clone() && !self.c2_riders.callm("is_empty", vec![]) && travelled2 > (self.track2_length).clone() * 0.52 && travelled2 < (self.track2_length).clone() * 0.62 {
+		self.c2_photo_taken = V::from(true);
+		self._fire_photo_flash(V::from(1));
 	}
-	self.c2_s = V::from(fmod(V::from((self.c2_s).clone() + (self.c2_v).clone() * delta.clone()), V::from((self.track2_length).clone())));
+	self.c2_s = V::from(fmod(V::from((self.c2_s).clone() + (self.c2_v).clone() * (delta).clone()), V::from((self.track2_length).clone())));
 	self._place_c2_train();
 	
 ;V::nil()

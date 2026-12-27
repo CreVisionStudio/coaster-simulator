@@ -241,6 +241,22 @@ impl Main {
         wav_from_samples(&s, rate, true)
     }
 
+    pub fn _bgm_job_step_fast(&mut self, job: V) -> V {
+        // Deferred BGM synthesis: the generated per-sample loop routes
+        // every sample through the dynamic V layer and cannot finish
+        // within the autotest's 60s window. Synthesise the whole song
+        // with the native synth (same formulas as _synth_tones) and
+        // hand the encoded data back through the job dictionary.
+        let rate = BGM_RATE().to_i64();
+        let n = job.idx(V::from("n")).to_i64();
+        let total = n as f64 / rate as f64;
+        let notes = notes_from_v(&job.idx(V::from("notes")));
+        let wav = synth_tones(&notes, total, rate, true);
+        let data = wav.callm("get_data", vec![]);
+        let _ = job.set_idx(V::from("data"), data);
+        V::from(true)
+    }
+
     pub fn _synth_song(&mut self, bpm: V, chords: V, melody: V, wave: V) -> V {
         let bpm = bpm.to_f64();
         let wave = wave.to_i64();

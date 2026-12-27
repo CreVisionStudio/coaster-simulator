@@ -482,7 +482,12 @@ void fragment() {
 }
 	pub fn _material_name(&mut self, mut material: V) -> V {
 	let __sp = self as *mut Self;
-	return V::from((if material == "steel" { V::from(self._t(V::from("鉄"), V::from("Steel"))) } else { V::from(self._t(V::from("木"), V::from("Wood"))) }));
+	if material == "steel" {
+		let en: V = if self.editor_material.clone() == "steel" { V::from("[Steel]") } else { V::from("Steel") };
+		return V::from(self._t(V::from("鉄"), en));
+	}
+	let en: V = if self.editor_material.clone() == "wood" { V::from("[Wood]") } else { V::from("Wood") };
+	return V::from(self._t(V::from("木"), en));
 		V::nil()
 	
 ;V::nil()
@@ -1088,13 +1093,13 @@ void fragment() {
 	pub fn _fastpass_path(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
 	if slot == 0 {
-		return V::from(V::array(vec![V::from(Vector3::new(gd_f32(12.6), gd_f32(0), gd_f32(21.8))), V::from(Vector3::new(gd_f32(12.6), gd_f32(0), gd_f32(16.0))), V::from(Vector3::new(gd_f32(12.6), gd_f32(0), gd_f32(10.4))), V::from(Vector3::new(gd_f32(12.9), gd_f32(1.6), gd_f32(9.8))), V::from(Vector3::new(gd_f32(12.2), gd_f32(PLATFORM_Y()), gd_f32(7.0))), V::from(Vector3::new(gd_f32(11.4), gd_f32(PLATFORM_Y()), gd_f32(6.35)))]));
+		return V::from(FASTPASS_PATH());
 	}
 	let mut out: V = V::from(V::array(vec![]));
-	for mut pt in gd_iter(V::from(V::array(vec![V::from(Vector3::new(gd_f32(12.6), gd_f32(0), gd_f32(21.8))), V::from(Vector3::new(gd_f32(12.6), gd_f32(0), gd_f32(16.0))), V::from(Vector3::new(gd_f32(12.6), gd_f32(0), gd_f32(10.4))), V::from(Vector3::new(gd_f32(12.9), gd_f32(1.6), gd_f32(9.8))), V::from(Vector3::new(gd_f32(12.2), gd_f32(PLATFORM_Y()), gd_f32(7.0))), V::from(Vector3::new(gd_f32(11.4), gd_f32(PLATFORM_Y()), gd_f32(6.35)))]))) {
+	for mut pt in gd_iter(V::from(FASTPASS_PATH())) {
 		out.callm("append", vec![V::from(pt + C2_OFFSET())]);
 	}
-	return V::from((out).clone());
+	return V::from(out);
 		V::nil()
 	
 ;V::nil()
@@ -1128,13 +1133,13 @@ void fragment() {
 	pub fn _queue_path(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
 	if slot == 0 {
-		return V::from(V::array(vec![V::from(Vector3::new(gd_f32(10.5), gd_f32(0), gd_f32(18.8))), V::from(Vector3::new(gd_f32(10.5), gd_f32(0), gd_f32(15.4))), V::from(Vector3::new(gd_f32(-8.8), gd_f32(0), gd_f32(15.4))), V::from(Vector3::new(gd_f32(-8.8), gd_f32(0), gd_f32(13.5))), V::from(Vector3::new(gd_f32(8.8), gd_f32(0), gd_f32(13.5))), V::from(Vector3::new(gd_f32(8.8), gd_f32(0), gd_f32(11.6))), V::from(Vector3::new(gd_f32(-9.6), gd_f32(0), gd_f32(11.6))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(0), gd_f32(10.1))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(1.6), gd_f32(11.6))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(PLATFORM_Y()), gd_f32(8.3))), V::from(Vector3::new(gd_f32(-9.4), gd_f32(PLATFORM_Y()), gd_f32(6.9)))]));
+		return V::from(QUEUE_PATH());
 	}
 	let mut out: V = V::from(V::array(vec![]));
-	for mut pt in gd_iter(V::from(V::array(vec![V::from(Vector3::new(gd_f32(10.5), gd_f32(0), gd_f32(18.8))), V::from(Vector3::new(gd_f32(10.5), gd_f32(0), gd_f32(15.4))), V::from(Vector3::new(gd_f32(-8.8), gd_f32(0), gd_f32(15.4))), V::from(Vector3::new(gd_f32(-8.8), gd_f32(0), gd_f32(13.5))), V::from(Vector3::new(gd_f32(8.8), gd_f32(0), gd_f32(13.5))), V::from(Vector3::new(gd_f32(8.8), gd_f32(0), gd_f32(11.6))), V::from(Vector3::new(gd_f32(-9.6), gd_f32(0), gd_f32(11.6))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(0), gd_f32(10.1))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(1.6), gd_f32(11.6))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(PLATFORM_Y()), gd_f32(8.3))), V::from(Vector3::new(gd_f32(-9.4), gd_f32(PLATFORM_Y()), gd_f32(6.9)))]))) {
+	for mut pt in gd_iter(V::from(QUEUE_PATH())) {
 		out.callm("append", vec![V::from(pt + C2_OFFSET())]);
 	}
-	return V::from((out).clone());
+	return V::from(out);
 		V::nil()
 	
 ;V::nil()
@@ -1161,6 +1166,8 @@ void fragment() {
 }
 	pub fn _ready(&mut self) -> V {
 	let __sp = self as *mut Self;
+	self.boot_t0 = V::from(V::singleton("Time").callm("get_ticks_msec", vec![]));
+	self.boot_last = V::from((self.boot_t0).clone());
 	if gd_truthy(self._renderer_relaunch_if_needed()) {
 		return V::nil();
 	}
@@ -1169,45 +1176,45 @@ void fragment() {
 		if gd_truthy(arg.callm("begins_with", vec![V::from("--shot=")])) {
 			self.shot_mode = V::from(int(V::from(arg.callm("trim_prefix", vec![V::from("--shot=")]))));
 		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--out=")])) {
-		self.shot_out = V::from(arg.callm("trim_prefix", vec![V::from("--out=")]));
-	} else if arg == "--autotest" {
-		self.autotest = V::from((true).clone());
-	} else if arg == "--movie" {
-		self.movie_mode = V::from((true).clone());
-	} else if arg == "--editor-movie" {
-		self.movie_mode = V::from((true).clone());
-		self.editor_movie = V::from((true).clone());
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--day-length=")])) {
-		self.day_length = V::from(maxf(V::from(20.0), V::from(float(arg.callm("trim_prefix", vec![V::from("--day-length=")])))));
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--day-t=")])) {
-		self.forced_day_t = V::from(clampf(V::from(float(arg.callm("trim_prefix", vec![V::from("--day-t=")]))), V::from(0.0), V::from(1.0)));
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--weather=")])) {
-		self.forced_weather = V::from(arg.callm("trim_prefix", vec![V::from("--weather=")]));
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--season=")])) {
-		self.forced_season = V::from(arg.callm("trim_prefix", vec![V::from("--season=")]));
-	} else if arg == "--newgame" {
-		self.newgame_armed = V::from((true).clone());
-	} else if arg == "--demo" {
-		self.demo_mode = V::from((true).clone());
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--lang=")])) {
-		self.lang = V::from((if arg.callm("trim_prefix", vec![V::from("--lang=")]) == "en" { V::from("en") } else { V::from("ja") }));
-		self.lang_forced = V::from((true).clone());
-	} else if arg == "--touch" {
-		self.touch_forced = V::from((true).clone());
-	} else if arg == "--force-merge" {
-		self.merge_override = V::from(1);
-	} else if arg == "--force-no-merge" {
-		self.merge_override = V::from(-1);
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--chars=")])) {
-		self.char_mode = V::from(arg.callm("trim_prefix", vec![V::from("--chars=")]));
-	} else if gd_truthy(arg.callm("begins_with", vec![V::from("--quality=")])) {
-		self.quality_override = V::from(arg.callm("trim_prefix", vec![V::from("--quality=")]));
+			self.shot_out = V::from(arg.callm("trim_prefix", vec![V::from("--out=")]));
+		} else if arg == "--autotest" {
+			self.autotest = V::from(true);
+		} else if arg == "--movie" {
+			self.movie_mode = V::from(true);
+		} else if arg == "--editor-movie" {
+			self.movie_mode = V::from(true);
+			self.editor_movie = V::from(true);
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--day-length=")])) {
+			self.day_length = V::from(maxf(V::from(20.0), V::from(float(arg.callm("trim_prefix", vec![V::from("--day-length=")])))));
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--day-t=")])) {
+			self.forced_day_t = V::from(clampf(V::from(float(arg.callm("trim_prefix", vec![V::from("--day-t=")]))), V::from(0.0), V::from(1.0)));
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--weather=")])) {
+			self.forced_weather = V::from(arg.callm("trim_prefix", vec![V::from("--weather=")]));
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--season=")])) {
+			self.forced_season = V::from(arg.callm("trim_prefix", vec![V::from("--season=")]));
+		} else if arg == "--newgame" {
+			self.newgame_armed = V::from(true);
+		} else if arg == "--demo" {
+			self.demo_mode = V::from(true);
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--lang=")])) {
+			self.lang = V::from((if arg.callm("trim_prefix", vec![V::from("--lang=")]) == "en" { "en" } else { "ja" }));
+			self.lang_forced = V::from(true);
+		} else if arg == "--touch" {
+			self.touch_forced = V::from(true);
+		} else if arg == "--force-merge" {
+			self.merge_override = V::from(1);
+		} else if arg == "--force-no-merge" {
+			self.merge_override = V::from(-1);
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--chars=")])) {
+			self.char_mode = V::from(arg.callm("trim_prefix", vec![V::from("--chars=")]));
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--quality=")])) {
+			self.quality_override = V::from(arg.callm("trim_prefix", vec![V::from("--quality=")]));
+		} else if arg == "--web-quality" {
+			self.web_quality_forced = V::from(true);
+		} else if gd_truthy(arg.callm("begins_with", vec![V::from("--boot-shot=")])) {
+			self.boot_shot_path = V::from(arg.callm("trim_prefix", vec![V::from("--boot-shot=")]));
+		}
 	}
-	}
-	// ^ converter dropped the arg-loop closing brace: the whole rest of
-	// _ready sat inside `for arg in get_cmdline_user_args()`, so a normal
-	// launch with no user args (Android!) built nothing and stayed on the
-	// clear-colour blue sky forever. --shot/--autotest masked it.
 	if gd_truthy((self.movie_mode).clone()) {
 		V(self.base_mut().call("get_window", &[])).set_prop("size", V::from(V::from(Vector2i::new(gd_i32(1920), gd_i32(1080)))));
 	}
@@ -1221,10 +1228,10 @@ void fragment() {
 	// drawing there); Android merges too for performance safety. Desktop
 	// Windows/Linux do not merge at all.
 	self.geometry_merge_enabled = V::from(gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web")])) || gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("android")])));
-	if (self.merge_override).clone() != 0 {
-		self.geometry_merge_enabled = V::from((self.merge_override).clone() > 0);
+	if self.merge_override != 0 {
+		self.geometry_merge_enabled = V::from(self.merge_override > 0);
 	}
-	print(vec![V::from("[render] geometry_merge="), V::from((self.geometry_merge_enabled).clone()), V::from(" web="), V::from(V::singleton("OS").callm("has_feature", vec![V::from("web")])), V::from(" android="), V::from(V::singleton("OS").callm("has_feature", vec![V::from("android")]))]);
+	print(vec![V::from("[render] geometry_merge="), V::from((self.geometry_merge_enabled).clone()), V::from(" web="),  V::singleton("OS").callm("has_feature", vec![V::from("web")]), V::from(" android="),  V::singleton("OS").callm("has_feature", vec![V::from("android")])]);
 	self._init_graphics_quality();
 	if gd_truthy(V::singleton("ResourceLoader").callm("exists", vec![V::from("res://font.otf")])) {
 		self.font = V::from(gd_load(V::from("res://font.otf")));
@@ -1232,17 +1239,36 @@ void fragment() {
 	if gd_truthy(V::singleton("ResourceLoader").callm("exists", vec![V::from("res://font_sign.otf")])) {
 		self.sign_font = V::from(gd_load(V::from("res://font_sign.otf")));
 	}
+	let mut lang_at_build: V = V::from((self.lang).clone());
+	self._build_boot_overlay();
+	self._boot_step(V::from("素材を読み込んでいます"), V::from("Loading materials"), V::from(0.04));
 	self._build_materials();
+	self._boot_mark(V::from("materials"));
 	self._build_track_curve();
+	self._boot_mark(V::from("track_curve"));
+	self._boot_step(V::from("園内を建てています"), V::from("Building the park"), V::from(0.14));
 	self._build_environment();
+	self._boot_mark(V::from("environment"));
 	self._build_track_mesh();
+	self._boot_mark(V::from("track_mesh"));
+	self._boot_step(V::from("駅を建てています"), V::from("Building the station"), V::from(0.34));
 	self._build_station();
+	self._boot_mark(V::from("station"));
 	self._build_bicycle();
+	self._boot_mark(V::from("bicycle"));
+	self._boot_step(V::from("車両を組み立てています"), V::from("Assembling the train"), V::from(0.44));
 	self._build_train();
+	self._boot_mark(V::from("train"));
 	self._build_stage2_props();
+	self._boot_mark(V::from("stage2_props"));
+	self._boot_step(V::from("園内を仕上げています"), V::from("Finishing the park"), V::from(0.52));
 	self._build_stage3();
+	self._boot_mark(V::from("stage3"));
 	self._build_passengers();
+	self._boot_mark(V::from("passengers"));
+	self._boot_step(V::from("画面を準備しています"), V::from("Preparing the screen"), V::from(0.58));
 	self._build_hud();
+	self._boot_mark(V::from("hud"));
 	self._apply_graphics_settings();
 	self._update_train_transform();
 	if gd_truthy((self.autotest).clone()) {
@@ -1251,35 +1277,55 @@ void fragment() {
 		if gd_truthy(V::class_call("FileAccess", "file_exists", vec![V::from((self.save_path).clone())])) {
 			V::class_call("DirAccess", "remove_absolute", vec![V::from((self.save_path).clone())]);
 		}
-		if (self.day_length).clone() >= 360.0 {
+		if self.day_length >= 360.0 {
 			self.day_length = V::from(55.0);
 		}
 		print(vec![V::from("[autotest] start, track length="), V::from((self.track_length).clone()), V::from(" day_length="), V::from((self.day_length).clone())]);
-	} else if (self.shot_mode).clone() == 0 && ((((((((!(self.movie_mode).clone())))))))).clone() {
+	} else if self.shot_mode == 0 && !(self.movie_mode).clone() {
 		if gd_truthy((self.newgame_armed).clone()) {
 			self._delete_save();
-			self.newgame_armed = V::from((false).clone());
+			self.newgame_armed = V::from(false);
 		} else {
-		self._load_game();
-	}
+			self._load_game();
+		}
 	}
 	self._apply_upgrades_visual();
 	self._apply_stage3();
 	self._rebuild_staff_visuals();
+	self._boot_step(V::from("音を準備しています"), V::from("Preparing sound"), V::from(0.64));
 	self._build_audio();
+	self._boot_mark(V::from("audio"));
+	self._boot_step(V::from("開園の準備をしています"), V::from("Preparing to open"), V::from(0.7));
 	self._start_day();
-	self._refresh_dynamic_signs();
+	self._boot_mark(V::from("start_day"));
+	if self.lang != lang_at_build {
+		self._refresh_dynamic_signs();
+	} else {
+		// signs were already carved in this language; rebuilding every
+		// dynamic sign here cost a large slice of boot for no change.
+		// Only the coaster name can differ (from the save).
+		if self.c_name != V::array(vec![V::from("遺跡探検トロッコ"), V::from("神殿トロッコ")]) {
+			self._refresh_name_signs(V::nil());
+		}
+		self.wait_sign_text = V::from("");
+		self.wait2_sign_text = V::from("");
+		self._update_wait_sign();
+		self._update_wait2_sign();
+	}
+	self._boot_step(V::from("描画を最適化しています"), V::from("Optimising drawing"), V::from(0.78));
 	self._merge_scene_static();
-	if (self.shot_mode).clone() > 0 {
+	self._boot_mark(V::from("merge"));
+	self._finish_boot();
+	if self.shot_mode > 0 {
 		self._setup_shot(V::from((self.shot_mode).clone()));
 		self._refresh_overlay();
-		if gd_truthy(((self.shot_mode).clone() >= 6 && (self.shot_mode).clone() <= 8)) || (self.shot_mode).clone() == 31 || (self.shot_mode).clone() == 33 {
-			self.hud_layer = self.hud_layer.set_prop("visible", V::from((false).clone()));
+		if (self.shot_mode >= 6 && self.shot_mode <= 8) || self.shot_mode == 31 || self.shot_mode == 33 {
+			self.hud_layer = self.hud_layer.set_prop("visible", V::from(false));
 		}
 	}
 	if gd_truthy((self.movie_mode).clone()) && gd_truthy((self.editor_movie).clone()) {
-		self.hud_layer = self.hud_layer.set_prop("visible", V::from((false).clone()));
-		self.phase = V::from(V::from((0i64).clone()));
+		self.hud_layer = self.hud_layer.set_prop("visible", V::from(false));
+		self.phase = V::from(V::from(0i64));
 		self.unlocked_lv = V::from(6);
 		self._editor_open(V::nil());
 		self.editor_movie_from = V::from(self.custom_pts.callm("duplicate", vec![]));
@@ -1290,11 +1336,11 @@ void fragment() {
 		self.movie_phase = V::from(20);
 		print(vec![V::from("[movie] editor start")]);
 	} else if gd_truthy((self.movie_mode).clone()) {
-		self.hud_layer = self.hud_layer.set_prop("visible", V::from((false).clone()));
-		self.phase = V::from(V::from((1i64).clone()));
+		self.hud_layer = self.hud_layer.set_prop("visible", V::from(false));
+		self.phase = V::from(V::from(1i64));
 		self.day_elapsed = V::from(0.0);
 		self.planned_visitors = V::from(8);
-		self._spawn_burst(V::from(8), V::from((true).clone()));
+		self._spawn_burst(V::from(8), V::from(true));
 		self._auto_guide_batch(V::from(0));
 		self._refresh_overlay();
 		self.camera = self.camera.set_prop("global_position", V::from(V::from(Vector3::new(gd_f32(13.5), gd_f32(PLATFORM_Y() + 2.6), gd_f32(14.5)))));
@@ -1498,35 +1544,42 @@ void fragment() {
 	if !matches!(alpha.0.get_type(), VariantType::INT | VariantType::FLOAT) { alpha = V::from(1.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged geometry) and the low
 	// tier load the 1K set so the ground stays light there.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
-	let mut base: V = V::from(V::from("res://assets/ground/") + set_name);
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	let mut suffix: V = V::from(self._tex_suffix());
+	let mut base: V = V::from(V::from("res://assets/ground/") + (set_name).clone());
+	// painted color map (stage 1); fall back to the photo color map
+	// if a set has no paint version yet
+	let mut paint_path: V = V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg");
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((paint_path).clone())]) {
+		paint_path = V::from(((base)).clone() + V::from("_color") + ((suffix)).clone() + ".jpg");
+	}
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from(((paint_path)).clone())]) {
 		return V::from(V::nil());
 	}
-	if (self._ground_shader).clone() == V::nil() {
+	if self._ground_shader == V::nil() {
 		self._ground_shader = V::from(V::new_class("Shader"));
 		// opaque variant: no ALPHA write, stays in the opaque pass
 		self._ground_shader = self._ground_shader.set_prop("code", V::from(GROUND_SHADER().callm("replace", vec![V::from("\tALPHA = alpha * COLOR.a;\n"), V::from("")])));
 	}
-	if alpha < 1.0 && (self._ground_shader_alpha).clone() == V::nil() {
+	if alpha < 1.0 && self._ground_shader_alpha == V::nil() {
 		self._ground_shader_alpha = V::from(V::new_class("Shader"));
 		self._ground_shader_alpha = self._ground_shader_alpha.set_prop("code", V::from(GROUND_SHADER().callm("replace", vec![V::from("shader_type spatial;"), V::from("shader_type spatial;\nrender_mode blend_mix, depth_prepass_alpha;")])));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((if alpha < 1.0 { V::from((self._ground_shader_alpha).clone()) } else { V::from((self._ground_shader).clone()) })));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((paint_path).clone())))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((tile_m).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("tile_aspect"), V::from((tile_aspect).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from(normal_strength * ((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.75) } else { V::from(1.0) })))]);
-	m.callm("set_shader_parameter", vec![V::from("rough_mul"), V::from((rough_mul).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("alpha"), V::from((alpha).clone())]);
-	return V::from((m).clone());
+	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from(tile_m)]);
+	m.callm("set_shader_parameter", vec![V::from("tile_aspect"), V::from(tile_aspect)]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	// scalar roughness per set (was the roughness map's average);
+	// normal_strength is kept in the signature for call-site
+	// compatibility but no longer used
+	let mut rough_base: V = V::from(gd_dict(vec![(V::from(("grass")), V::from((0.95))), (V::from(("dirt")), V::from((0.95))), (V::from(("gravel")), V::from((0.90))), (V::from(("cobble")), V::from((0.85))), (V::from(("paving")), V::from((0.80)))]).callm("get", vec![V::from(((set_name)).clone()), V::from(0.92)]));
+	m.callm("set_shader_parameter", vec![V::from("rough_base"), V::from(rough_base)]);
+	m.callm("set_shader_parameter", vec![V::from("rough_mul"), V::from(rough_mul)]);
+	m.callm("set_shader_parameter", vec![V::from("alpha"), V::from(alpha)]);
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1537,34 +1590,32 @@ void fragment() {
 	if card.0.get_type() != VariantType::BOOL { card = V::from(false); } // gd-default
 	if evergreen.0.get_type() != VariantType::BOOL { evergreen = V::from(false); } // gd-default
 	// PC keeps the 1K maps; Web/Android (merged) and low tier use 512px.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from(V::from("res://assets/foliage/") + set_name);
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ((if gd_truthy((card).clone()) { V::from(".png") } else { V::from(".jpg") })))]) {
-	return V::from(V::nil());
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ((if gd_truthy((card).clone()) { V::from(".png") } else { V::from(".jpg") })))]) {
+		return V::from(V::nil());
 	}
-	if (self._foliage_shader).clone() == V::nil() {
+	if self._foliage_shader == V::nil() {
 		self._foliage_shader = V::from(V::new_class("Shader"));
 		// opaque variant: no alpha scissor, stays in the opaque pass
 		self._foliage_shader = self._foliage_shader.set_prop("code", V::from(FOLIAGE_SHADER().callm("replace", vec![V::from("\tALPHA = tex.a;\n\tALPHA_SCISSOR_THRESHOLD = 0.42;\n"), V::from("")])));
 	}
-	if gd_truthy((card).clone()) && (self._foliage_shader_card).clone() == V::nil() {
+	if gd_truthy((card).clone()) && self._foliage_shader_card == V::nil() {
 		self._foliage_shader_card = V::from(V::new_class("Shader"));
 		self._foliage_shader_card = self._foliage_shader_card.set_prop("code", V::from(FOLIAGE_SHADER().callm("replace", vec![V::from("shader_type spatial;"), V::from("shader_type spatial;\nrender_mode cull_disabled;")])));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((if gd_truthy((card).clone()) { V::from((self._foliage_shader_card).clone()) } else { V::from((self._foliage_shader).clone()) })));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_meta", vec![V::from("evergreen"), V::from((evergreen).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ((if gd_truthy((card).clone()) { V::from(".png") } else { V::from(".jpg") })))))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from(base + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from(V::from("res://assets/foliage/hedge_rough") + suffix + ".jpg")))]);
+	m.callm("set_meta", vec![V::from("evergreen"), V::from(evergreen)]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(base + V::from("_paint") + suffix + ((if gd_truthy((card).clone()) { V::from(".png") } else { V::from(".jpg") })))))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("uv_scale"), V::from((uv_scale).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(tint)]);
+	m.callm("set_shader_parameter", vec![V::from("uv_scale"), V::from(uv_scale)]);
 	m.callm("set_shader_parameter", vec![V::from("world_uv"), V::from((if gd_truthy(card) { V::from(0.0) } else { V::from(1.0) }))]);
-	m.callm("set_shader_parameter", vec![V::from("uv_offset"), V::from((uv_offset).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("uv_offset"), V::from(uv_offset)]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.42) } else { V::from(0.62) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1572,26 +1623,24 @@ void fragment() {
 	pub fn _palm_frond_mat(&mut self, mut tint: V) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 1K maps; Web/Android (merged) and low tier use 512px.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/foliage/hedge");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._palm_frond_shader).clone() == V::nil() {
+	if self._palm_frond_shader == V::nil() {
 		self._palm_frond_shader = V::from(V::new_class("Shader"));
 		self._palm_frond_shader = self._palm_frond_shader.set_prop("code", V::from(PALM_FROND_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._palm_frond_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_meta", vec![V::from("evergreen"), V::from((true).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from(base + V::from("_rough") + suffix + ".jpg")))]);
+	m.callm("set_meta", vec![V::from("evergreen"), V::from(true)]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.34) } else { V::from(0.5) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1672,28 +1721,25 @@ void fragment() {
 	let __sp = self as *mut Self;
 	if uv_offset.0.get_type() != VariantType::VECTOR2 { uv_offset = V::from(Vector2::ZERO); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/bark/bark");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._bark_shader).clone() == V::nil() {
+	if self._bark_shader == V::nil() {
 		self._bark_shader = V::from(V::new_class("Shader"));
 		self._bark_shader = self._bark_shader.set_prop("code", V::from(BARK_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._bark_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("uv_scale"), V::from((uv_scale).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("uv_offset"), V::from((uv_offset).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("uv_scale"), V::from(uv_scale)]);
+	m.callm("set_shader_parameter", vec![V::from("uv_offset"), V::from(uv_offset)]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.9) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1730,12 +1776,12 @@ void fragment() {
 	pub fn _bamboo_rope_mat(&mut self, mut dir: V, mut set_name: V, mut tint: V, mut kind: V, mut rough_min: V) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from(V::from("res://assets/") + dir + V::from("/") + set_name);
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._bamboo_rope_shader).clone() == V::nil() {
+	if self._bamboo_rope_shader == V::nil() {
 		self._bamboo_rope_shader = V::from(V::new_class("Shader"));
 		self._bamboo_rope_shader = self._bamboo_rope_shader.set_prop("code", V::from(BAMBOO_ROPE_SHADER()));
 	}
@@ -1743,22 +1789,19 @@ void fragment() {
 	m = m.set_prop("shader", V::from((self._bamboo_rope_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
 	if kind < 0.5 {
-		m.callm("set_meta", vec![V::from("wood_grain"), V::from((true).clone())]);
+		m.callm("set_meta", vec![V::from("wood_grain"), V::from(true)]);
 	}
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("kind"), V::from((kind).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("rough_min"), V::from((rough_min).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("kind"), V::from(kind)]);
+	m.callm("set_shader_parameter", vec![V::from("rough_min"), V::from(rough_min)]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.95) }))]);
 	// cylinder variant for poles / rope runs (beams swap via cylm/beam)
 	let mut cm: V = V::from(m.callm("duplicate", vec![]));
 	cm.callm("set_shader_parameter", vec![V::from("uv_mode"), V::from(1.0)]);
-	m.callm("set_meta", vec![V::from("cyl_mat"), V::from((cm).clone())]);
-	return V::from((m).clone());
+	m.callm("set_meta", vec![V::from("cyl_mat"), V::from(cm)]);
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1770,37 +1813,34 @@ void fragment() {
 	if !matches!(snow_local.0.get_type(), VariantType::INT | VariantType::FLOAT) { snow_local = V::from(0.0f64); } // gd-default
 	if snow_seed.0.get_type() != VariantType::VECTOR2 { snow_seed = V::from(Vector2::ZERO); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/leather/leather");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._leather_shader).clone() == V::nil() {
+	if self._leather_shader == V::nil() {
 		self._leather_shader = V::from(V::new_class("Shader"));
 		self._leather_shader = self._leather_shader.set_prop("code", V::from(LEATHER_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._leather_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.6) } else { V::from(0.9) }))]);
 	if snow > 0.001 {
 		// winter snow cap (batches 57-60): registered with the
 		// slope snow drive so sun / sparkle / shade follow the
 		// day cycle and snow_amount follows the season
-		m.callm("set_shader_parameter", vec![V::from("snow_strength"), V::from((snow).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("snow_cover_floor"), V::from((snow_cover_floor).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("snow_local"), V::from((snow_local).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("snow_seed"), V::from((snow_seed).clone())]);
+		m.callm("set_shader_parameter", vec![V::from("snow_strength"), V::from(snow)]);
+		m.callm("set_shader_parameter", vec![V::from("snow_cover_floor"), V::from(snow_cover_floor)]);
+		m.callm("set_shader_parameter", vec![V::from("snow_local"), V::from(snow_local)]);
+		m.callm("set_shader_parameter", vec![V::from("snow_seed"), V::from(snow_seed)]);
 		m.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
 		self._slope_snow_mats.callm("append", vec![V::from((m).clone())]);
 	}
-	return V::from((m).clone());
+	return V::from(((m)).clone());
 		V::nil()
 	
 ;V::nil()
@@ -1808,28 +1848,25 @@ void fragment() {
 	pub fn _rubber_mat(&mut self, mut kind: V, mut tint: V) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/rubber/rubber");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._rubber_shader).clone() == V::nil() {
+	if self._rubber_shader == V::nil() {
 		self._rubber_shader = V::from(V::new_class("Shader"));
 		self._rubber_shader = self._rubber_shader.set_prop("code", V::from(RUBBER_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._rubber_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("kind"), V::from((kind).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((if kind > 0.5 { V::from(0.16) } else { V::from(0.34) }))]);
+	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((if ((kind)).clone() > 0.5 { V::from(0.16) } else { V::from(0.34) }))]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.55) } else { V::from(0.85) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1838,37 +1875,36 @@ void fragment() {
 	let __sp = self as *mut Self;
 	if !matches!(emission_energy.0.get_type(), VariantType::INT | VariantType::FLOAT) { emission_energy = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from(V::from("res://assets/plastic/") + ((if kind > 0.5 { V::from("glass") } else { V::from("button") })));
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		let mut fb: V = V::from(self._pmat(V::from((tint).clone()), V::from((if kind > 0.5 { V::from(0.14) } else { V::from(0.28) })), V::from((if kind > 0.5 { V::from(0.4) } else { V::from(0.1) }))));
 		if emission_energy > 0.0 {
-			fb = fb.set_prop("emission_enabled", V::from((true).clone()));
-			fb = fb.set_prop("emission", V::from((tint).clone()));
-			fb = fb.set_prop("emission_energy_multiplier", V::from((emission_energy).clone()));
+			fb = fb.set_prop("emission_enabled", V::from(true));
+			fb = fb.set_prop("emission", V::from(((tint)).clone()));
+			fb = fb.set_prop("emission_energy_multiplier", V::from(emission_energy));
 		}
-		return V::from((fb).clone());
+		fb.callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
+		return V::from(fb);
 	}
-	if (self._plastic_glass_shader).clone() == V::nil() {
+	if self._plastic_glass_shader == V::nil() {
 		self._plastic_glass_shader = V::from(V::new_class("Shader"));
 		self._plastic_glass_shader = self._plastic_glass_shader.set_prop("code", V::from(PLASTIC_GLASS_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._plastic_glass_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("emission_color"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("emission_energy"), V::from((emission_energy).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("emission_energy"), V::from(emission_energy)]);
 	m.callm("set_shader_parameter", vec![V::from("kind"), V::from((kind).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((if kind > 0.5 { V::from(0.42) } else { V::from(0.13) }))]);
-	m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from((seed_v).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((if ((kind)).clone() > 0.5 { V::from(0.42) } else { V::from(0.13) }))]);
+	m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(seed_v)]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from(((if kind > 0.5 { V::from(0.35) } else { V::from(0.55) })) * ((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.7) } else { V::from(1.0) })))]);
-	return V::from((m).clone());
+	m.callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -1899,35 +1935,32 @@ void fragment() {
 	if !matches!(rough_mul.0.get_type(), VariantType::INT | VariantType::FLOAT) { rough_mul = V::from(1.1f64); } // gd-default
 	if !matches!(weather.0.get_type(), VariantType::INT | VariantType::FLOAT) { weather = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from(V::from("res://assets/wood/") + set_name);
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._wood_shader).clone() == V::nil() {
+	if self._wood_shader == V::nil() {
 		self._wood_shader = V::from(V::new_class("Shader"));
 		self._wood_shader = self._wood_shader.set_prop("code", V::from(WOOD_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._wood_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_meta", vec![V::from("wood_grain"), V::from((true).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_meta", vec![V::from("wood_grain"), V::from(true)]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((tile_m).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("uv_offset"), V::from((uv_offset).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("rough_mul"), V::from((rough_mul).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("weather"), V::from((weather).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from(tile_m)]);
+	m.callm("set_shader_parameter", vec![V::from("uv_offset"), V::from(uv_offset)]);
+	m.callm("set_shader_parameter", vec![V::from("rough_mul"), V::from(rough_mul)]);
+	m.callm("set_shader_parameter", vec![V::from("weather"), V::from(weather)]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.6) } else { V::from(0.85) }))]);
 	// rotated variant for cylinder parts (beams / posts / barrels)
 	let mut cm: V = V::from(m.callm("duplicate", vec![]));
 	cm.callm("set_shader_parameter", vec![V::from("uv_mode"), V::from(1.0)]);
-	m.callm("set_meta", vec![V::from("cyl_mat"), V::from((cm).clone())]);
-	return V::from((m).clone());
+	m.callm("set_meta", vec![V::from("cyl_mat"), V::from(cm)]);
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -2013,28 +2046,25 @@ void fragment() {
 	let __sp = self as *mut Self;
 	if !matches!(moss_strength.0.get_type(), VariantType::INT | VariantType::FLOAT) { moss_strength = V::from(0.55f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from(V::from("res://assets/stone/") + set_name);
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._stone_shader).clone() == V::nil() {
+	if self._stone_shader == V::nil() {
 		self._stone_shader = V::from(V::new_class("Shader"));
 		self._stone_shader = self._stone_shader.set_prop("code", V::from(STONE_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._stone_shader).clone()));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((tile_m).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("moss_strength"), V::from((moss_strength).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from(tile_m)]);
+	m.callm("set_shader_parameter", vec![V::from("moss_strength"), V::from(moss_strength)]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.95) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -2042,12 +2072,12 @@ void fragment() {
 	pub fn _moss_mat(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/moss/moss");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._moss_shader).clone() == V::nil() {
+	if self._moss_shader == V::nil() {
 		self._moss_shader = V::from(V::new_class("Shader"));
 		self._moss_shader = self._moss_shader.set_prop("code", V::from(MOSS_SHADER()));
 	}
@@ -2055,15 +2085,12 @@ void fragment() {
 	m = m.set_prop("shader", V::from((self._moss_shader).clone()));
 	let mut tint: V = V::from(V::from(Color::from_rgb(gd_f32(0.92), gd_f32(1.0), gd_f32(0.86))));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_meta", vec![V::from("evergreen"), V::from((true).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_meta", vec![V::from("evergreen"), V::from(true)]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.95) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -2085,12 +2112,12 @@ void fragment() {
 	pub fn _rock_mat(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/rock/rock");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._rock_shader).clone() == V::nil() {
+	if self._rock_shader == V::nil() {
 		self._rock_shader = V::from(V::new_class("Shader"));
 		self._rock_shader = self._rock_shader.set_prop("code", V::from(ROCK_SHADER()));
 	}
@@ -2098,15 +2125,12 @@ void fragment() {
 	m = m.set_prop("shader", V::from((self._rock_shader).clone()));
 	let mut tint: V = V::from(V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.95), gd_f32(0.93))));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("moss_tex"), V::from(gd_load(V::from(V::from("res://assets/moss/moss_color") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("moss_tex"), V::from(gd_load(V::from(V::from("res://assets/moss/moss_paint") + (suffix).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.95) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -2115,12 +2139,12 @@ void fragment() {
 	let __sp = self as *mut Self;
 	if !matches!(course_axis.0.get_type(), VariantType::INT | VariantType::FLOAT) { course_axis = V::from(0.0f64); } // gd-default
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/roof/thatch");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._roof_shader).clone() == V::nil() {
+	if self._roof_shader == V::nil() {
 		self._roof_shader = V::from(V::new_class("Shader"));
 		self._roof_shader = self._roof_shader.set_prop("code", V::from(ROOF_SHADER()));
 	}
@@ -2128,35 +2152,35 @@ void fragment() {
 	m = m.set_prop("shader", V::from((self._roof_shader).clone()));
 	let mut tint: V = V::from(V::from(Color::from_rgb(gd_f32(1.52), gd_f32(1.40), gd_f32(1.20))));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("course_axis"), V::from((course_axis).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.95) }))]);
 	// winter snow (batch 52): station roof (axis 0) is a near-flat
 	// slab at PLATFORM_Y + 4.42, shop gable (axis 1) ridges at
 	// ~4.7 m and eaves at ~3.0 m; snow_amount follows the season
 	m.callm("set_shader_parameter", vec![V::from("snow_strength"), V::from(1.0)]);
-	m.callm("set_shader_parameter", vec![V::from("snow_low_y"), V::from((if course_axis < 0.5 { V::from(7.3) } else { V::from(3.0) }))]);
+	m.callm("set_shader_parameter", vec![V::from("snow_low_y"), V::from((if ((course_axis)).clone() < 0.5 { V::from(7.3) } else { V::from(3.0) }))]);
 	m.callm("set_shader_parameter", vec![V::from("snow_high_y"), V::from((if course_axis < 0.5 { V::from(7.7) } else { V::from(4.75) }))]);
 	m.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
 }
 	pub fn _canvas_mat(&mut self) -> V {
 	let __sp = self as *mut Self;
+	if self._canvas_mat_cache != V::nil() {
+		return V::from((self._canvas_mat_cache).clone());
+	}
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/canvas/canvas");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._canvas_shader).clone() == V::nil() {
+	if self._canvas_shader == V::nil() {
 		self._canvas_shader = V::from(V::new_class("Shader"));
 		self._canvas_shader = self._canvas_shader.set_prop("code", V::from(CANVAS_SHADER()));
 	}
@@ -2164,16 +2188,14 @@ void fragment() {
 	m = m.set_prop("shader", V::from((self._canvas_shader).clone()));
 	let mut tint: V = V::from(V::from(Color::from_rgb(gd_f32(1.16), gd_f32(1.04), gd_f32(0.86))));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.6) } else { V::from(0.85) }))]);
 	// winter snow (batch 54): season + day-cycle driven
 	m.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
 	self._slope_snow_mats.callm("append", vec![V::from((m).clone())]);
+	self._canvas_mat_cache = V::from(((m)).clone());
 	return V::from((m).clone());
 		V::nil()
 	
@@ -2185,35 +2207,37 @@ void fragment() {
 	if !matches!(seam_period.0.get_type(), VariantType::INT | VariantType::FLOAT) { seam_period = V::from(1.05f64); } // gd-default
 	if !matches!(seam_offset.0.get_type(), VariantType::INT | VariantType::FLOAT) { seam_offset = V::from(0.0f64); } // gd-default
 	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0.0f64); } // gd-default
-	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
-	let mut base: V = V::from("res://assets/canvas/canvas");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
-		let mut fb: V = V::from(self._pmat(V::from((fallback).clone()), V::from(0.85), V::nil()));
-		fb.callm("set_meta", vec![V::from("base_tint"), V::from((fallback).clone())]);
-		return V::from((fb).clone());
+	let mut cache_key: V = V::from(str_(V::from(V::array(vec![V::from((tint).clone()), V::from((fallback).clone()), V::from((seam_axis).clone()), V::from((seam_period).clone()), V::from((seam_offset).clone()), V::from((seed_v).clone()), V::from((self.geometry_merge_enabled).clone()), V::from((self.quality_tier).clone())]))));
+	if gd_truthy(self._awning_mat_cache.callm("has", vec![V::from((cache_key).clone())])) {
+		return V::from(self._awning_mat_cache.idx(V::from(cache_key)));
 	}
-	if (self._awning_shader).clone() == V::nil() {
+	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
+	let mut suffix: V = V::from(self._tex_suffix());
+	let mut base: V = V::from("res://assets/canvas/canvas");
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
+		let mut fb: V = V::from(self._pmat(V::from((fallback).clone()), V::from(0.85), V::nil()));
+		fb.callm("set_meta", vec![V::from("base_tint"), V::from(((fallback)).clone())]);
+		return V::from(fb);
+	}
+	if self._awning_shader == V::nil() {
 		self._awning_shader = V::from(V::new_class("Shader"));
 		self._awning_shader = self._awning_shader.set_prop("code", V::from(AWNING_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._awning_shader).clone()));
-	m.callm("set_meta", vec![V::from("base_tint"), V::from((fallback).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_meta", vec![V::from("base_tint"), V::from(((fallback)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("seam_axis"), V::from((seam_axis).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("seam_period"), V::from((seam_period).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("seam_offset"), V::from((seam_offset).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from((seed_v).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("seam_axis"), V::from(((seam_axis)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("seam_period"), V::from(((seam_period)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("seam_offset"), V::from(((seam_offset)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(((seed_v)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.6) } else { V::from(0.85) }))]);
 	// winter snow (batch 53): season + day-cycle driven
 	m.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
 	self._slope_snow_mats.callm("append", vec![V::from((m).clone())]);
+	self._awning_mat_cache = self._awning_mat_cache.set_idx(V::from(((cache_key)).clone()), V::from(((m)).clone()));
 	return V::from((m).clone());
 		V::nil()
 	
@@ -2223,35 +2247,37 @@ void fragment() {
 	let __sp = self as *mut Self;
 	if !matches!(seed_v.0.get_type(), VariantType::INT | VariantType::FLOAT) { seed_v = V::from(0.0f64); } // gd-default
 	if !matches!(hem_amount.0.get_type(), VariantType::INT | VariantType::FLOAT) { hem_amount = V::from(1.0f64); } // gd-default
-	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
-	let mut base: V = V::from("res://assets/canvas/canvas");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
-		let mut fb: V = V::from(self._pmat(V::from((fallback).clone()), V::from(0.9), V::nil()));
-		fb.callm("set_meta", vec![V::from("base_tint"), V::from((fallback).clone())]);
-		return V::from((fb).clone());
+	let mut cache_key: V = V::from(str_(V::from(V::array(vec![V::from((tint).clone()), V::from((fallback).clone()), V::from((seed_v).clone()), V::from((hem_amount).clone()), V::from((if gd_truthy((colormap).clone()) { V::from(((colormap)).clone().prop("resource_path")) } else { V::from("") })), V::from((self.geometry_merge_enabled).clone()), V::from((self.quality_tier).clone())]))));
+	if gd_truthy(self._flag_cloth_mat_cache.callm("has", vec![V::from((cache_key).clone())])) {
+		return V::from(self._flag_cloth_mat_cache.idx(V::from(cache_key)));
 	}
-	if (self._flag_cloth_shader).clone() == V::nil() {
+	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
+	let mut suffix: V = V::from(self._tex_suffix());
+	let mut base: V = V::from("res://assets/canvas/canvas");
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
+		let mut fb: V = V::from(self._pmat(V::from((fallback).clone()), V::from(0.9), V::nil()));
+		fb.callm("set_meta", vec![V::from("base_tint"), V::from(((fallback)).clone())]);
+		return V::from(fb);
+	}
+	if self._flag_cloth_shader == V::nil() {
 		self._flag_cloth_shader = V::from(V::new_class("Shader"));
 		self._flag_cloth_shader = self._flag_cloth_shader.set_prop("code", V::from(FLAG_CLOTH_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._flag_cloth_shader).clone()));
-	m.callm("set_meta", vec![V::from("base_tint"), V::from((fallback).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_meta", vec![V::from("base_tint"), V::from(((fallback)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from((seed_v).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("hem_amount"), V::from((hem_amount).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(((seed_v)).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("hem_amount"), V::from(((hem_amount)).clone())]);
 	if colormap != V::nil() {
-		m.callm("set_shader_parameter", vec![V::from("colormap_tex"), V::from((colormap).clone())]);
+		m.callm("set_shader_parameter", vec![V::from("colormap_tex"), V::from(colormap)]);
 		m.callm("set_shader_parameter", vec![V::from("use_colormap"), V::from(1.0)]);
 	}
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.6) } else { V::from(0.85) }))]);
-	return V::from((m).clone());
+	self._flag_cloth_mat_cache = self._flag_cloth_mat_cache.set_idx(V::from(((cache_key)).clone()), V::from((m).clone()));
+	return V::from(((m)).clone());
 		V::nil()
 	
 ;V::nil()
@@ -2289,33 +2315,30 @@ void fragment() {
 	if quilt.0.get_type() != VariantType::BOOL { quilt = V::from(false); } // gd-default
 	let mut cache_key: V = V::from((kind).clone() + V::from("|") + str_(V::from((tint).clone())) + V::from("|") + str_(V::from((seed_v).clone())) + V::from("|") + str_(V::from((quilt).clone())) + V::from("|") + str_(V::from((self.geometry_merge_enabled).clone())) + (self.quality_tier).clone());
 	if gd_truthy(self._person_mat_cache.callm("has", vec![V::from((cache_key).clone())])) {
-		return V::from(self._person_mat_cache.idx(V::from((cache_key).clone())));
+		return V::from(self._person_mat_cache.idx(V::from(cache_key)));
 	}
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/canvas/canvas");
 	let mut result: V = V::from(V::nil());
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		let mut fb_rough: V = V::from((if kind == "cloth" { V::from(0.9) } else { ((if kind == "skin" { V::from(0.56) } else { V::from(0.6) })) }));
-		let mut fb: V = V::from(self._pmat(V::from((tint).clone()), V::from((fb_rough).clone()), V::nil()));
-		fb.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-		result = V::from((fb).clone());
+		let mut fb: V = V::from(self._pmat(V::from((tint).clone()), V::from(fb_rough), V::nil()));
+		fb.callm("set_meta", vec![V::from("base_tint"), V::from(tint)]);
+		result = V::from(fb);
 	} else {
-		if (self._person_shader).clone() == V::nil() {
+		if self._person_shader == V::nil() {
 			self._person_shader = V::from(V::new_class("Shader"));
 			self._person_shader = self._person_shader.set_prop("code", V::from(PERSON_SHADER()));
 		}
 		let mut m: V = V::from(V::new_class("ShaderMaterial"));
 		m = m.set_prop("shader", V::from((self._person_shader).clone()));
 		m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-		m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-		m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-		m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+		m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(base + V::from("_paint") + suffix + ".jpg")))]);
 		m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-		m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+		m.callm("set_shader_parameter", vec![V::from("tint"), V::from(tint)]);
 		m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(float(V::from(seed_v % 13)) * 0.37)]);
 		m.callm("set_shader_parameter", vec![V::from("quilt"), V::from((if gd_truthy(quilt) { V::from(1.0) } else { V::from(0.0) }))]);
-		{ let __m: V = V::from((kind).clone()); if __m == V::from("skin") { 
+		{ let __m: V = V::from(kind); if __m == V::from("skin") { 
 				m.callm("set_shader_parameter", vec![V::from("mode"), V::from(1.0)]);
 				m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from(0.09)]);
 				m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from(0.18)]);
@@ -2328,10 +2351,10 @@ void fragment() {
 				m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from(0.24)]);
 				m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.90) }))]);
  } }
-		result = V::from((m).clone());
+		result = V::from(m);
 	}
-	self._person_mat_cache = self._person_mat_cache.set_idx(V::from((cache_key).clone()), V::from((result).clone()));
-	return V::from((result).clone());
+	self._person_mat_cache = self._person_mat_cache.set_idx(V::from(cache_key), V::from((result).clone()));
+	return V::from(result);
 		V::nil()
 	
 ;V::nil()
@@ -2342,15 +2365,15 @@ void fragment() {
 	if !matches!(print_amount.0.get_type(), VariantType::INT | VariantType::FLOAT) { print_amount = V::from(1.0f64); } // gd-default
 	let mut cache_key: V = V::from(str_(V::from((mode).clone())) + V::from("|") + str_(V::from((tint).clone())) + V::from("|") + str_(V::from((seed_v).clone())) + V::from("|") + str_(V::from((print_amount).clone())) + V::from("|") + str_(V::from((self.geometry_merge_enabled).clone())) + (self.quality_tier).clone());
 	if gd_truthy(self._hand_item_cache.callm("has", vec![V::from((cache_key).clone())])) {
-		return V::from(self._hand_item_cache.idx(V::from((cache_key).clone())));
+		return V::from(self._hand_item_cache.idx(V::from(cache_key)));
 	}
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/canvas/canvas");
 	let mut tile: V = V::from(0.16);
 	let mut fb_rough: V = V::from(0.85);
-	{ let __m: V = V::from((mode).clone()); if __m == V::from(1) || __m == V::from(2) { 
+	{ let __m: V = V::from(((mode)).clone()); if __m == V::from(1) || __m == V::from(2) { 
 			base = V::from("res://assets/paper/paper");
-			tile = V::from((if mode == 1 { V::from(0.20) } else { V::from(0.12) }));
+			tile = V::from((if (mode).clone() == 1 { V::from(0.20) } else { V::from(0.12) }));
 			fb_rough = V::from(0.9);
  } else if __m == V::from(3) { 
 			base = V::from("res://assets/plastic/button");
@@ -2362,35 +2385,33 @@ void fragment() {
 			fb_rough = V::from(0.15);
  } }
 	let mut result: V = V::from(V::nil());
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
-		let mut fb: V = V::from(self._pmat(V::from((tint).clone()), V::from((fb_rough).clone()), V::nil()));
-		fb.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-		result = V::from((fb).clone());
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
+		let mut fb: V = V::from(self._pmat(V::from((tint).clone()), V::from(fb_rough), V::nil()));
+		fb.callm("set_meta", vec![V::from("base_tint"), V::from(((tint)).clone())]);
+		result = V::from(fb);
 	} else {
-		if (self._hand_item_shader).clone() == V::nil() {
+		if self._hand_item_shader == V::nil() {
 			self._hand_item_shader = V::from(V::new_class("Shader"));
 			self._hand_item_shader = self._hand_item_shader.set_prop("code", V::from(HAND_ITEM_SHADER()));
 		}
 		let mut m: V = V::from(V::new_class("ShaderMaterial"));
 		m = m.set_prop("shader", V::from((self._hand_item_shader).clone()));
-		m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-		m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-		m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-		m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+		m.callm("set_meta", vec![V::from("base_tint"), V::from(((tint)).clone())]);
+		m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 		m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
 		m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
 		m.callm("set_shader_parameter", vec![V::from("mode"), V::from(float(V::from((mode).clone())))]);
-		m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from((tile).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from((seed_v).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("print_amount"), V::from((print_amount).clone())]);
-		m.callm("set_shader_parameter", vec![V::from("wet"), V::from((if (self.weather).clone() == "rain" { V::from(1.0) } else { V::from(0.0) }))]);
-		m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from(((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.45) } else { V::from(0.70) })) * ((if mode >= 3 { V::from(0.55) } else { V::from(1.0) })))]);
+		m.callm("set_shader_parameter", vec![V::from("tile_m"), V::from(tile)]);
+		m.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(((seed_v)).clone())]);
+		m.callm("set_shader_parameter", vec![V::from("print_amount"), V::from(((print_amount)).clone())]);
+		m.callm("set_shader_parameter", vec![V::from("wet"), V::from((if self.weather == "rain" { V::from(1.0) } else { V::from(0.0) }))]);
+		m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from(((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.45) } else { V::from(0.70) })) * ((if ((mode)).clone() >= 3 { V::from(0.55) } else { V::from(1.0) })))]);
 		self._hand_item_mats.callm("append", vec![V::from((m).clone())]);
-		result = V::from((m).clone());
+		result = V::from(((m)).clone());
 	}
-	self._hand_item_cache = self._hand_item_cache.set_idx(V::from((cache_key).clone()), V::from((result).clone()));
-	return V::from((result).clone());
+	result.callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
+	self._hand_item_cache = self._hand_item_cache.set_idx(V::from(((cache_key)).clone()), V::from((result).clone()));
+	return V::from(((result)).clone());
 		V::nil()
 	
 ;V::nil()
@@ -2401,35 +2422,34 @@ void fragment() {
 	if !matches!(petal_amount.0.get_type(), VariantType::INT | VariantType::FLOAT) { petal_amount = V::from(1.0f64); } // gd-default
 	let mut key: V = V::from(col.callm("to_html", vec![]) + V::from("|") + str_(V::from((seed_idx).clone())) + V::from("|") + str_(V::from((petal_amount).clone())));
 	if gd_truthy(self._flower_mat_cache.callm("has", vec![V::from((key).clone())])) {
-		return V::from(self._flower_mat_cache.idx(V::from((key).clone())));
+		return V::from(self._flower_mat_cache.idx(V::from(key)));
 	}
 	// PC keeps the 1K foliage maps; Web/Android (merged) and low use 512px.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/foliage/hedge");
 	let mut m: V = V::from(V::nil());
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from(base + V::from("_paint") + suffix + ".jpg")]) {
 		let mut fb: V = V::from(self._pmat(V::from((col).clone()), V::from(0.85), V::nil()));
-		fb.callm("set_meta", vec![V::from("base_tint"), V::from((col).clone())]);
-		m = V::from((fb).clone());
+		fb.callm("set_meta", vec![V::from("base_tint"), V::from(((col)).clone())]);
+		m = V::from(fb);
 	} else {
-		if (self._flower_shader).clone() == V::nil() {
+		if self._flower_shader == V::nil() {
 			self._flower_shader = V::from(V::new_class("Shader"));
 			self._flower_shader = self._flower_shader.set_prop("code", V::from(FLOWER_SHADER()));
 		}
 		let mut sm: V = V::from(V::new_class("ShaderMaterial"));
 		sm = sm.set_prop("shader", V::from((self._flower_shader).clone()));
 		sm.callm("set_meta", vec![V::from("base_tint"), V::from((col).clone())]);
-		sm.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from(base + V::from("_rough") + suffix + ".jpg")))]);
 		sm.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-		sm.callm("set_shader_parameter", vec![V::from("tint"), V::from(V::from(Color::from_rgb(gd_f32(col.prop("r") * 1.06), gd_f32(col.prop("g") * 1.0), gd_f32(col.prop("b") * 1.0))))]);
-		sm.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(float(V::from((seed_idx).clone())) * 0.37)]);
-		sm.callm("set_shader_parameter", vec![V::from("petal_count"), V::from(8.0 + float(V::from(seed_idx % 3)) * 2.0)]);
-		sm.callm("set_shader_parameter", vec![V::from("petal_amount"), V::from((petal_amount).clone())]);
-		m = V::from((sm).clone());
+		sm.callm("set_shader_parameter", vec![V::from("tint"), V::from(V::from(Color::from_rgb(gd_f32(((col)).clone().prop("r") * 1.06), gd_f32(col.prop("g") * 1.0), gd_f32(col.prop("b") * 1.0))))]);
+		sm.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(float(V::from(((seed_idx)).clone())) * 0.37)]);
+		sm.callm("set_shader_parameter", vec![V::from("petal_count"), V::from(8.0 + float(V::from((seed_idx).clone() % 3)) * 2.0)]);
+		sm.callm("set_shader_parameter", vec![V::from("petal_amount"), V::from(((petal_amount)).clone())]);
+		m = V::from(sm);
 	}
-	self._flower_mat_cache = self._flower_mat_cache.set_idx(V::from((key).clone()), V::from((m).clone()));
-	self._flower_mats.callm("append", vec![V::from((m).clone())]);
+	m.callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
+	self._flower_mat_cache = self._flower_mat_cache.set_idx(V::from(((key)).clone()), V::from((m).clone()));
+	self._flower_mats.callm("append", vec![V::from(((m)).clone())]);
 	return V::from((m).clone());
 		V::nil()
 	
@@ -2549,34 +2569,31 @@ void fragment() {
 	let __sp = self as *mut Self;
 	// kind 0 = stump (axis Y), 1 = fallen log (axis Z);
 	// the bark material is shared, inner wood differs by rings
-	let mut key: V = V::from(gd_format(V::from("%d/%d"), V::array(vec![V::from((mode).clone()), V::from((if mode == 0 { V::from(0) } else { V::from((kind).clone()) }))])));
+	let mut key: V = V::from(gd_format(V::from("%d/%d"), V::array(vec![V::from((mode).clone()), V::from((if ((mode)).clone() == 0 { V::from(0) } else { V::from((kind).clone()) }))])));
 	if gd_truthy(self._deadwood_mats.callm("has", vec![V::from((key).clone())])) {
-		return V::from(self._deadwood_mats.idx(V::from((key).clone())));
+		return V::from(self._deadwood_mats.idx(V::from(key)));
 	}
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/bark/bark");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
-		self._deadwood_mats = self._deadwood_mats.set_idx(V::from((key).clone()), V::from(V::nil()));
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
+		self._deadwood_mats = self._deadwood_mats.set_idx(V::from(key), V::from(V::nil()));
 		return V::from(V::nil());
 	}
-	if (self._deadwood_shader).clone() == V::nil() {
+	if self._deadwood_shader == V::nil() {
 		self._deadwood_shader = V::from(V::new_class("Shader"));
 		self._deadwood_shader = self._deadwood_shader.set_prop("code", V::from(DEADWOOD_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._deadwood_shader).clone()));
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("mode"), V::from(float(V::from((mode).clone())))]);
-	m.callm("set_shader_parameter", vec![V::from("ring_count"), V::from((if kind == 0 { V::from(9.0) } else { V::from(7.0) }))]);
+	m.callm("set_shader_parameter", vec![V::from("mode"), V::from(float(V::from(mode)))]);
+	m.callm("set_shader_parameter", vec![V::from("ring_count"), V::from((if ((kind)).clone() == 0 { V::from(9.0) } else { V::from(7.0) }))]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.65) } else { V::from(0.85) }))]);
 	m.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
 	m.callm("set_shader_parameter", vec![V::from("leaf_amt"), V::from((if self._season() == "autumn" { V::from(1.0) } else { V::from(0.05) }))]);
-	self._deadwood_mats = self._deadwood_mats.set_idx(V::from((key).clone()), V::from((m).clone()));
-	self._slope_snow_mats.callm("append", vec![V::from((m).clone())]);
+	self._deadwood_mats = self._deadwood_mats.set_idx(V::from(((key)).clone()), V::from((m).clone()));
+	self._slope_snow_mats.callm("append", vec![V::from(((m)).clone())]);
 	return V::from((m).clone());
 		V::nil()
 	
@@ -2660,20 +2677,21 @@ void fragment() {
 	pub fn _mushroom_mat(&mut self, mut mode: V) -> V {
 	let __sp = self as *mut Self;
 	if gd_truthy(self._mushroom_mats.callm("has", vec![V::from((mode).clone())])) {
-		return V::from(self._mushroom_mats.idx(V::from((mode).clone())));
+		return V::from(self._mushroom_mats.idx(V::from(mode)));
 	}
-	if (self._mushroom_shader).clone() == V::nil() {
+	if self._mushroom_shader == V::nil() {
 		self._mushroom_shader = V::from(V::new_class("Shader"));
 		self._mushroom_shader = self._mushroom_shader.set_prop("code", V::from(MUSHROOM_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._mushroom_shader).clone()));
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("mode"), V::from(float(V::from((mode).clone())))]);
+	m.callm("set_shader_parameter", vec![V::from("mode"), V::from(float(V::from(((mode)).clone())))]);
 	m.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
 	m.callm("set_shader_parameter", vec![V::from("leaf_amt"), V::from((if self._season() == "autumn" { V::from(1.0) } else { V::from(0.05) }))]);
+	m.callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
 	self._mushroom_mats = self._mushroom_mats.set_idx(V::from((mode).clone()), V::from((m).clone()));
-	self._slope_snow_mats.callm("append", vec![V::from((m).clone())]);
+	self._slope_snow_mats.callm("append", vec![V::from(((m)).clone())]);
 	return V::from((m).clone());
 		V::nil()
 	
@@ -2735,12 +2753,12 @@ void fragment() {
 	pub fn _prop_mat(&mut self, mut mode: V) -> V {
 	let __sp = self as *mut Self;
 	if gd_truthy(self._prop_mat_cache.callm("has", vec![V::from((mode).clone())])) {
-		return V::from(self._prop_mat_cache.idx(V::from((mode).clone())));
+		return V::from(self._prop_mat_cache.idx(V::from(mode)));
 	}
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/wood/wood");
-	let mut tint: V = V::from((if mode == 0 { V::from(Color::from_rgb(gd_f32(3.55), gd_f32(2.95), gd_f32(2.25))) } else { V::from(Color::from_rgb(gd_f32(2.35), gd_f32(1.95), gd_f32(1.55))) }));
+	let mut tint: V = V::from((if ((mode)).clone() == 0 { V::from(Color::from_rgb(gd_f32(3.55), gd_f32(2.95), gd_f32(2.25))) } else { V::from(Color::from_rgb(gd_f32(2.35), gd_f32(1.95), gd_f32(1.55))) }));
 	if mode == 2 {
 		base = V::from("res://assets/paint/paint");
 		tint = V::from(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.36), gd_f32(0.16))));
@@ -2749,32 +2767,30 @@ void fragment() {
 		tint = V::from(V::from(Color::from_rgb(gd_f32(0.62), gd_f32(0.34), gd_f32(0.22))));
 	}
 	let mut m: V = V::from(V::nil());
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
-		m = V::from(self._pmat(V::from((tint).clone()), V::from(0.85), V::nil()));
+	let mut alb_suffix: V = V::from((if gd_truthy(base.callm("ends_with", vec![V::from("paint/paint")])) { V::from("_color") } else { V::from("_paint") }));
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + (alb_suffix).clone() + (suffix).clone() + ".jpg")]) {
+		m = V::from(self._pmat(V::from(tint), V::from(0.85), V::nil()));
 	} else {
-		if (self._prop_shader).clone() == V::nil() {
+		if self._prop_shader == V::nil() {
 			self._prop_shader = V::from(V::new_class("Shader"));
 			self._prop_shader = self._prop_shader.set_prop("code", V::from(PROP_SHADER()));
 		}
 		let mut sm: V = V::from(V::new_class("ShaderMaterial"));
 		sm = sm.set_prop("shader", V::from((self._prop_shader).clone()));
-		sm.callm("set_meta", vec![V::from("wood_grain"), V::from((true).clone())]);
-		sm.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+		sm.callm("set_meta", vec![V::from("wood_grain"), V::from(true)]);
+		sm.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + ((alb_suffix)).clone() + ((suffix)).clone() + ".jpg")))]);
 		sm.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-		sm.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+		sm.callm("set_shader_parameter", vec![V::from("tint"), V::from(tint)]);
 		sm.callm("set_shader_parameter", vec![V::from("mode"), V::from(float(V::from((mode).clone())))]);
 		// winter snow cap on the prop tops (batch 49): crates
 		// and barrels untouched, drum slightly thinner, the
 		// pot rim thinnest (soil disc already snow-covered)
-		sm.callm("set_shader_parameter", vec![V::from("snow_strength"), V::from(V::array(vec![V::from(1.0), V::from(1.0), V::from(0.9), V::from(0.7)]).idx(V::from((mode).clone())))]);
+		sm.callm("set_shader_parameter", vec![V::from("snow_strength"), V::from(V::array(vec![V::from(1.0), V::from(1.0), V::from(0.9), V::from(0.7)]).idx(V::from(((mode)).clone())))]);
 		sm.callm("set_shader_parameter", vec![V::from("snow_amount"), V::from((if self._season() == "winter" { V::from(1.0) } else { V::from(0.0) }))]);
-		m = V::from((sm).clone());
+		m = V::from(sm);
 	}
-	self._prop_mat_cache = self._prop_mat_cache.set_idx(V::from((mode).clone()), V::from((m).clone()));
-	return V::from((m).clone());
+	self._prop_mat_cache = self._prop_mat_cache.set_idx(V::from(((mode)).clone()), V::from((m).clone()));
+	return V::from(((m)).clone());
 		V::nil()
 	
 ;V::nil()
@@ -2805,35 +2821,34 @@ void fragment() {
 	let __sp = self as *mut Self;
 	let mut key: V = V::from(tint.callm("to_html", vec![]));
 	if gd_truthy(self._can_mat_cache.callm("has", vec![V::from((key).clone())])) {
-		return V::from(self._can_mat_cache.idx(V::from((key).clone())));
+		return V::from(self._can_mat_cache.idx(V::from(key)));
 	}
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/paint/paint");
 	let mut m: V = V::from(V::nil());
 	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
 		let mut fb: V = V::from(self._pmat(V::from((tint).clone()), V::from(0.4), V::from(0.4)));
-		fb.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-		m = V::from((fb).clone());
+		fb.callm("set_meta", vec![V::from("base_tint"), V::from(((tint)).clone())]);
+		m = V::from(fb);
 	} else {
-		if (self._can_shader).clone() == V::nil() {
+		if self._can_shader == V::nil() {
 			self._can_shader = V::from(V::new_class("Shader"));
 			self._can_shader = self._can_shader.set_prop("code", V::from(CAN_SHADER()));
 		}
 		let mut sm: V = V::from(V::new_class("ShaderMaterial"));
 		sm = sm.set_prop("shader", V::from((self._can_shader).clone()));
 		sm.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-		sm.callm("set_shader_parameter", vec![V::from("paint_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("paint_ao"), V::from(gd_load(V::from((base).clone() + V::from("_ao") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("paint_rough"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-		sm.callm("set_shader_parameter", vec![V::from("paint_normal"), V::from(gd_load(V::from(base + V::from("_normal") + suffix + ".jpg")))]);
+		sm.callm("set_shader_parameter", vec![V::from("paint_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_color") + ((suffix)).clone() + ".jpg")))]);
+		sm.callm("set_shader_parameter", vec![V::from("paint_normal"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
 		sm.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7331), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-		sm.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
-		sm.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(fposmod(V::from(tint.prop("r") * 3.1 + tint.prop("g") * 5.7 + tint.prop("b") * 7.3), V::from(1.0)))]);
-		m = V::from((sm).clone());
+		sm.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
+		sm.callm("set_shader_parameter", vec![V::from("seed_v"), V::from(fposmod(V::from((tint).clone().prop("r") * 3.1 + tint.prop("g") * 5.7 + tint.prop("b") * 7.3), V::from(1.0)))]);
+		m = V::from(sm);
 	}
-	self._can_mat_cache = self._can_mat_cache.set_idx(V::from((key).clone()), V::from((m).clone()));
-	return V::from((m).clone());
+	m.callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
+	self._can_mat_cache = self._can_mat_cache.set_idx(V::from(((key)).clone()), V::from((m).clone()));
+	return V::from(((m)).clone());
 		V::nil()
 	
 ;V::nil()
@@ -2855,8 +2870,9 @@ void fragment() {
 	let __sp = self as *mut Self;
 	// printed cardboard goods box: gentle paint wear, matte
 	let mut key: V = V::from(V::from("b") + tint.callm("to_html", vec![]));
-	if !(self._goods_mat_cache).clone().callm("has", vec![V::from((key).clone())]) {
-		self._goods_mat_cache = self._goods_mat_cache.set_idx(V::from((key).clone()), V::from((unsafe { &mut *__sp })._paint_gentle_mat(V::from((tint).clone()), V::from(0.58), V::from(fposmod(V::from(tint.prop("r") * 1.9 + tint.prop("g") * 3.7 + tint.prop("b") * 5.3), V::from(1.0))), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil())));
+	if !self._goods_mat_cache.callm("has", vec![V::from((key).clone())]) {
+		self._goods_mat_cache = self._goods_mat_cache.set_idx(V::from(((key)).clone()), V::from((unsafe { &mut *__sp })._paint_gentle_mat(V::from((tint).clone()), V::from(0.58), V::from(fposmod(V::from(((tint)).clone().prop("r") * 1.9 + tint.prop("g") * 3.7 + tint.prop("b") * 5.3), V::from(1.0))), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil())));
+		(self._goods_mat_cache.idx(V::from((key).clone()))).callm("set_meta", vec![V::from("no_shadow_merged"), V::from(true)]);
 	}
 	return V::from(self._goods_mat_cache.idx(V::from((key).clone())));
 		V::nil()
@@ -2866,12 +2882,12 @@ void fragment() {
 	pub fn _lampshade_mat(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/paper/paper");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._lampshade_shader).clone() == V::nil() {
+	if self._lampshade_shader == V::nil() {
 		self._lampshade_shader = V::from(V::new_class("Shader"));
 		self._lampshade_shader = self._lampshade_shader.set_prop("code", V::from(LAMPSHADE_SHADER()));
 	}
@@ -2879,14 +2895,11 @@ void fragment() {
 	m = m.set_prop("shader", V::from((self._lampshade_shader).clone()));
 	let mut tint: V = V::from(V::from(Color::from_rgb(gd_f32(0.96), gd_f32(0.88), gd_f32(0.73))));
 	m.callm("set_meta", vec![V::from("base_tint"), V::from((tint).clone())]);
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7411), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	m.callm("set_shader_parameter", vec![V::from("tint"), V::from((tint).clone())]);
+	m.callm("set_shader_parameter", vec![V::from("tint"), V::from(((tint)).clone())]);
 	m.callm("set_shader_parameter", vec![V::from("normal_strength"), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(0.5) } else { V::from(0.7) }))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -2894,23 +2907,20 @@ void fragment() {
 	pub fn _bulb_mat(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/paper/paper");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._bulb_shader).clone() == V::nil() {
+	if self._bulb_shader == V::nil() {
 		self._bulb_shader = V::from(V::new_class("Shader"));
 		self._bulb_shader = self._bulb_shader.set_prop("code", V::from(BULB_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._bulb_shader).clone()));
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7411), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
 	
 ;V::nil()
@@ -2918,24 +2928,22 @@ void fragment() {
 	pub fn _map_panel_mat(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// PC keeps the 2K maps; Web/Android (merged) and low tier use 1K.
-	let mut suffix: V = V::from((if gd_truthy((self.geometry_merge_enabled).clone()) || (self.quality_tier).clone() == "low" { V::from("_1k") } else { V::from("") }));
+	let mut suffix: V = V::from(self._tex_suffix());
 	let mut base: V = V::from("res://assets/paper/paper");
-	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")]) {
+	if !V::singleton("ResourceLoader").callm("exists", vec![V::from((base).clone() + V::from("_paint") + (suffix).clone() + ".jpg")]) {
 		return V::from(V::nil());
 	}
-	if (self._map_panel_shader).clone() == V::nil() {
+	if self._map_panel_shader == V::nil() {
 		self._map_panel_shader = V::from(V::new_class("Shader"));
 		self._map_panel_shader = self._map_panel_shader.set_prop("code", V::from(MAP_PANEL_SHADER()));
 	}
 	let mut m: V = V::from(V::new_class("ShaderMaterial"));
 	m = m.set_prop("shader", V::from((self._map_panel_shader).clone()));
-	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from((base).clone() + V::from("_color") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("normal_tex"), V::from(gd_load(V::from((base).clone() + V::from("_normal") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("roughness_tex"), V::from(gd_load(V::from((base).clone() + V::from("_rough") + (suffix).clone() + ".jpg")))]);
-	m.callm("set_shader_parameter", vec![V::from("ao_tex"), V::from(gd_load(V::from(base + V::from("_ao") + suffix + ".jpg")))]);
+	m.callm("set_shader_parameter", vec![V::from("albedo_tex"), V::from(gd_load(V::from(((base)).clone() + V::from("_paint") + ((suffix)).clone() + ".jpg")))]);
 	m.callm("set_shader_parameter", vec![V::from("macro_tex"), V::from(self._noise_tex(V::from(7411), V::from(0.05), V::from(0.5), V::from(0.9), V::from(Vector3::ZERO)))]);
-	return V::from((m).clone());
+	return V::from(m);
 		V::nil()
+	
 ;V::nil()
 }
 }

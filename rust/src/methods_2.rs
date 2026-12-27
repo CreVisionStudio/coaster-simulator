@@ -8,18 +8,19 @@ use crate::consts::*;
 
 
 impl Main {
-	pub fn _rock(&mut self, mut pos: V, mut sc: V) -> V {
+	pub fn _rock(&mut self, mut pos: V, mut sc: V, mut parent: V) -> V {
 	let __sp = self as *mut Self;
+	let mut par: V = V::from((if gd_truthy((parent).clone()) { V::from((parent).clone()) } else { V::from(self.to_gd()) }));
 	// draws captured in the original order (placement-safe)
 	let mut squash: V = V::from(V::from(Vector3::new(gd_f32(self.rng.callm("randf_range", vec![V::from(0.9), V::from(1.35)])), gd_f32(self.rng.callm("randf_range", vec![V::from(0.55), V::from(0.8)])), gd_f32(self.rng.callm("randf_range", vec![V::from(0.9), V::from(1.2)])))));
 	// batch 82: mode-3 foot ring matched to the ellipsoid
 	// footprint; ground-level fixed boulders only (shot-only
 	// samples sit on the promenade and draw their own ring)
-	if absf(V::from(pos.prop("y"))) < 0.01 {
+	if gd_truthy((parent == V::nil() || parent == self.ruins_root)) && absf(V::from(pos.prop("y"))) < 0.01 {
 		self._add_rock_base(V::from((pos).clone()), V::from(Vector3::new(gd_f32((sc).clone() * squash.prop("x") * 1.18 + 0.34), gd_f32(0.28), gd_f32((sc).clone() * squash.prop("z") * 1.18 + 0.34))), V::from(0.0), V::nil());
 	}
-	self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32((sc).clone() * 0.38), gd_f32(0)))), V::from((sc).clone()), V::from(self.MATS.idx(V::from("rock"))), V::from((squash).clone()));
-	self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(pos + V::from(Vector3::new(gd_f32((sc).clone() * 0.35), gd_f32((sc).clone() * 0.72), gd_f32((sc).clone() * 0.2)))), V::from(sc * 0.45), V::from(self.MATS.idx(V::from("moss"))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.5), gd_f32(1.0))));
+	self.spherem(V::from((par).clone()), V::from((pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32((sc).clone() * 0.38), gd_f32(0)))), V::from((sc).clone()), V::from(self.MATS.idx(V::from("rock"))), V::from(squash));
+	self.spherem(V::from(par), V::from(pos + V::from(Vector3::new(gd_f32((sc).clone() * 0.35), gd_f32((sc).clone() * 0.72), gd_f32((sc).clone() * 0.2)))), V::from(sc * 0.45), V::from(self.MATS.idx(V::from("moss"))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.5), gd_f32(1.0))));
 	
 ;V::nil()
 }
@@ -88,35 +89,37 @@ impl Main {
 	let __sp = self as *mut Self;
 	// promenade lamps, benches, flower beds, hedges
 	for mut lx in gd_range(vec![V::from(-35), V::from(36), V::from(10 as usize)]) {
-		self._lantern_post(V::from(Vector3::new(gd_f32(lx), gd_f32(0), gd_f32(20.3))), V::from(2.9), V::nil());
+		// lamps in front of the queue sit on the promenade edge,
+		// clear of the VIP lane's south rail (z=20.3)
+		self._lantern_post(V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(0), gd_f32((if lx > -15 && lx < 15 { V::from(20.95) } else { V::from(20.3) })))), V::from(2.9), V::nil());
 	}
 	for mut bx in gd_iter(V::from(V::array(vec![V::from(-26.0), V::from(-18.0), V::from(20.0), V::from(28.0)]))) {
 		self._bench(V::from(Vector3::new(gd_f32(bx), gd_f32(0), gd_f32(25.6))), V::from(std::f64::consts::PI), V::nil());
 	}
 	for mut fx in gd_iter(V::from(V::array(vec![V::from(-22.0), V::from(24.0)]))) {
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((fx).clone()), gd_f32(0.16), gd_f32(20.6))), V::from(Vector3::new(gd_f32(6.0), gd_f32(0.32), gd_f32(1.4))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((fx).clone()), gd_f32(0.34), gd_f32(20.6))), V::from(Vector3::new(gd_f32(5.8), gd_f32(0.08), gd_f32(1.2))), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((fx).clone()), gd_f32(0.16), gd_f32(20.6))), V::from(Vector3::new(gd_f32(6.0), gd_f32(0.32), gd_f32(1.4))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((fx).clone()), gd_f32(0.34), gd_f32(20.6))), V::from(Vector3::new(gd_f32(5.8), gd_f32(0.08), gd_f32(1.2))), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO));
 		// leafy clumps along the bed (one stretched ellipsoid smeared
 		// the leaf texture into ribbons and swallowed the blooms)
 		for mut ci in gd_iter((gd_i64(0)..gd_i64(7))) {
 			let mut cx: V = V::from((fx).clone() - 2.55 + float(V::from((ci).clone())) * 0.85);
 			let mut crad: V = V::from(0.46 + float(V::from(((ci).clone() * 37) % 3)) * 0.05);
-			self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(cx), gd_f32(0.40), gd_f32(20.6 + ((if (ci).clone() % 2 == 0 { V::from(0.10) } else { V::from(-0.10) }))))), V::from((crad).clone()), V::from((if ci % 2 == 0 { V::from(self.MATS.idx(V::from("foliage2"))) } else { V::from(self.MATS.idx(V::from("foliage1"))) })), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.62), gd_f32(0.95))));
+			self.spherem(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(cx.clone()), gd_f32(0.40), gd_f32(20.6 + ((if (ci).clone() % 2 == 0 { V::from(0.10) } else { V::from(-0.10) }))))), V::from(crad.clone()), V::from((if (ci).clone() % 2 == 0 { V::from(self.MATS.idx(V::from("foliage2"))) } else { V::from(self.MATS.idx(V::from("foliage1"))) })), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.62), gd_f32(0.95))));
 		}
 		for mut i in gd_iter((gd_i64(0)..gd_i64(30))) {
 			let mut fc: V = V::from(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.36), gd_f32(0.34)))), V::from(V::from(Color::from_rgb(gd_f32(0.90), gd_f32(0.72), gd_f32(0.30)))), V::from(V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.86), gd_f32(0.80)))), V::from(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.44), gd_f32(0.62))))]).idx(V::from((i).clone() % 4)));
 			let mut fy: V = V::from(0.60 + 0.17 * fmod(V::from(float((i).clone()) * 0.618), V::from(1.0)));
 			let mut frad: V = V::from(0.095 + 0.024 * fmod(V::from(float((i).clone()) * 0.37), V::from(1.0)));
-			self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((fx).clone() + self.rng.callm("randf_range", vec![V::from(-2.7), V::from(2.7)])), gd_f32(fy), gd_f32(20.6 + self.rng.callm("randf_range", vec![V::from(-0.42), V::from(0.42)])))), V::from((frad).clone()), V::from((unsafe { &mut *__sp })._flower_mat(fc, i % 3, V::nil())), V::from(Vector3::new(gd_f32(1), gd_f32(0.62), gd_f32(1))));
+			self.spherem(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((fx).clone() + self.rng.callm("randf_range", vec![V::from(-2.7), V::from(2.7)])), gd_f32(fy), gd_f32(20.6 + self.rng.callm("randf_range", vec![V::from(-0.42), V::from(0.42)])))), V::from(frad), V::from((unsafe { &mut *__sp })._flower_mat(fc, i % 3, V::nil())), V::from(Vector3::new(gd_f32(1), gd_f32(0.62), gd_f32(1))));
 		}
 	}
 	// carousel pavilion to the east
 	let mut cc: V = V::from(V::from(Vector3::new(gd_f32(-40), gd_f32(0), gd_f32(34))));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.18), gd_f32(0)))), V::from(6.8), V::from(7.0), V::from(0.36), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO), V::from(28));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.1), gd_f32(0)))), V::from(1.5), V::from(1.7), V::from(4.2), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO), V::from(20));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(5.6), gd_f32(0)))), V::from(0.35), V::from(7.4), V::from(2.6), V::from((unsafe { &mut *__sp })._carousel_canopy_mat(V::from(Vector2::new(gd_f32(cc.prop("x")), gd_f32(cc.prop("z")))))), V::from(Vector3::ZERO), V::from(28));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(4.35), gd_f32(0)))), V::from(7.15), V::from(7.15), V::from(0.35), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO), V::from(28));
-	self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(7.15), gd_f32(0)))), V::from(0.42), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+	self.cylm(V::from(self.to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.18), gd_f32(0)))), V::from(6.8), V::from(7.0), V::from(0.36), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO), V::from(28));
+	self.cylm(V::from(self.to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.1), gd_f32(0)))), V::from(1.5), V::from(1.7), V::from(4.2), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO), V::from(20));
+	self.cylm(V::from(self.to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(5.6), gd_f32(0)))), V::from(0.35), V::from(7.4), V::from(2.6), V::from((unsafe { &mut *__sp })._carousel_canopy_mat(V::from(Vector2::new(gd_f32(cc.prop("x")), gd_f32(cc.prop("z")))))), V::from(Vector3::ZERO), V::from(28));
+	self.cylm(V::from(self.to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(4.35), gd_f32(0)))), V::from(7.15), V::from(7.15), V::from(0.35), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO), V::from(28));
+	self.spherem(V::from(self.to_gd()), V::from((cc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(7.15), gd_f32(0)))), V::from(0.42), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
 	let mut horse_cols: V = V::from(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.90), gd_f32(0.88), gd_f32(0.84)))), V::from(V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.30), gd_f32(0.20)))), V::from(V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.30), gd_f32(0.34)))), V::from(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.55), gd_f32(0.36))))]));
 	let mut horse_mats: V = V::from(V::array(vec![]));
 	for mut hi in gd_iter(V::from(horse_cols.callm("size", vec![]))) {
@@ -129,7 +132,7 @@ impl Main {
 	for mut i in gd_iter((gd_i64(0)..gd_i64(10))) {
 		let mut a: V = V::from(std::f64::consts::TAU * float(V::from((i).clone())) / 10.0);
 		let mut hp: V = V::from((cc).clone() + V::from(Vector3::new(gd_f32(cos(V::from((a).clone())) * 4.6), gd_f32(0), gd_f32(sin(V::from((a).clone())) * 4.6))));
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((hp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.1), gd_f32(0)))), V::from(0.045), V::from(0.045), V::from(4.2), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO), V::from(8));
+		self.cylm(V::from(self.to_gd()), V::from((hp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.1), gd_f32(0)))), V::from(0.045), V::from(0.045), V::from(4.2), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO), V::from(8));
 		let mut horse: V = V::from(V::new_class("Node3D"));
 		horse = horse.set_prop("position", V::from(hp + V::from(Vector3::new(gd_f32(0), gd_f32(1.15 + ((if (i).clone() % 2 == 0 { V::from(0.35) } else { V::from(0.0) }))), gd_f32(0)))));
 		horse = horse.set_prop("rotation", V::from(horse.prop("rotation").set_prop("y", V::from(-a))));
@@ -142,17 +145,17 @@ impl Main {
 				self.boxm(V::from((horse).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(-0.48), gd_f32(lz))), V::from(Vector3::new(gd_f32(0.11), gd_f32(0.55), gd_f32(0.11))), V::from((hm).clone()), V::from(Vector3::ZERO));
 			}
 		}
-		self.boxm(V::from((horse).clone()), V::from(Vector3::new(gd_f32(-0.05), gd_f32(0.36), gd_f32(0))), V::from(Vector3::new(gd_f32(0.55), gd_f32(0.16), gd_f32(0.48))), V::from((saddle_mat).clone()), V::from(Vector3::ZERO));
+		self.boxm(V::from(horse), V::from(Vector3::new(gd_f32(-0.05), gd_f32(0.36), gd_f32(0))), V::from(Vector3::new(gd_f32(0.55), gd_f32(0.16), gd_f32(0.48))), V::from((saddle_mat).clone()), V::from(Vector3::ZERO));
 	}
 	// distant wooden coaster silhouette to the west
 	let mut hill_pts: V = V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(-66), gd_f32(2), gd_f32(-30)))), V::from(V::from(Vector3::new(gd_f32(-58), gd_f32(13), gd_f32(-36)))), V::from(V::from(Vector3::new(gd_f32(-49), gd_f32(4), gd_f32(-40)))), V::from(V::from(Vector3::new(gd_f32(-41), gd_f32(10), gd_f32(-42)))), V::from(V::from(Vector3::new(gd_f32(-34), gd_f32(3), gd_f32(-40))))]));
 	for mut i in gd_range(vec![V::from(hill_pts.callm("size", vec![]) - 1)]) {
-		self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from(hill_pts.idx(V::from((i).clone()))), V::from(hill_pts.idx(V::from((i).clone() + 1))), V::from(0.32), V::from(self.MATS.idx(V::from("bark_log"))), V::from(8));
-		self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from(hill_pts.idx(V::from((i).clone())) + V::from(Vector3::new(gd_f32(0), gd_f32(-0.8), gd_f32(1.2)))), V::from(hill_pts.idx(V::from(i + 1)) + V::from(Vector3::new(gd_f32(0), gd_f32(-0.8), gd_f32(1.2)))), V::from(0.22), V::from(self.MATS.idx(V::from("bark_log"))), V::from(8));
+		self.beam(V::from(self.to_gd()), V::from(hill_pts.idx(V::from((i).clone()))), V::from(hill_pts.idx(V::from((i).clone() + 1))), V::from(0.32), V::from(self.MATS.idx(V::from("bark_log"))), V::from(8));
+		self.beam(V::from(self.to_gd()), V::from(hill_pts.idx(V::from((i).clone())) + V::from(Vector3::new(gd_f32(0), gd_f32(-0.8), gd_f32(1.2)))), V::from(hill_pts.idx(V::from(i + 1)) + V::from(Vector3::new(gd_f32(0), gd_f32(-0.8), gd_f32(1.2)))), V::from(0.22), V::from(self.MATS.idx(V::from("bark_log"))), V::from(8));
 	}
-	for mut hp2 in gd_iter(V::from((hill_pts).clone())) {
+	for mut hp2 in gd_iter(V::from(hill_pts)) {
 		for mut off in gd_iter(V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(-1.6), gd_f32(0), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(1.6), gd_f32(0), gd_f32(0))))]))) {
-			self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(hp2.prop("x") + off.prop("x")), gd_f32(0), gd_f32(hp2.prop("z")))), V::from((hp2).clone()), V::from(0.30), V::from(self.MATS.idx(V::from("bark_log"))), V::from(8));
+			self.beam(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(hp2.prop("x") + off.prop("x")), gd_f32(0), gd_f32(hp2.prop("z")))), V::from((hp2).clone()), V::from(0.30), V::from(self.MATS.idx(V::from("bark_log"))), V::from(8));
 		}
 	}
 	// drop tower to the north-east: blue top box and red gondola
@@ -164,57 +167,63 @@ impl Main {
 	// distant attraction: legs / top box / ring take the aerial
 	// haze (batch 68); legs get their own iron variant so the
 	// shared near steel_dark stays untouched
-	let mut tower_steel: V = V::from(self._haze_opt_in(V::from((unsafe { &mut *__sp })._metal_mat(V::from("iron"), V::from(Color::from_rgb(gd_f32(1.15), gd_f32(1.05), gd_f32(0.95))), V::from(1.1), V::from(1.0), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil())), V::from(1.0)));
+	let mut tower_steel: V = V::from(self._haze_opt_in(V::from((unsafe { &mut *__sp })._metal_mat(V::from("iron"), V::from(Color::from_rgb(gd_f32(1.15), gd_f32(1.05), gd_f32(0.95))), V::from(1.1), V::from(1.0), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil())), V::from(1.0)));
 	if tower_steel == V::nil() {
 		tower_steel = V::from(self.MATS.idx(V::from("steel_dark")));
 	}
 	for mut ox in gd_iter(V::from(V::array(vec![V::from(-2.2), V::from(2.2)]))) {
 		for mut oz in gd_iter(V::from(V::array(vec![V::from(-2.2), V::from(2.2)]))) {
-			self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32((ox).clone()), gd_f32(0), gd_f32((oz).clone())))), V::from((tc).clone() + V::from(Vector3::new(gd_f32((ox).clone() * 0.45), gd_f32(30), gd_f32(oz * 0.45)))), V::from(0.34), V::from((tower_steel).clone()), V::from(10));
+			self.beam(V::from(self.to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32((ox).clone()), gd_f32(0), gd_f32((oz).clone())))), V::from((tc).clone() + V::from(Vector3::new(gd_f32((ox).clone() * 0.45), gd_f32(30), gd_f32(oz * 0.45)))), V::from(0.34), V::from((tower_steel).clone()), V::from(10));
 		}
 	}
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(30.8), gd_f32(0)))), V::from(Vector3::new(gd_f32(4.6), gd_f32(1.8), gd_f32(4.6))), V::from((unsafe { &mut *__sp })._haze_opt_in((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.38), gd_f32(0.56))), V::from(0.38), V::from(0.43), V::from((false).clone()), V::from(0.0), V::from(0.0), V::from(1.1), V::from(0.95), V::nil(), V::nil(), V::nil()), V::nil())), V::from(Vector3::ZERO));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(21), gd_f32(0)))), V::from(3.1), V::from(3.1), V::from(0.5), V::from((unsafe { &mut *__sp })._haze_opt_in((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.60), gd_f32(0.15), gd_f32(0.11))), V::from(0.36), V::from(0.67), V::from((false).clone()), V::from(0.0), V::from(0.0), V::from(1.1), V::from(0.95), V::nil(), V::nil(), V::nil()), V::nil())), V::from(Vector3::ZERO), V::from(24));
+	self.boxm(V::from(self.to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(30.8), gd_f32(0)))), V::from(Vector3::new(gd_f32(4.6), gd_f32(1.8), gd_f32(4.6))), V::from((unsafe { &mut *__sp })._haze_opt_in((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.38), gd_f32(0.56))), V::from(0.38), V::from(0.43), V::from(false), V::from(0.0), V::from(0.0), V::from(1.1), V::from(0.95), V::nil(), V::nil(), V::nil()), V::nil())), V::from(Vector3::ZERO));
+	self.cylm(V::from(self.to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(21), gd_f32(0)))), V::from(3.1), V::from(3.1), V::from(0.5), V::from((unsafe { &mut *__sp })._haze_opt_in((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.60), gd_f32(0.15), gd_f32(0.11))), V::from(0.36), V::from(0.67), V::from(false), V::from(0.0), V::from(0.0), V::from(1.1), V::from(0.95), V::nil(), V::nil(), V::nil()), V::nil())), V::from(Vector3::ZERO), V::from(24));
 	let mut tower_seat_mat: V = V::from(self._haze_opt_in(V::from((unsafe { &mut *__sp })._leather_mat(V::from(Color::from_rgb(gd_f32(1.90), gd_f32(1.55), gd_f32(0.42))), V::from(0.95), V::nil(), V::nil(), V::nil())), V::from(1.0)));
 	if tower_seat_mat == V::nil() {
 		tower_seat_mat = V::from(self.MATS.idx(V::from("yellow")));
 	}
 	for mut i in gd_iter((gd_i64(0)..gd_i64(8))) {
-		let mut a2: V = V::from(std::f64::consts::TAU * float(V::from((i).clone())) / 8.0);
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32(cos(V::from((a2).clone())) * 3.0), gd_f32(20.2), gd_f32(sin(V::from((a2).clone())) * 3.0)))), V::from(Vector3::new(gd_f32(0.7), gd_f32(1.1), gd_f32(0.7))), V::from((tower_seat_mat).clone()), V::from(Vector3::ZERO));
+		let mut a2: V = V::from(std::f64::consts::TAU * float(V::from(i)) / 8.0);
+		self.boxm(V::from(self.to_gd()), V::from((tc).clone() + V::from(Vector3::new(gd_f32(cos(V::from((a2).clone())) * 3.0), gd_f32(20.2), gd_f32(sin(V::from(a2)) * 3.0)))), V::from(Vector3::new(gd_f32(0.7), gd_f32(1.1), gd_f32(0.7))), V::from((tower_seat_mat).clone()), V::from(Vector3::ZERO));
 	}
 	// food stall east of the queue
 	let mut fs: V = V::from(V::from(Vector3::new(gd_f32(17.5), gd_f32(0), gd_f32(15.5))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.1), gd_f32(0)))), V::from(Vector3::new(gd_f32(4.6), gd_f32(2.2), gd_f32(2.6))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(1.35)))), V::from(Vector3::new(gd_f32(4.2), gd_f32(0.12), gd_f32(0.7))), V::from(self.MATS.idx(V::from("wood_counter"))), V::from(Vector3::ZERO));
-	let mut awn: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.75), gd_f32(0.7)))), V::from(Vector3::new(gd_f32(5.2), gd_f32(0.09), gd_f32(3.4))), V::from((unsafe { &mut *__sp })._awning_canvas_mat(V::from(Color::from_rgb(gd_f32(1.42), gd_f32(0.45), gd_f32(0.41))), V::from(Color::from_rgb(gd_f32(0.66), gd_f32(0.26), gd_f32(0.22))), V::from(0.0), V::from(1.05), V::from(15.14), V::from(0.31))), V::from(Vector3::ZERO)));
+	self.boxm(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.1), gd_f32(0)))), V::from(Vector3::new(gd_f32(4.6), gd_f32(2.2), gd_f32(2.6))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.05), gd_f32(1.35)))), V::from(Vector3::new(gd_f32(4.2), gd_f32(0.12), gd_f32(0.7))), V::from(self.MATS.idx(V::from("wood_counter"))), V::from(Vector3::ZERO));
+	let mut awn: V = V::from(self.boxm(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.75), gd_f32(0.7)))), V::from(Vector3::new(gd_f32(5.2), gd_f32(0.09), gd_f32(3.4))), V::from((unsafe { &mut *__sp })._awning_canvas_mat(V::from(Color::from_rgb(gd_f32(1.42), gd_f32(0.45), gd_f32(0.41))), V::from(Color::from_rgb(gd_f32(0.66), gd_f32(0.26), gd_f32(0.22))), V::from(0.0), V::from(1.05), V::from(15.14), V::from(0.31))), V::from(Vector3::ZERO)));
 	awn = awn.set_prop("rotation", V::from(awn.prop("rotation").set_prop("x", V::from(0.22))));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(-2.1 + i * 1.05), gd_f32(2.79), gd_f32(0.7)))), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.10), gd_f32(3.4))), V::from((unsafe { &mut *__sp })._awning_canvas_mat(V::from(Color::from_rgb(gd_f32(1.18), gd_f32(1.08), gd_f32(0.90))), V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.89), gd_f32(0.76))), V::from(0.0), V::from(1.05), V::from(15.14), V::from(0.57))), V::from(Vector3::ZERO)).prop("rotation").set_prop("x", V::from(0.22));
+		self.boxm(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(-2.1 + i * 1.05), gd_f32(2.79), gd_f32(0.7)))), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.10), gd_f32(3.4))), V::from((unsafe { &mut *__sp })._awning_canvas_mat(V::from(Color::from_rgb(gd_f32(1.18), gd_f32(1.08), gd_f32(0.90))), V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.89), gd_f32(0.76))), V::from(0.0), V::from(1.05), V::from(15.14), V::from(0.57))), V::from(Vector3::ZERO)).prop("rotation").set_prop("x", V::from(0.22));
 	}
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(3.30), gd_f32(1.55)))), V::from(1.7), V::from(0.66), V::nil(), V::nil());
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(3.30), gd_f32(1.64)))), V::from("軽食"), V::from("SNACKS"), V::from(0.48), V::from(0.0), V::nil(), V::from(""), V::from(1.45), V::from(0.52));
-	self._sign_chains(V::from((unsafe { &mut *__sp }).to_gd()), V::from(3.86), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(3.66), gd_f32(1.55)))), V::from(0.62));
+	self._sign_board(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(3.30), gd_f32(1.55)))), V::from(1.7), V::from(0.66), V::nil(), V::nil());
+	self._sign_text(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(3.30), gd_f32(1.64)))), V::from("軽食"), V::from("SNACKS"), V::from(0.48), V::from(0.0), V::nil(), V::from(""), V::from(1.45), V::from(0.52));
+	self._sign_chains(V::from(self.to_gd()), V::from(3.86), V::from((fs).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(3.66), gd_f32(1.55)))), V::from(0.62));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(6))) {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(-1.8 + (i).clone() * 0.72), gd_f32(1.32), gd_f32(1.35)))), V::from(0.13), V::from(0.13), V::from(0.42), V::from((unsafe { &mut *__sp })._can_mat(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.80), gd_f32(0.40), gd_f32(0.24)))), V::from(V::from(Color::from_rgb(gd_f32(0.40), gd_f32(0.62), gd_f32(0.34)))), V::from(V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.72), gd_f32(0.30))))]).idx(V::from(i % 3)))), V::from(Vector3::ZERO), V::from(12));
+		self.cylm(V::from(self.to_gd()), V::from((fs).clone() + V::from(Vector3::new(gd_f32(-1.8 + (i).clone() * 0.72), gd_f32(1.32), gd_f32(1.35)))), V::from(0.13), V::from(0.13), V::from(0.42), V::from((unsafe { &mut *__sp })._can_mat(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.80), gd_f32(0.40), gd_f32(0.24)))), V::from(V::from(Color::from_rgb(gd_f32(0.40), gd_f32(0.62), gd_f32(0.34)))), V::from(V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.72), gd_f32(0.30))))]).idx(V::from(i % 3)))), V::from(Vector3::ZERO), V::from(12));
 	}
 	
 ;V::nil()
 }
 	pub fn _build_ruins(&mut self) -> V {
 	let __sp = self as *mut Self;
-	// stepped pyramid temple inside the loop
+	// stepped pyramid temple inside the loop. Built under ruins_root so
+	// a non-ruins theme (Lv6 custom) can hide the whole landmark set and
+	// show its own instead; merged separately, excluded from the static
+	// scene merge.
+	self.ruins_root = V::from(V::new_class("Node3D"));
+	self.ruins_root = self.ruins_root.set_prop("name", V::from("RuinsLandmark"));
+	{ let __c = (self.ruins_root).clone(); V(self.base_mut().call("add_child", &[V::from(__c).0])); }
 	let mut pc: V = V::from(V::from(Vector3::new(gd_f32(1.0), gd_f32(0), gd_f32(-12.5))));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(4))) {
 		let mut w: V = V::from(9.6 - (i).clone() * 1.7);
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.45 + (i).clone() * 0.9), gd_f32(0)))), V::from(Vector3::new(gd_f32((w).clone()), gd_f32(0.9), gd_f32(w * 0.78))), V::from((if i % 2 == 0 { V::from(self.MATS.idx(V::from("stone"))) } else { V::from(self.MATS.idx(V::from("stone_dark"))) })), V::from(Vector3::ZERO));
+		self.boxm(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.45 + ((i)).clone() * 0.9), gd_f32(0)))), V::from(Vector3::new(gd_f32((w).clone()), gd_f32(0.9), gd_f32(((w)).clone() * 0.78))), V::from((if (i).clone() % 2 == 0 { V::from(self.MATS.idx(V::from("stone"))) } else { V::from(self.MATS.idx(V::from("stone_dark"))) })), V::from(Vector3::ZERO));
 	}
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(4.35), gd_f32(-0.4)))), V::from(Vector3::new(gd_f32(3.0), gd_f32(1.7), gd_f32(2.4))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(5.35), gd_f32(-0.4)))), V::from(Vector3::new(gd_f32(3.5), gd_f32(0.35), gd_f32(2.9))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(4.15), gd_f32(0.85)))), V::from(Vector3::new(gd_f32(1.05), gd_f32(1.5), gd_f32(0.18))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
-	self._carved_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(5.05), gd_f32(0.82)))), V::from("◆"), V::from(0.52), V::nil(), V::nil(), V::nil(), V::nil());
+	self.boxm(V::from((self.ruins_root).clone()), V::from(((pc)).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(4.35), gd_f32(-0.4)))), V::from(Vector3::new(gd_f32(3.0), gd_f32(1.7), gd_f32(2.4))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(5.35), gd_f32(-0.4)))), V::from(Vector3::new(gd_f32(3.5), gd_f32(0.35), gd_f32(2.9))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(4.15), gd_f32(0.85)))), V::from(Vector3::new(gd_f32(1.05), gd_f32(1.5), gd_f32(0.18))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
+	self._carved_text(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(5.05), gd_f32(0.82)))), V::from("◆"), V::from(0.52), V::nil(), V::nil(), V::nil(), V::nil());
 	for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.22 + (i).clone() * 0.72), gd_f32(3.55 - i * 0.62)))), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.44), gd_f32(0.85))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+		self.boxm(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.22 + (i).clone() * 0.72), gd_f32(3.55 - ((i)).clone() * 0.62)))), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.44), gd_f32(0.85))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
 	}
 	// moss cushions creeping over the step treads and shrine roof:
 	// irregular clumps seated on each tread (never floating discs
@@ -228,22 +237,22 @@ impl Main {
 	}
 	for mut i in gd_iter((gd_i64(0)..gd_i64(4))) {
 		let mut tw: V = V::from(9.6 - (i).clone() * 1.7);
-		let mut tread_y: V = V::from(0.9 + (i).clone() * 0.9);
+		let mut tread_y: V = V::from(0.9 + ((i)).clone() * 0.9);
 		let mut half_d: V = V::from((tw).clone() * 0.39);
-		let mut count: V = V::from((if i < 2 { V::from(3) } else { V::from(2) }));
-		for mut k in gd_iter(V::from((count).clone())) {
+		let mut count: V = V::from((if (i).clone() < 2 { V::from(3) } else { V::from(2) }));
+		for mut k in gd_iter(V::from(count)) {
 			let mut side: V = V::from(mrng.callm("randf", vec![]));
-			let mut mx: V = V::from(mrng.callm("randf_range", vec![V::from(-(tw).clone() * 0.36), V::from((tw).clone() * 0.36)]));
-			let mut mz: V = V::from((if side < 0.55 { V::from(-(half_d).clone() + mrng.callm("randf_range", vec![V::from(0.35), V::from(0.8)])) } else { V::from((half_d).clone() - mrng.callm("randf_range", vec![V::from(0.35), V::from(0.8)])) }));
+			let mut mx: V = V::from(mrng.callm("randf_range", vec![V::from(-((tw)).clone() * 0.36), V::from((tw).clone() * 0.36)]));
+			let mut mz: V = V::from((if side < 0.55 { V::from(-(half_d).clone() + mrng.callm("randf_range", vec![V::from(0.35), V::from(0.8)])) } else { V::from(((half_d)).clone() - mrng.callm("randf_range", vec![V::from(0.35), V::from(0.8)])) }));
 			if side >= 0.8 {
 				mx = V::from(((tw).clone() * 0.5 - mrng.callm("randf_range", vec![V::from(0.4), V::from(0.85)])) * ((if mrng.callm("randf", vec![]) < 0.5 { V::from(1.0) } else { V::from(-1.0) })));
 				mz = V::from(mrng.callm("randf_range", vec![V::from(-(half_d).clone() * 0.6), V::from((half_d).clone() * 0.6)]));
 			}
-			self._moss_clump(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(mx), gd_f32((tread_y).clone()), gd_f32(mz)))), V::from(mrng.callm("randf_range", vec![V::from(0.7), V::from(1.15)])), V::from((mrng).clone()));
+			self._moss_clump(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(mx), gd_f32((tread_y).clone()), gd_f32(mz)))), V::from(mrng.callm("randf_range", vec![V::from(0.7), V::from(1.15)])), V::from((mrng).clone()));
 		}
 	}
-	self._moss_clump(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(-1.15), gd_f32(5.53), gd_f32(-1.05)))), V::from(0.6), V::from((mrng).clone()));
-	self._moss_clump(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(1.25), gd_f32(5.53), gd_f32(0.35)))), V::from(0.5), V::from((mrng).clone()));
+	self._moss_clump(V::from((self.ruins_root).clone()), V::from(((pc)).clone() + V::from(Vector3::new(gd_f32(-1.15), gd_f32(5.53), gd_f32(-1.05)))), V::from(0.6), V::from(((mrng)).clone()));
+	self._moss_clump(V::from((self.ruins_root).clone()), V::from((pc).clone() + V::from(Vector3::new(gd_f32(1.25), gd_f32(5.53), gd_f32(0.35)))), V::from(0.5), V::from((mrng).clone()));
 	// batch 75: damp soil / moss / gravel band (prop-base mode 3,
 	// batch 74) stretched along the pyramid foot on all four
 	// sides, so the stonework sits in the dirt yard instead of
@@ -251,43 +260,43 @@ impl Main {
 	// strips clear of every walking band.
 	for mut sd in gd_iter(V::from(V::array(vec![V::from(-1.0), V::from(1.0)]))) {
 		self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from((pc).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((sd).clone() * 3.744)))), V::from(V::from(Vector3::new(gd_f32(5.45), gd_f32(0.30), gd_f32(0.95)))), V::from(0.0), V::from(3)]))]);
-		self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from((pc).clone() + V::from(Vector3::new(gd_f32(sd * 4.8), gd_f32(0), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(0.95), gd_f32(0.30), gd_f32(4.35)))), V::from(0.0), V::from(3)]))]);
+		self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from((pc).clone() + V::from(Vector3::new(gd_f32(((sd)).clone() * 4.8), gd_f32(0), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(0.95), gd_f32(0.30), gd_f32(4.35)))), V::from(0.0), V::from(3)]))]);
 	}
 	// columns and statues around the course
-	self._column(V::from(Vector3::new(gd_f32(-7.5), gd_f32(0), gd_f32(-9.5))), V::from(3.4), V::nil());
-	self._column(V::from(Vector3::new(gd_f32(-7.5), gd_f32(0), gd_f32(-15.5))), V::from(1.7), V::from((true).clone()));
-	self._column(V::from(Vector3::new(gd_f32(8.5), gd_f32(0), gd_f32(-8.5))), V::from(2.4), V::from((true).clone()));
-	self._column(V::from(Vector3::new(gd_f32(8.5), gd_f32(0), gd_f32(-15.0))), V::from(3.8), V::nil());
-	self._column(V::from(Vector3::new(gd_f32(-11.5), gd_f32(0), gd_f32(-19.5))), V::from(2.9), V::nil());
-	self._column(V::from(Vector3::new(gd_f32(13.5), gd_f32(0), gd_f32(-20.5))), V::from(1.9), V::from((true).clone()));
-	self._statue(V::from(Vector3::new(gd_f32(-7.0), gd_f32(0), gd_f32(-6.2))), V::from(0.15), V::from(1.05), V::nil());
-	self._statue(V::from(Vector3::new(gd_f32(7.0), gd_f32(0), gd_f32(-6.2))), V::from(-0.15), V::from(1.05), V::nil());
-	self._statue(V::from(Vector3::new(gd_f32(11.8), gd_f32(0), gd_f32(-13.8))), V::from(-0.7), V::from(1.35), V::nil());
-	self._statue(V::from(Vector3::new(gd_f32(-12.8), gd_f32(0), gd_f32(-15.5))), V::from(0.8), V::from(1.2), V::nil());
+	self._column(V::from(Vector3::new(gd_f32(-7.5), gd_f32(0), gd_f32(-9.5))), V::from(3.4), V::from(false), V::from((self.ruins_root).clone()));
+	self._column(V::from(Vector3::new(gd_f32(-7.5), gd_f32(0), gd_f32(-15.5))), V::from(1.7), V::from(true), V::from((self.ruins_root).clone()));
+	self._column(V::from(Vector3::new(gd_f32(8.5), gd_f32(0), gd_f32(-8.5))), V::from(2.4), V::from(true), V::from((self.ruins_root).clone()));
+	self._column(V::from(Vector3::new(gd_f32(8.5), gd_f32(0), gd_f32(-15.0))), V::from(3.8), V::from(false), V::from((self.ruins_root).clone()));
+	self._column(V::from(Vector3::new(gd_f32(-11.5), gd_f32(0), gd_f32(-19.5))), V::from(2.9), V::from(false), V::from((self.ruins_root).clone()));
+	self._column(V::from(Vector3::new(gd_f32(13.5), gd_f32(0), gd_f32(-20.5))), V::from(1.9), V::from(true), V::from((self.ruins_root).clone()));
+	self._statue(V::from(Vector3::new(gd_f32(-7.0), gd_f32(0), gd_f32(-6.2))), V::from(0.15), V::from(1.05), V::from((self.ruins_root).clone()));
+	self._statue(V::from(Vector3::new(gd_f32(7.0), gd_f32(0), gd_f32(-6.2))), V::from(-0.15), V::from(1.05), V::from((self.ruins_root).clone()));
+	self._statue(V::from(Vector3::new(gd_f32(11.8), gd_f32(0), gd_f32(-13.8))), V::from(-0.7), V::from(1.35), V::from((self.ruins_root).clone()));
+	self._statue(V::from(Vector3::new(gd_f32(-12.8), gd_f32(0), gd_f32(-15.5))), V::from(0.8), V::from(1.2), V::from((self.ruins_root).clone()));
 	// broken stone arch over the drop
 	for mut az in gd_iter(V::from(V::array(vec![V::from(-19.0), V::from(-24.0)]))) {
 		self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(9.0), gd_f32(0), gd_f32((az).clone())))), V::from(V::from(Vector3::new(gd_f32(1.30), gd_f32(0.34), gd_f32(1.30)))), V::from(0.0), V::from(3)]))]);
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(9.0), gd_f32(2.6), gd_f32((az).clone()))), V::from(Vector3::new(gd_f32(1.35), gd_f32(5.2), gd_f32(1.35))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(9.0), gd_f32(5.35), gd_f32((az).clone()))), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.5), gd_f32(1.7))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
-		self._moss_clump(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(9.1), gd_f32(5.6), gd_f32(az + 0.35))), V::from(0.55), V::from((mrng).clone()));
+		self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(9.0), gd_f32(2.6), gd_f32(((az)).clone()))), V::from(Vector3::new(gd_f32(1.35), gd_f32(5.2), gd_f32(1.35))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
+		self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(9.0), gd_f32(5.35), gd_f32((az).clone()))), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.5), gd_f32(1.7))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+		self._moss_clump(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(9.1), gd_f32(5.6), gd_f32((az).clone() + 0.35))), V::from(0.55), V::from((mrng).clone()));
 	}
-	let mut lintel: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(9.0), gd_f32(5.95), gd_f32(-21.5))), V::from(Vector3::new(gd_f32(1.5), gd_f32(0.85), gd_f32(6.6))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO)));
+	let mut lintel: V = V::from(self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(9.0), gd_f32(5.95), gd_f32(-21.5))), V::from(Vector3::new(gd_f32(1.5), gd_f32(0.85), gd_f32(6.6))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO)));
 	lintel = lintel.set_prop("rotation", V::from(lintel.prop("rotation").set_prop("x", V::from(0.035))));
-	self._carved_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(9.78), gd_f32(5.95), gd_f32(-21.5))), V::from("▲◆▲"), V::from(0.40), V::from(std::f64::consts::PI / 2.0), V::nil(), V::nil(), V::nil());
+	self._carved_text(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(9.78), gd_f32(5.95), gd_f32(-21.5))), V::from("▲◆▲"), V::from(0.40), V::from(std::f64::consts::PI / 2.0), V::nil(), V::nil(), V::nil());
 	// crumbling perimeter walls inside the fence
 	let mut wx: V = V::from(-15.0);
-	while wx < 16.0 {
+	while ((wx)).clone() < 16.0 {
 		let mut wh: V = V::from(self.rng.callm("randf_range", vec![V::from(0.7), V::from(2.3)]));
 		if self.rng.callm("randf", vec![]) > 0.18 {
-			self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32((wh).clone() * 0.5), gd_f32(-24.3))), V::from(Vector3::new(gd_f32(2.9), gd_f32(wh), gd_f32(0.8))), V::from((if int(V::from((wx).clone())) % 2 == 0 { V::from(self.MATS.idx(V::from("stone"))) } else { V::from(self.MATS.idx(V::from("stone_dark"))) })), V::from(Vector3::ZERO));
+			self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32((wh).clone() * 0.5), gd_f32(-24.3))), V::from(Vector3::new(gd_f32(2.9), gd_f32(((wh)).clone()), gd_f32(0.8))), V::from((if int(V::from((wx).clone())) % 2 == 0 { V::from(self.MATS.idx(V::from("stone"))) } else { V::from(self.MATS.idx(V::from("stone_dark"))) })), V::from(Vector3::ZERO));
 		}
 		wx += 3.0;
 	}
 	let mut wz: V = V::from(-21.0);
-	while wz < -6.0 {
+	while ((wz)).clone() < -6.0 {
 		let mut wh2: V = V::from(self.rng.callm("randf_range", vec![V::from(0.6), V::from(1.9)]));
 		if self.rng.callm("randf", vec![]) > 0.25 {
-			self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(-17.6), gd_f32((wh2).clone() * 0.5), gd_f32((wz).clone()))), V::from(Vector3::new(gd_f32(0.8), gd_f32(wh2), gd_f32(2.9))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(-17.6), gd_f32((wh2).clone() * 0.5), gd_f32((wz).clone()))), V::from(Vector3::new(gd_f32(0.8), gd_f32(((wh2)).clone()), gd_f32(2.9))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
 		}
 		wz += 3.0;
 	}
@@ -304,23 +313,24 @@ impl Main {
 		let mut rx: V = V::from(self.rng.callm("randf_range", vec![V::from(-18.5), V::from(18.5)]));
 		let mut rz: V = V::from(self.rng.callm("randf_range", vec![V::from(-24.5), V::from(-4.5)]));
 		let mut cp: V = V::from(self.curve.callm("get_closest_point", vec![V::from(V::from(Vector3::new(gd_f32((rx).clone()), gd_f32(1), gd_f32((rz).clone()))))]));
-		if V::from(Vector2::new(gd_f32(cp.prop("x") - (rx).clone()), gd_f32(cp.prop("z") - (rz).clone()))).callm("length", vec![]) < 3.1 {
+		if V::from(Vector2::new(gd_f32(cp.prop("x") - ((rx)).clone()), gd_f32(cp.prop("z") - ((rz)).clone()))).callm("length", vec![]) < 3.1 {
 			continue;
 		}
 		if absf(V::from((rx).clone() - 1.0)) < 6.0 && absf(V::from((rz).clone() + 12.5)) < 5.0 {
 			continue;
 		}
-		self._rock(V::from(Vector3::new(gd_f32(rx), gd_f32(0), gd_f32(rz))), V::from(self.rng.callm("randf_range", vec![V::from(0.35), V::from(1.05)])));
+		self._rock(V::from(Vector3::new(gd_f32((rx).clone()), gd_f32(0), gd_f32((rz).clone()))), V::from(self.rng.callm("randf_range", vec![V::from(0.35), V::from(1.05)])), V::from((self.ruins_root).clone()));
 		placed += 1;
 	}
 	// stone lanterns flanking the station approach
 	for mut lx in gd_iter(V::from(V::array(vec![V::from(-13.5), V::from(13.5)]))) {
 		self.prop_base_spots.callm("append", vec![V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(0), gd_f32(-4.8)))), V::from(V::from(Vector3::new(gd_f32(0.58), gd_f32(0.26), gd_f32(0.58)))), V::from(0.0), V::from(3)]))]);
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(0.55), gd_f32(-4.8))), V::from(Vector3::new(gd_f32(0.42), gd_f32(1.1), gd_f32(0.42))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(1.32), gd_f32(-4.8))), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.44), gd_f32(0.52))), V::from(self.MATS.idx(V::from("lampshade"))), V::from(Vector3::ZERO));
+		self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32(((lx)).clone()), gd_f32(0.55), gd_f32(-4.8))), V::from(Vector3::new(gd_f32(0.42), gd_f32(1.1), gd_f32(0.42))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+		self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(1.32), gd_f32(-4.8))), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.44), gd_f32(0.52))), V::from(self.MATS.idx(V::from("lampshade"))), V::from(Vector3::ZERO));
 		// stone_cap: winter snow cap on the lantern roof (batch 50)
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(lx), gd_f32(1.66), gd_f32(-4.8))), V::from(Vector3::new(gd_f32(0.78), gd_f32(0.20), gd_f32(0.78))), V::from(self.MATS.callm("get", vec![V::from("stone_cap"), V::from(self.MATS.idx(V::from("stone")))])), V::from(Vector3::ZERO));
+		self.boxm(V::from((self.ruins_root).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(1.66), gd_f32(-4.8))), V::from(Vector3::new(gd_f32(0.78), gd_f32(0.20), gd_f32(0.78))), V::from(self.MATS.callm("get", vec![V::from("stone_cap"), V::from(self.MATS.idx(V::from("stone")))])), V::from(Vector3::ZERO));
 	}
+	self._merge_subtree(V::from((self.ruins_root).clone()), V::from(V::array(vec![])), V::from(true), V::from(0.0), V::from(true), V::from(false));
 	
 ;V::nil()
 }
@@ -346,7 +356,7 @@ impl Main {
 	pub fn _rock_at(&mut self, mut parent: V, mut pos: V, mut r: V) -> V {
 	let __sp = self as *mut Self;
 	if parent == V::from(self.to_gd()) {
-		self._rock(V::from((pos).clone()), V::from((r).clone()));
+		self._rock(V::from((pos).clone()), V::from((r).clone()), V::nil());
 	} else {
 		// batch 82: mode-3 foot ring in the c2 post-base
 		// MultiMesh, matched to the ellipsoid footprint
@@ -395,126 +405,140 @@ impl Main {
 }
 	pub fn _build_fastpass_lane(&mut self, mut parent: V, mut off: V) -> V {
 	let __sp = self as *mut Self;
-	// paved lane with a gold carpet, rope rails both sides, carved
-	// stone signs at the entrance and at the merge point
+	// VIP lane straight along the south side (z=19.45) with a gold
+	// carpet, rope rails both sides, carved stone signs at the
+	// entrance and at the merge point just before the stairs
 	let mut gold: V = V::from(self._flag_cloth_mat(V::from(Color::from_rgb(gd_f32(1.02), gd_f32(0.60), gd_f32(0.23))), V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.55), gd_f32(0.22))), V::from(0.71), V::nil(), V::nil()));
-	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(0.03), gd_f32(16.2))) + (off).clone()), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.06), gd_f32(11.4))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(0.065), gd_f32(16.2))) + (off).clone()), V::from(Vector3::new(gd_f32(0.85), gd_f32(0.02), gd_f32(11.4))), V::from((gold).clone()), V::from(Vector3::ZERO));
-	// merge paving west into the normal queue lane
-	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(0.03), gd_f32(11.6))) + (off).clone()), V::from(Vector3::new(gd_f32(3.8), gd_f32(0.06), gd_f32(1.7))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(0.065), gd_f32(11.6))) + (off).clone()), V::from(Vector3::new(gd_f32(3.8), gd_f32(0.02), gd_f32(0.85))), V::from((gold).clone()), V::from(Vector3::ZERO));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(11.75), gd_f32(0), gd_f32(12.45))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(11.75), gd_f32(0), gd_f32(20.9))) + (off).clone()), V::from((parent).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(13.45), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(13.45), gd_f32(0), gd_f32(20.9))) + (off).clone()), V::from((parent).clone()));
-	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(8.9), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(13.45), gd_f32(0), gd_f32(10.75))) + (off).clone()), V::from((parent).clone()));
+	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(1.5), gd_f32(0.03), gd_f32(19.45))) + (off).clone()), V::from(Vector3::new(gd_f32(23.9), gd_f32(0.06), gd_f32(1.7))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(((parent)).clone()), V::from(V::from(Vector3::new(gd_f32(1.5), gd_f32(0.065), gd_f32(19.45))) + ((off)).clone()), V::from(Vector3::new(gd_f32(22.2), gd_f32(0.02), gd_f32(0.85))), V::from((gold).clone()), V::from(Vector3::ZERO));
+	// entrance paving south to the promenade + merge paving north
+	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(0.03), gd_f32(20.6))) + (off).clone()), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.06), gd_f32(2.4))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(-9.6), gd_f32(0.03), gd_f32(18.15))) + (off).clone()), V::from(Vector3::new(gd_f32(1.7), gd_f32(0.06), gd_f32(2.7))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
+	self.boxm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(-9.6), gd_f32(0.065), gd_f32(18.15))) + (off).clone()), V::from(Vector3::new(gd_f32(0.85), gd_f32(0.02), gd_f32(2.7))), V::from(((gold)).clone()), V::from(Vector3::ZERO));
+	// rails: north/south of the straight (gap at the east entrance),
+	// west end cap, and the merge corridor sides
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-10.45), gd_f32(0), gd_f32(18.6))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(11.7), gd_f32(0), gd_f32(18.6))) + (off).clone()), V::from((parent).clone()));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-10.45), gd_f32(0), gd_f32(20.3))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(11.7), gd_f32(0), gd_f32(20.3))) + (off).clone()), V::from((parent).clone()));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-10.45), gd_f32(0), gd_f32(16.9))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(-10.45), gd_f32(0), gd_f32(20.3))) + (off).clone()), V::from((parent).clone()));
+	self._queue_rail(V::from(V::from(Vector3::new(gd_f32(-8.75), gd_f32(0), gd_f32(17.6))) + (off).clone()), V::from(V::from(Vector3::new(gd_f32(-8.75), gd_f32(0), gd_f32(18.6))) + (off).clone()), V::from((parent).clone()));
 	// entrance posts + carved sign
 	for mut ax in gd_iter(V::from(V::array(vec![V::from(11.75), V::from(13.45)]))) {
-		self.cylm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(1.55), gd_f32(21.3))) + (off).clone()), V::from(0.11), V::from(0.14), V::from(3.1), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-		self._rock_at(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0), gd_f32(21.3))) + (off).clone()), V::from(0.45));
-		self._add_post_base(V::from(V::from(Vector3::new(gd_f32(ax), gd_f32(0), gd_f32(21.3))) + (off).clone()), V::from(parent != V::from((unsafe { &mut *__sp }).to_gd())), V::from(0.55));
+		self.cylm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(1.55), gd_f32(21.3))) + (off).clone()), V::from(0.11), V::from(0.14), V::from(3.1), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+		self._rock_at(V::from(((parent)).clone()), V::from(V::from(Vector3::new(gd_f32(((ax)).clone()), gd_f32(0), gd_f32(21.3))) + ((off)).clone()), V::from(0.45));
+		self._add_post_base(V::from(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0), gd_f32(21.3))) + (off).clone()), V::from((parent).clone() != V::from(self.to_gd())), V::from(0.55));
 	}
 	self.cylm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(3.55), gd_f32(21.3))) + (off).clone()), V::from(0.10), V::from(0.10), V::from(2.6), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(12));
 	self._sign_board(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(2.78), gd_f32(21.3))) + (off).clone()), V::from(2.35), V::from(0.78), V::nil(), V::nil());
 	self._sign_text(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(2.78), gd_f32(21.40))) + (off).clone()), V::from("優先パス入口"), V::from("PRIORITY ENTRANCE"), V::from(0.46), V::from(0.0), V::nil(), V::from(""), V::from(2.1), V::from(0.62));
-	self._sign_chains(V::from((parent).clone()), V::from(3.50 + off.prop("y")), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(3.20), gd_f32(21.3))) + (off).clone()), V::from(0.85));
-	self._sign_glow(V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(2.7), gd_f32(23.0))) + (off).clone()), V::from(0.5), V::from(6.0));
-	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(13.7), gd_f32(0), gd_f32(18.0))) + (off).clone()), V::from(2.5), V::from((parent).clone()));
-	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(13.7), gd_f32(0), gd_f32(12.5))) + (off).clone()), V::from(2.5), V::from((parent).clone()));
-	// merge sign where the priority lane joins the normal queue
-	self.cylm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(0.85), gd_f32(12.55))) + (off).clone()), V::from(0.05), V::from(0.06), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-	self._add_post_base(V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(0), gd_f32(12.55))) + (off).clone()), V::from(parent != V::from((unsafe { &mut *__sp }).to_gd())), V::nil());
-	self._sign_board(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(2.0), gd_f32(12.55))) + (off).clone()), V::from(1.9), V::from(0.62), V::from(0.0), V::from((true).clone()));
-	self._sign_text(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(10.7), gd_f32(2.0), gd_f32(12.65))) + off), V::from("優先パス合流"), V::from("PRIORITY MERGE"), V::from(0.38), V::from(0.0), V::nil(), V::from(""), V::from(1.65), V::from(0.48));
+	self._sign_chains(V::from((parent).clone()), V::from(3.50 + (off).clone().prop("y")), V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(3.20), gd_f32(21.3))) + (off).clone()), V::from(0.85));
+	self._sign_glow(V::from(V::from(Vector3::new(gd_f32(12.6), gd_f32(2.7), gd_f32(23.0))) + ((off)).clone()), V::from(0.5), V::from(6.0));
+	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(14.0), gd_f32(0), gd_f32(18.6))) + (off).clone()), V::from(2.5), V::from((parent).clone()));
+	self._lantern_post(V::from(V::from(Vector3::new(gd_f32(-11.3), gd_f32(0), gd_f32(20.3))) + (off).clone()), V::from(2.5), V::from((parent).clone()));
+	// merge sign where the VIP lane joins the normal queue, just
+	// before the stairs (east side of the merge corridor)
+	self.cylm(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(-7.9), gd_f32(0.85), gd_f32(18.1))) + (off).clone()), V::from(0.05), V::from(0.06), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+	self._add_post_base(V::from(V::from(Vector3::new(gd_f32(-7.9), gd_f32(0), gd_f32(18.1))) + (off).clone()), V::from((parent).clone() != V::from(self.to_gd())), V::nil());
+	self._sign_board(V::from((parent).clone()), V::from(V::from(Vector3::new(gd_f32(-7.9), gd_f32(2.0), gd_f32(18.1))) + (off).clone()), V::from(1.9), V::from(0.62), V::from(0.0), V::from(true));
+	self._sign_text(V::from(((parent)).clone()), V::from(V::from(Vector3::new(gd_f32(-7.9), gd_f32(2.0), gd_f32(18.2))) + (off).clone()), V::from("優先パス合流"), V::from("PRIORITY MERGE"), V::from(0.38), V::from(0.0), V::nil(), V::from(""), V::from(1.65), V::from(0.48));
 	
 ;V::nil()
 }
 	pub fn _build_queue(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// dirt queue yard south of the station
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0.5), gd_f32(0.025), gd_f32(14.3))), V::from(Vector3::new(gd_f32(26), gd_f32(0.05), gd_f32(10.6))), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO));
-	// switchback rails (three lanes)
-	self._queue_rail(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(16.4))), V::from(Vector3::new(gd_f32(9.4), gd_f32(0), gd_f32(16.4))), V::nil());
-	self._queue_rail(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(14.45))), V::from(Vector3::new(gd_f32(7.6), gd_f32(0), gd_f32(14.45))), V::nil());
-	self._queue_rail(V::from(Vector3::new(gd_f32(-7.6), gd_f32(0), gd_f32(12.55))), V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(12.55))), V::nil());
-	self._queue_rail(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(10.65))), V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(10.65))), V::nil());
-	self._queue_rail(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(12.55))), V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(16.4))), V::nil());
-	self._queue_rail(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(10.65))), V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(14.45))), V::nil());
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0.5), gd_f32(0.025), gd_f32(14.3))), V::from(Vector3::new(gd_f32(26), gd_f32(0.05), gd_f32(10.6))), V::from(self.MATS.idx(V::from("dirt"))), V::from(Vector3::ZERO));
+	// switchback rails: north-south columns (x=8.8..-5.7) folding
+	// between the north rail z=10.75 and the south rail z=17.6.
+	// Divider rails stop short at each turn; the south rail stops
+	// at x=7.35 so the entrance corridor feeds the first column,
+	// and the west rail stops at z=16.05 for the merge exit.
+	self._queue_rail(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(10.75))), V::from(Vector3::new(gd_f32(9.65), gd_f32(0), gd_f32(10.75))), V::nil());
+	self._queue_rail(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(17.6))), V::from(Vector3::new(gd_f32(7.35), gd_f32(0), gd_f32(17.6))), V::nil());
+	self._queue_rail(V::from(Vector3::new(gd_f32(9.65), gd_f32(0), gd_f32(10.75))), V::from(Vector3::new(gd_f32(9.65), gd_f32(0), gd_f32(17.25))), V::nil());
+	self._queue_rail(V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(10.75))), V::from(Vector3::new(gd_f32(-6.55), gd_f32(0), gd_f32(16.05))), V::nil());
+	for mut dx in gd_iter(V::from(V::array(vec![V::from(7.35), V::from(1.55), V::from(-4.25)]))) {
+		self._queue_rail(V::from(Vector3::new(gd_f32((dx).clone()), gd_f32(0), gd_f32(12.45))), V::from(Vector3::new(gd_f32(((dx)).clone()), gd_f32(0), gd_f32(17.6))), V::nil());
+	}
+	for mut dx2 in gd_iter(V::from(V::array(vec![V::from(4.45), V::from(-1.35)]))) {
+		self._queue_rail(V::from(Vector3::new(gd_f32((dx2).clone()), gd_f32(0), gd_f32(10.75))), V::from(Vector3::new(gd_f32(((dx2)).clone()), gd_f32(0), gd_f32(16.05))), V::nil());
+	}
 	// entrance arch + attraction sign + wait-time board
 	for mut ax in gd_iter(V::from(V::array(vec![V::from(9.2), V::from(11.8)]))) {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(1.9), gd_f32(18.8))), V::from(0.14), V::from(0.18), V::from(3.8), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-		self._rock(V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0), gd_f32(18.8))), V::from(0.55));
-		self._add_post_base(V::from(Vector3::new(gd_f32(ax), gd_f32(0), gd_f32(18.8))), V::from((false).clone()), V::from(0.62));
+		self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(1.9), gd_f32(18.1))), V::from(0.14), V::from(0.18), V::from(3.8), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+		self._add_post_base(V::from(Vector3::new(gd_f32(((ax)).clone()), gd_f32(0), gd_f32(18.1))), V::from(false), V::from(0.62));
 	}
 	// grand hanging sign: log crossbeam, chains, carved stone slab
-	let mut arch_beam: V = V::from(self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.92), gd_f32(18.8))), V::from(0.13), V::from(0.13), V::from(4.6), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(12)));
+	let mut arch_beam: V = V::from(self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.92), gd_f32(18.1))), V::from(0.13), V::from(0.13), V::from(4.6), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(12)));
 	for mut ax2 in gd_iter(V::from(V::array(vec![V::from(9.2), V::from(11.8)]))) {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((ax2).clone()), gd_f32(4.35), gd_f32(18.8))), V::from(0.11), V::from(0.14), V::from(1.15), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-		self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(ax2), gd_f32(5.02), gd_f32(18.8))), V::from(0.15), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+		self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((ax2).clone()), gd_f32(4.35), gd_f32(18.1))), V::from(0.11), V::from(0.14), V::from(1.15), V::from(self.MATS.idx(V::from("bark_log_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+		self.spherem(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(((ax2)).clone()), gd_f32(5.02), gd_f32(18.1))), V::from(0.15), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
 	}
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.8))), V::from(4.7), V::from(1.12), V::nil(), V::nil());
-	self._register_name_sign(V::from(0), V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.90))), V::from(0.58), V::from(0.0), V::from(4.25), V::from(0.92));
-	self._sign_chains(V::from((unsafe { &mut *__sp }).to_gd()), V::from(4.86), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.64), gd_f32(18.8))), V::from(1.75));
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.8))), V::from(1.55), V::from(0.60), V::from(0.0), V::from((true).clone()));
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.90))), V::from("入口"), V::from("ENTRANCE"), V::from(0.40), V::from(0.0), V::nil(), V::from(""), V::from(1.3), V::from(0.46));
-	self._sign_chains(V::from((unsafe { &mut *__sp }).to_gd()), V::from(3.40), V::from(Vector3::new(gd_f32(10.5), gd_f32(3.46), gd_f32(18.8))), V::from(0.55));
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.1))), V::from(4.7), V::from(1.12), V::nil(), V::nil());
+	self._register_name_sign(V::from(0), V::from(self.to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.02), gd_f32(18.20))), V::from(0.58), V::from(0.0), V::from(4.25), V::from(0.92));
+	self._sign_chains(V::from(self.to_gd()), V::from(4.86), V::from(Vector3::new(gd_f32(10.5), gd_f32(4.64), gd_f32(18.1))), V::from(1.75));
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.1))), V::from(1.55), V::from(0.60), V::from(0.0), V::from(true));
+	self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(10.5), gd_f32(3.12), gd_f32(18.20))), V::from("入口"), V::from("ENTRANCE"), V::from(0.40), V::from(0.0), V::nil(), V::from(""), V::from(1.3), V::from(0.46));
+	self._sign_chains(V::from(self.to_gd()), V::from(3.40), V::from(Vector3::new(gd_f32(10.5), gd_f32(3.46), gd_f32(18.1))), V::from(0.55));
 	self._sign_glow(V::from(Vector3::new(gd_f32(10.5), gd_f32(3.9), gd_f32(20.6))), V::from(0.6), V::from(7.0));
-	self._lantern_post(V::from(Vector3::new(gd_f32(8.9), gd_f32(0), gd_f32(18.8))), V::from(2.7), V::nil());
-	self._lantern_post(V::from(Vector3::new(gd_f32(12.1), gd_f32(0), gd_f32(18.8))), V::from(2.7), V::nil());
+	self._lantern_post(V::from(Vector3::new(gd_f32(10.2), gd_f32(0), gd_f32(16.9))), V::from(2.7), V::nil());
+	self._lantern_post(V::from(Vector3::new(gd_f32(13.9), gd_f32(0), gd_f32(17.6))), V::from(2.7), V::nil());
 	let mut wb: V = V::from(V::from(Vector3::new(gd_f32(14.6), gd_f32(0), gd_f32(19.6))));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0)))), V::from(0.06), V::from(0.07), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-	self._add_post_base(V::from((wb).clone()), V::from((false).clone()), V::nil());
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.02), gd_f32(0)))), V::from(1.45), V::from(1.12), V::nil(), V::nil());
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.30), gd_f32(0.10)))), V::from("待ち時間"), V::from("WAIT TIME"), V::from(0.30), V::from(0.0), V::nil(), V::from(""), V::from(1.2), V::from(0.42));
-	self.wait_sign_root = V::from((unsafe { &mut *__sp })._carved_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0.10)))), V::from("約0分"), V::from(0.40), V::from(0.0), V::from(self.MATS.idx(V::from("vermilion_letter"))), V::from(1.20), V::from(0.44)));
-	self._lantern_post(V::from(wb + V::from(Vector3::new(gd_f32(1.05), gd_f32(0), gd_f32(0.55)))), V::from(2.3), V::nil());
+	self.cylm(V::from(self.to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0)))), V::from(0.06), V::from(0.07), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+	self._add_post_base(V::from(((wb)).clone()), V::from(false), V::nil());
+	self._sign_board(V::from(self.to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.02), gd_f32(0)))), V::from(1.45), V::from(1.12), V::nil(), V::nil());
+	self._sign_text(V::from(self.to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.30), gd_f32(0.10)))), V::from("待ち時間"), V::from("WAIT TIME"), V::from(0.30), V::from(0.0), V::nil(), V::from(""), V::from(1.2), V::from(0.42));
+	self.wait_sign_root = V::from(self._carved_text(V::from(self.to_gd()), V::from((wb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.78), gd_f32(0.10)))), V::from("約0分"), V::from(0.40), V::from(0.0), V::from(self.MATS.idx(V::from("vermilion_letter"))), V::from(1.20), V::from(0.44)));
+	self._lantern_post(V::from((wb).clone() + V::from(Vector3::new(gd_f32(1.05), gd_f32(0), gd_f32(0.55)))), V::from(2.3), V::nil());
 	// second wait-time board halfway through the switchbacks
 	let mut wb2: V = V::from(V::from(Vector3::new(gd_f32(-12.9), gd_f32(0), gd_f32(13.5))));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0)))), V::from(0.06), V::from(0.07), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-	self._add_post_base(V::from((wb2).clone()), V::from((false).clone()), V::nil());
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.02), gd_f32(0)))), V::from(1.45), V::from(1.12), V::from(std::f64::consts::PI / 2.0), V::nil());
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0.10), gd_f32(2.30), gd_f32(0)))), V::from("待ち時間"), V::from("WAIT TIME"), V::from(0.30), V::from(std::f64::consts::PI / 2.0), V::nil(), V::from(""), V::from(1.2), V::from(0.42));
-	self.wait_sign_mid_root = V::from((unsafe { &mut *__sp })._carved_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(wb2 + V::from(Vector3::new(gd_f32(0.10), gd_f32(1.78), gd_f32(0)))), V::from("約0分"), V::from(0.40), V::from(std::f64::consts::PI / 2.0), V::from(self.MATS.idx(V::from("vermilion_letter"))), V::from(1.20), V::from(0.44)));
-	// themed dressing inside the queue islands
-	self._stone_tablet(V::from(Vector3::new(gd_f32(-4.0), gd_f32(0), gd_f32(14.45))), V::from(0.12));
-	self._stone_tablet(V::from(Vector3::new(gd_f32(3.2), gd_f32(0), gd_f32(12.55))), V::from(std::f64::consts::PI - 0.1));
-	self._stone_tablet(V::from(Vector3::new(gd_f32(-6.8), gd_f32(0), gd_f32(10.65))), V::from(-0.08));
-	self._crate(V::from(Vector3::new(gd_f32(6.6), gd_f32(0), gd_f32(14.45))), V::from(0.66), V::from(0.3));
-	self._crate(V::from(Vector3::new(gd_f32(6.6), gd_f32(0.66), gd_f32(14.45))), V::from(0.52), V::from(-0.2));
-	self._crate(V::from(Vector3::new(gd_f32(-6.2), gd_f32(0), gd_f32(12.55))), V::from(0.62), V::from(-0.4));
-	self._barrel(V::from(Vector3::new(gd_f32(0.8), gd_f32(0), gd_f32(14.45))));
-	self._barrel(V::from(Vector3::new(gd_f32(-1.6), gd_f32(0), gd_f32(12.55))));
-	self._barrel(V::from(Vector3::new(gd_f32(7.8), gd_f32(0), gd_f32(10.65))));
+	self.cylm(V::from(self.to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(0)))), V::from(0.06), V::from(0.07), V::from(1.7), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+	self._add_post_base(V::from(((wb2)).clone()), V::from(false), V::nil());
+	self._sign_board(V::from(self.to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(2.02), gd_f32(0)))), V::from(1.45), V::from(1.12), V::from(std::f64::consts::PI / 2.0), V::nil());
+	self._sign_text(V::from(self.to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0.10), gd_f32(2.30), gd_f32(0)))), V::from("待ち時間"), V::from("WAIT TIME"), V::from(0.30), V::from(std::f64::consts::PI / 2.0), V::nil(), V::from(""), V::from(1.2), V::from(0.42));
+	self.wait_sign_mid_root = V::from(self._carved_text(V::from(self.to_gd()), V::from((wb2).clone() + V::from(Vector3::new(gd_f32(0.10), gd_f32(1.78), gd_f32(0)))), V::from("約0分"), V::from(0.40), V::from(std::f64::consts::PI / 2.0), V::from(self.MATS.idx(V::from("vermilion_letter"))), V::from(1.20), V::from(0.44)));
+	// themed dressing on the strips outside the switchback columns
+	// (east x~10.8, west x~-8.2) so nothing stands in a lane
+	self._stone_tablet(V::from(Vector3::new(gd_f32(-8.2), gd_f32(0), gd_f32(12.6))), V::from(0.12));
+	self._stone_tablet(V::from(Vector3::new(gd_f32(10.8), gd_f32(0), gd_f32(13.8))), V::from(std::f64::consts::PI - 0.1));
+	self._stone_tablet(V::from(Vector3::new(gd_f32(-8.2), gd_f32(0), gd_f32(15.2))), V::from(-0.08));
+	self._crate(V::from(Vector3::new(gd_f32(10.8), gd_f32(0), gd_f32(11.8))), V::from(0.66), V::from(0.3));
+	self._crate(V::from(Vector3::new(gd_f32(10.8), gd_f32(0.66), gd_f32(11.8))), V::from(0.52), V::from(-0.2));
+	self._crate(V::from(Vector3::new(gd_f32(-8.3), gd_f32(0), gd_f32(14.0))), V::from(0.62), V::from(-0.4));
+	self._barrel(V::from(Vector3::new(gd_f32(10.7), gd_f32(0), gd_f32(15.6))));
+	self._barrel(V::from(Vector3::new(gd_f32(-8.4), gd_f32(0), gd_f32(11.4))));
+	self._barrel(V::from(Vector3::new(gd_f32(11.0), gd_f32(0), gd_f32(12.9))));
 	// miniature ruin model on a pedestal
-	let mut mp: V = V::from(V::from(Vector3::new(gd_f32(0.2), gd_f32(0), gd_f32(14.45))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((mp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.45), gd_f32(0)))), V::from(Vector3::new(gd_f32(1.5), gd_f32(0.9), gd_f32(1.1))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+	let mut mp: V = V::from(V::from(Vector3::new(gd_f32(10.9), gd_f32(0), gd_f32(14.6))));
+	self.boxm(V::from(self.to_gd()), V::from((mp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.45), gd_f32(0)))), V::from(Vector3::new(gd_f32(1.5), gd_f32(0.9), gd_f32(1.1))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(3))) {
 		let mut mw: V = V::from(1.25 - (i).clone() * 0.3);
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((mp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.02 + i * 0.24), gd_f32(0)))), V::from(Vector3::new(gd_f32((mw).clone()), gd_f32(0.24), gd_f32(mw * 0.78))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
+		self.boxm(V::from(self.to_gd()), V::from((mp).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.02 + ((i)).clone() * 0.24), gd_f32(0)))), V::from(Vector3::new(gd_f32((mw).clone()), gd_f32(0.24), gd_f32(((mw)).clone() * 0.78))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
 	}
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(mp + V::from(Vector3::new(gd_f32(0), gd_f32(1.86), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.30), gd_f32(0.36))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(((mp)).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.86), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.30), gd_f32(0.36))), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO));
 	// excavation tools: shovels and a rope coil by the crates
-	for mut tx in gd_iter(V::from(V::array(vec![V::from(5.7), V::from(5.95)]))) {
-		self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((tx).clone()), gd_f32(0.05), gd_f32(14.0))), V::from(Vector3::new(gd_f32((tx).clone() + 0.35), gd_f32(1.25), gd_f32(14.45))), V::from(0.035), V::from(self.MATS.idx(V::from("wood"))), V::from((12i64).clone()));
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(tx - 0.04), gd_f32(0.10), gd_f32(13.95))), V::from(Vector3::new(gd_f32(0.20), gd_f32(0.28), gd_f32(0.04))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+	for mut tx in gd_iter(V::from(V::array(vec![V::from(10.15), V::from(10.4)]))) {
+		self.beam(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((tx).clone()), gd_f32(0.05), gd_f32(12.25))), V::from(Vector3::new(gd_f32(((tx)).clone() + 0.35), gd_f32(1.25), gd_f32(11.8))), V::from(0.035), V::from(self.MATS.idx(V::from("wood"))), V::from(12i64));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((tx).clone() - 0.04), gd_f32(0.10), gd_f32(12.3))), V::from(Vector3::new(gd_f32(0.20), gd_f32(0.28), gd_f32(0.04))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 	}
 	let mut coil: V = V::from(V::new_class("MeshInstance3D"));
 	let mut tm: V = V::from(V::new_class("TorusMesh"));
 	tm = tm.set_prop("inner_radius", V::from(0.26));
 	tm = tm.set_prop("outer_radius", V::from(0.40));
 	tm = tm.set_prop("material", V::from(self.MATS.idx(V::from("rope"))));
-	coil = coil.set_prop("mesh", V::from((tm).clone()));
-	coil = coil.set_prop("position", V::from(V::from(Vector3::new(gd_f32(-5.2), gd_f32(0.10), gd_f32(12.55)))));
+	coil = coil.set_prop("mesh", V::from(tm));
+	coil = coil.set_prop("position", V::from(V::from(Vector3::new(gd_f32(-8.2), gd_f32(0.10), gd_f32(13.3)))));
 	coil = coil.set_prop("rotation", V::from(coil.prop("rotation").set_prop("x", V::from(std::f64::consts::PI / 2.0))));
-	V(self.base_mut().call("add_child", &[V::from((coil).clone()).0]));
-	for mut lp in gd_iter(V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(14.45)))), V::from(V::from(Vector3::new(gd_f32(9.7), gd_f32(0), gd_f32(12.55)))), V::from(V::from(Vector3::new(gd_f32(-9.7), gd_f32(0), gd_f32(10.65)))), V::from(V::from(Vector3::new(gd_f32(4.5), gd_f32(0), gd_f32(16.4))))]))) {
-		self._lantern_post(V::from((lp).clone()), V::from(2.4), V::nil());
+	V(self.base_mut().call("add_child", &[V::from(coil).0]));
+	for mut lp in gd_iter(V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(7.35), gd_f32(0), gd_f32(10.75)))), V::from(V::from(Vector3::new(gd_f32(1.55), gd_f32(0), gd_f32(10.75)))), V::from(V::from(Vector3::new(gd_f32(-4.25), gd_f32(0), gd_f32(10.75)))), V::from(V::from(Vector3::new(gd_f32(4.45), gd_f32(0), gd_f32(17.6))))]))) {
+		self._lantern_post(V::from(lp), V::from(2.4), V::nil());
 	}
-	for mut pp in gd_iter(V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(-14.8), gd_f32(0), gd_f32(17.5)))), V::from(V::from(Vector3::new(gd_f32(2.0), gd_f32(0), gd_f32(20.6)))), V::from(V::from(Vector3::new(gd_f32(-14.8), gd_f32(0), gd_f32(9.5)))), V::from(V::from(Vector3::new(gd_f32(15.2), gd_f32(0), gd_f32(14.5))))]))) {
-		self._palm(V::from((pp).clone()), V::from(self.rng.callm("randf_range", vec![V::from(0.75), V::from(0.95)])));
+	for mut pp in gd_iter(V::from(V::array(vec![V::from(V::from(Vector3::new(gd_f32(-14.8), gd_f32(0), gd_f32(17.5)))), V::from(V::from(Vector3::new(gd_f32(-8.0), gd_f32(0), gd_f32(21.3)))), V::from(V::from(Vector3::new(gd_f32(-14.8), gd_f32(0), gd_f32(9.5)))), V::from(V::from(Vector3::new(gd_f32(15.2), gd_f32(0), gd_f32(14.5))))]))) {
+		self._palm(V::from(pp), V::from(self.rng.callm("randf_range", vec![V::from(0.75), V::from(0.95)])));
 	}
 	// ramp up to the boarding platform (west end) + platform south rail
-	self._stairs(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(-11.0), gd_f32(0), gd_f32(15.3))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(PLATFORM_Y()), gd_f32(8.3))), V::from(1.4));
+	self._stairs(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(-11.0), gd_f32(0), gd_f32(15.3))), V::from(Vector3::new(gd_f32(-11.0), gd_f32(PLATFORM_Y()), gd_f32(8.3))), V::from(1.4));
 	self._queue_rail(V::from(Vector3::new(gd_f32(-9.8), gd_f32(PLATFORM_Y()), gd_f32(9.05))), V::from(Vector3::new(gd_f32(11.9), gd_f32(PLATFORM_Y()), gd_f32(9.05))), V::nil());
-	self._build_fastpass_lane(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::ZERO));
+	self._build_fastpass_lane(V::from(self.to_gd()), V::from(Vector3::ZERO));
 	
 ;V::nil()
 }
@@ -582,31 +606,31 @@ impl Main {
 	pub fn _build_alight_platform(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// unload platform across the track from the boarding platform
-	self._platform_slab(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-2.78))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0), gd_f32(3.65))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.015), gd_f32(-2.78))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.03), gd_f32(3.65))), V::from(self.MATS.idx(V::from("wood_deck"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(-1.15))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.012), gd_f32(0.16))), V::from(self.MATS.idx(V::from("white_line"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(-1.50))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.012), gd_f32(0.42))), V::from(self.MATS.idx(V::from("yellow_line"))), V::from(Vector3::ZERO));
-	self._build_air_gates(V::from(-1.0));
+	self._platform_slab(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-2.78))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0), gd_f32(3.65))));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.015), gd_f32(-2.78))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.03), gd_f32(3.65))), V::from(self.MATS.idx(V::from("wood_deck"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(-1.15))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.012), gd_f32(0.16))), V::from(self.MATS.idx(V::from("white_line"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(-1.50))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.012), gd_f32(0.42))), V::from(self.MATS.idx(V::from("yellow_line"))), V::from(Vector3::ZERO));
+	self._build_air_gates(V::from(-1.0), V::from(false));
 	// back fence + canvas canopy on timber posts
 	self._fence_segment(V::from(-12.8), V::from(12.8), V::from(-4.6), V::nil());
 	for mut px in gd_iter(V::from(V::array(vec![V::from(-12.35), V::from(-6.0), V::from(0.0), V::from(6.0), V::from(12.35)]))) {
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(PLATFORM_Y() + 1.85), gd_f32(-4.45))), V::from(Vector3::new(gd_f32(0.17), gd_f32(3.7), gd_f32(0.17))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
-		let mut beam_i: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(px), gd_f32(PLATFORM_Y() + 3.72), gd_f32(-3.1))), V::from(Vector3::new(gd_f32(0.16), gd_f32(0.24), gd_f32(2.9))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO)));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(PLATFORM_Y() + 1.85), gd_f32(-4.45))), V::from(Vector3::new(gd_f32(0.17), gd_f32(3.7), gd_f32(0.17))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+		let mut beam_i: V = V::from(self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(((px)).clone()), gd_f32(PLATFORM_Y() + 3.72), gd_f32(-3.1))), V::from(Vector3::new(gd_f32(0.16), gd_f32(0.24), gd_f32(2.9))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO)));
 		beam_i = beam_i.set_prop("rotation", V::from(beam_i.prop("rotation").set_prop("x", V::from(-0.05))));
 	}
-	let mut canopy: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 3.95), gd_f32(-3.15))), V::from(Vector3::new(gd_f32(25.2), gd_f32(0.12), gd_f32(3.7))), V::from(self.MATS.idx(V::from("canvas"))), V::from(Vector3::ZERO)));
+	let mut canopy: V = V::from(self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 3.95), gd_f32(-3.15))), V::from(Vector3::new(gd_f32(25.2), gd_f32(0.12), gd_f32(3.7))), V::from(self.MATS.idx(V::from("canvas"))), V::from(Vector3::ZERO)));
 	canopy = canopy.set_prop("rotation", V::from(canopy.prop("rotation").set_prop("x", V::from(-0.05))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 3.78), gd_f32(-1.38))), V::from(Vector3::new(gd_f32(25.2), gd_f32(0.42), gd_f32(0.12))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 2.62), gd_f32(-4.42))), V::from(3.1), V::from(1.0), V::nil(), V::nil());
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 2.62), gd_f32(-4.32))), V::from("降り場"), V::from("ALIGHTING"), V::from(0.72), V::from(0.0), V::nil(), V::from(""), V::from(2.8), V::from(0.82));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 3.78), gd_f32(-1.38))), V::from(Vector3::new(gd_f32(25.2), gd_f32(0.42), gd_f32(0.12))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 2.62), gd_f32(-4.42))), V::from(3.1), V::from(1.0), V::nil(), V::nil());
+	self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 2.62), gd_f32(-4.32))), V::from("降り場"), V::from("ALIGHTING"), V::from(0.72), V::from(0.0), V::nil(), V::from(""), V::from(2.8), V::from(0.82));
 	for mut lx in gd_iter(V::from(V::array(vec![V::from(-8.0), V::from(0.0), V::from(8.0)]))) {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 3.55), gd_f32(-3.1))), V::from(0.02), V::from(0.02), V::from(0.45), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(lx), gd_f32(PLATFORM_Y() + 3.22), gd_f32(-3.1))), V::from(Vector3::new(gd_f32(0.26), gd_f32(0.36), gd_f32(0.26))), V::from(self.MATS.idx(V::from("lampshade"))), V::from(Vector3::ZERO));
+		self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 3.55), gd_f32(-3.1))), V::from(0.02), V::from(0.02), V::from(0.45), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(12i64));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(((lx)).clone()), gd_f32(PLATFORM_Y() + 3.22), gd_f32(-3.1))), V::from(Vector3::new(gd_f32(0.26), gd_f32(0.36), gd_f32(0.26))), V::from(self.MATS.idx(V::from("lampshade"))), V::from(Vector3::ZERO));
 	}
 	// exit ramp down at the west end toward the shop path
-	self._stairs(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(19.9), gd_f32(0), gd_f32(-3.4))), V::from(Vector3::new(gd_f32(12.7), gd_f32(PLATFORM_Y()), gd_f32(-3.4))), V::from(1.3));
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.9), gd_f32(PLATFORM_Y() + 1.95), gd_f32(-4.42))), V::from(1.8), V::from(0.62), V::from(0.0), V::from((true).clone()));
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.9), gd_f32(PLATFORM_Y() + 1.95), gd_f32(-4.32))), V::from("出口 →"), V::from("EXIT →"), V::from(0.40), V::from(0.0), V::nil(), V::from(""), V::from(1.55), V::from(0.48));
+	self._stairs(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(19.9), gd_f32(0), gd_f32(-3.4))), V::from(Vector3::new(gd_f32(12.7), gd_f32(PLATFORM_Y()), gd_f32(-3.4))), V::from(1.3));
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.9), gd_f32(PLATFORM_Y() + 1.95), gd_f32(-4.42))), V::from(1.8), V::from(0.62), V::from(0.0), V::from(true));
+	self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.9), gd_f32(PLATFORM_Y() + 1.95), gd_f32(-4.32))), V::from("出口 →"), V::from("EXIT →"), V::from(0.40), V::from(0.0), V::nil(), V::from(""), V::from(1.55), V::from(0.48));
 	
 ;V::nil()
 }
@@ -628,54 +652,54 @@ impl Main {
 	pub fn _build_station(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// platform body + paved top + safety lines
-	self._platform_slab(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(5.08))), V::from(Vector3::new(gd_f32(24), gd_f32(0), gd_f32(8.25))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.015), gd_f32(5.08))), V::from(Vector3::new(gd_f32(24), gd_f32(0.03), gd_f32(8.25))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(1.15))), V::from(Vector3::new(gd_f32(24), gd_f32(0.012), gd_f32(0.16))), V::from(self.MATS.idx(V::from("white_line"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(1.50))), V::from(Vector3::new(gd_f32(24), gd_f32(0.012), gd_f32(0.42))), V::from(self.MATS.idx(V::from("yellow_line"))), V::from(Vector3::ZERO));
+	self._platform_slab(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(5.08))), V::from(Vector3::new(gd_f32(24), gd_f32(0), gd_f32(8.25))));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.015), gd_f32(5.08))), V::from(Vector3::new(gd_f32(24), gd_f32(0.03), gd_f32(8.25))), V::from(self.MATS.idx(V::from("sandstone"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(1.15))), V::from(Vector3::new(gd_f32(24), gd_f32(0.012), gd_f32(0.16))), V::from(self.MATS.idx(V::from("white_line"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 0.035), gd_f32(1.50))), V::from(Vector3::new(gd_f32(24), gd_f32(0.012), gd_f32(0.42))), V::from(self.MATS.idx(V::from("yellow_line"))), V::from(Vector3::ZERO));
 	// access ramp + steps at both ends
 	for mut sx in gd_iter(V::from(V::array(vec![V::from(-1.0), V::from(1.0)]))) {
-		self._stairs(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((sx).clone() * 19.3), gd_f32(0), gd_f32(7.6))), V::from(Vector3::new(gd_f32(sx * 12.0), gd_f32(PLATFORM_Y()), gd_f32(7.6))), V::from(1.3));
+		self._stairs(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((sx).clone() * 19.3), gd_f32(0), gd_f32(7.6))), V::from(Vector3::new(gd_f32(sx * 12.0), gd_f32(PLATFORM_Y()), gd_f32(7.6))), V::from(1.3));
 	}
 	// roof: sloped metal panels, fascia, beams, columns
-	let mut roof: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.42), gd_f32(5.1))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.18), gd_f32(9.2))), V::from(self.MATS.idx(V::from("thatch"))), V::from(Vector3::ZERO)));
+	let mut roof: V = V::from(self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.42), gd_f32(5.1))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.18), gd_f32(9.2))), V::from(self.MATS.idx(V::from("thatch"))), V::from(Vector3::ZERO)));
 	roof = roof.set_prop("rotation", V::from(roof.prop("rotation").set_prop("x", V::from(0.045))));
-	self._station_roof_underside(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.08), gd_f32(0.78))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.62), gd_f32(0.14))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+	self._station_roof_underside(V::from(self.to_gd()), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.08), gd_f32(0.78))), V::from(Vector3::new(gd_f32(25.6), gd_f32(0.62), gd_f32(0.14))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
 	for mut px in gd_iter(V::from(V::array(vec![V::from(-12.35), V::from(-6.0), V::from(0.0), V::from(6.0), V::from(12.35)]))) {
 		// slim columns at the platform edge: the old x=-11 column stood
 		// right where the queue stairs arrive (the "big pillar" blocking
 		// the entrance side of the platform)
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(PLATFORM_Y() + 2.05), gd_f32(8.85))), V::from(Vector3::new(gd_f32(0.17), gd_f32(4.1), gd_f32(0.17))), V::from(self.MATS.idx(V::from("support"))), V::from(Vector3::ZERO));
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(PLATFORM_Y() + 0.06), gd_f32(8.85))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.12), gd_f32(0.42))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
-		let mut beam_i: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(px), gd_f32(PLATFORM_Y() + 4.12), gd_f32(5.0))), V::from(Vector3::new(gd_f32(0.18), gd_f32(0.30), gd_f32(7.6))), V::from(self.MATS.idx(V::from("support_dark"))), V::from(Vector3::ZERO)));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(PLATFORM_Y() + 2.05), gd_f32(8.85))), V::from(Vector3::new(gd_f32(0.17), gd_f32(4.1), gd_f32(0.17))), V::from(self.MATS.idx(V::from("support"))), V::from(Vector3::ZERO));
+		self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((px).clone()), gd_f32(PLATFORM_Y() + 0.06), gd_f32(8.85))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.12), gd_f32(0.42))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+		let mut beam_i: V = V::from(self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(px), gd_f32(PLATFORM_Y() + 4.12), gd_f32(5.0))), V::from(Vector3::new(gd_f32(0.18), gd_f32(0.30), gd_f32(7.6))), V::from(self.MATS.idx(V::from("support_dark"))), V::from(Vector3::ZERO)));
 		beam_i = beam_i.set_prop("rotation", V::from(beam_i.prop("rotation").set_prop("x", V::from(0.045))));
 	}
 	// station sign: grand carved stone slab on the roof fascia
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.62), gd_f32(9.55))), V::from(10.2), V::from(1.42), V::nil(), V::nil());
-	self._register_name_sign(V::from(0), V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.62), gd_f32(9.66))), V::from(1.00), V::from(0.0), V::nil(), V::nil());
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.62), gd_f32(9.55))), V::from(10.2), V::from(1.42), V::nil(), V::nil());
+	self._register_name_sign(V::from(0), V::from(self.to_gd()), V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.62), gd_f32(9.66))), V::from(1.00), V::from(0.0), V::nil(), V::nil());
 	self._sign_glow(V::from(Vector3::new(gd_f32(0), gd_f32(PLATFORM_Y() + 4.4), gd_f32(12.2))), V::from(0.65), V::from(9.0));
 	for mut px in gd_iter(V::from(V::array(vec![V::from(-3.6), V::from(3.6)]))) {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(px), gd_f32(PLATFORM_Y() + 4.30), gd_f32(9.55))), V::from(0.06), V::from(0.06), V::from(0.5), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
+		self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(px), gd_f32(PLATFORM_Y() + 4.30), gd_f32(9.55))), V::from(0.06), V::from(0.06), V::from(0.5), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(12i64));
 	}
 	// benches (wood slats, steel legs)
 	for mut bx in gd_iter(V::from(V::array(vec![V::from(-8.5), V::from(8.5)]))) {
 		for mut slat in gd_iter((gd_i64(0)..gd_i64(3))) {
-			self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((bx).clone()), gd_f32(PLATFORM_Y() + 0.46), gd_f32(8.02 + slat * 0.19))), V::from(Vector3::new(gd_f32(2.6), gd_f32(0.05), gd_f32(0.15))), V::from(self.MATS.idx(V::from("wood_bench"))), V::from(Vector3::ZERO));
+			self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((bx).clone()), gd_f32(PLATFORM_Y() + 0.46), gd_f32(8.02 + slat * 0.19))), V::from(Vector3::new(gd_f32(2.6), gd_f32(0.05), gd_f32(0.15))), V::from(self.MATS.idx(V::from("wood_bench"))), V::from(Vector3::ZERO));
 		}
 		for mut slat in gd_iter((gd_i64(0)..gd_i64(2))) {
-			let mut back: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((bx).clone()), gd_f32(PLATFORM_Y() + 0.78 + (slat).clone() * 0.24), gd_f32(8.52 + slat * 0.05))), V::from(Vector3::new(gd_f32(2.6), gd_f32(0.16), gd_f32(0.05))), V::from(self.MATS.idx(V::from("wood_bench"))), V::from(Vector3::ZERO)));
+			let mut back: V = V::from(self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((bx).clone()), gd_f32(PLATFORM_Y() + 0.78 + (slat).clone() * 0.24), gd_f32(8.52 + slat * 0.05))), V::from(Vector3::new(gd_f32(2.6), gd_f32(0.16), gd_f32(0.05))), V::from(self.MATS.idx(V::from("wood_bench"))), V::from(Vector3::ZERO)));
 			back = back.set_prop("rotation", V::from(back.prop("rotation").set_prop("x", V::from(-0.18))));
 		}
 		for mut lx in gd_iter(V::from(V::array(vec![V::from(-1.1), V::from(1.1)]))) {
-			self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((bx).clone() + lx), gd_f32(PLATFORM_Y() + 0.23), gd_f32(8.2))), V::from(Vector3::new(gd_f32(0.08), gd_f32(0.46), gd_f32(0.55))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((bx).clone() + lx), gd_f32(PLATFORM_Y() + 0.23), gd_f32(8.2))), V::from(Vector3::new(gd_f32(0.08), gd_f32(0.46), gd_f32(0.55))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 		}
 	}
 	// hanging lamps under the roof: aged-brass shades (Metal 048 A
 	// PBR) over frosted-glass bulbs that light at dawn/evening
 	for mut lx in gd_iter(V::from(V::array(vec![V::from(-8.0), V::from(-2.7), V::from(2.7), V::from(8.0)]))) {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 4.05), gd_f32(5.2))), V::from(0.02), V::from(0.02), V::from(0.5), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 3.78), gd_f32(5.2))), V::from(0.07), V::from(0.24), V::from(0.18), V::from(self.MATS.idx(V::from("lamp_brass"))), V::from(Vector3::ZERO), V::from(16));
-		self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(lx), gd_f32(PLATFORM_Y() + 3.66), gd_f32(5.2))), V::from(0.085), V::from(self.MATS.idx(V::from("lamp_bulb"))), V::from(Vector3::ZERO));
+		self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 4.05), gd_f32(5.2))), V::from(0.02), V::from(0.02), V::from(0.5), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(12i64));
+		self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 3.78), gd_f32(5.2))), V::from(0.07), V::from(0.24), V::from(0.18), V::from(self.MATS.idx(V::from("lamp_brass"))), V::from(Vector3::ZERO), V::from(16));
+		self.spherem(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(lx), gd_f32(PLATFORM_Y() + 3.66), gd_f32(5.2))), V::from(0.085), V::from(self.MATS.idx(V::from("lamp_bulb"))), V::from(Vector3::ZERO));
 	}
 	// gate lanes: ONE short single-file lane right in front of each
 	// running car's air gate, rails running from the gate (z=1.05)
@@ -687,16 +711,16 @@ impl Main {
 		let mut lane: V = V::from(V::new_class("Node3D"));
 		V(self.base_mut().call("add_child", &[V::from((lane).clone()).0]));
 		for mut lx in gd_iter(V::from(V::array(vec![V::from((cx).clone() - 0.58), V::from(cx + 0.58)]))) {
-			self.beam(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.88), gd_f32(1.30))), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.88), gd_f32(3.65))), V::from(0.04), V::from(self.MATS.idx(V::from("wood_rail"))), V::from((12i64).clone()));
-			self.beam(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.48), gd_f32(1.30))), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.48), gd_f32(3.65))), V::from(0.028), V::from(self.MATS.idx(V::from("bamboo"))), V::from((12i64).clone()));
+			self.beam(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.88), gd_f32(1.30))), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.88), gd_f32(3.65))), V::from(0.04), V::from(self.MATS.idx(V::from("wood_rail"))), V::from(12i64));
+			self.beam(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.48), gd_f32(1.30))), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.48), gd_f32(3.65))), V::from(0.028), V::from(self.MATS.idx(V::from("bamboo"))), V::from(12i64));
 			for mut qz in gd_iter(V::from(V::array(vec![V::from(1.35), V::from(2.50), V::from(3.60)]))) {
-				self.cylm(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.45), gd_f32((qz).clone()))), V::from(0.05), V::from(0.06), V::from(0.9), V::from(self.MATS.idx(V::from("bark_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-				self.cylm(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.03), gd_f32(qz))), V::from(0.16), V::from(0.18), V::from(0.06), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
+				self.cylm(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.45), gd_f32((qz).clone()))), V::from(0.05), V::from(0.06), V::from(0.9), V::from(self.MATS.idx(V::from("bark_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+				self.cylm(V::from((lane).clone()), V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(PLATFORM_Y() + 0.03), gd_f32(qz))), V::from(0.16), V::from(0.18), V::from(0.06), V::from(self.MATS.idx(V::from("stone_dark"))), V::from(Vector3::ZERO), V::from(12i64));
 			}
 		}
 		lane = lane.set_prop("visible", V::from(gd_truthy((self.up_extra_car).clone()) || (ci >= 1 && ci <= 4)));
-		self.gate_lane_roots.callm("append", vec![V::from(V::array(vec![V::from((lane).clone()), V::from((ci).clone())]))]);
-		self._merge_subtree(V::from((lane).clone()), V::nil());
+		self.gate_lane_roots.callm("append", vec![V::from(V::array(vec![V::from((lane).clone()), V::from(ci)]))]);
+		self._merge_subtree(V::from(lane), V::from(V::array(vec![])), V::from(true), V::from(90.0), V::from(true), V::from(false));
 	}
 	// expedition stores corner: crates, barrels, rope
 	// crates tucked into the far west corner, clear of the ramp walkway
@@ -704,25 +728,25 @@ impl Main {
 	self._crate(V::from(Vector3::new(gd_f32(-12.6), gd_f32(PLATFORM_Y() + 0.78), gd_f32(3.1))), V::from(0.60), V::from(-0.3));
 	self._barrel(V::from(Vector3::new(gd_f32(-12.6), gd_f32(PLATFORM_Y()), gd_f32(4.6))));
 	self._barrel(V::from(Vector3::new(gd_f32(10.4), gd_f32(PLATFORM_Y()), gd_f32(7.9))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.55), gd_f32(8.45))), V::from(Vector3::new(gd_f32(1.5), gd_f32(1.9), gd_f32(0.10))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.55), gd_f32(8.45))), V::from(Vector3::new(gd_f32(1.5), gd_f32(1.9), gd_f32(0.10))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 	// parchment trail map (Paper 001 fibre + shader cartography);
 	// falls back to the plain white board if the maps are missing
 	let mut map_mat: V = V::from(self._map_panel_mat());
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.62), gd_f32(8.38))), V::from(Vector3::new(gd_f32(1.3), gd_f32(1.55), gd_f32(0.04))), V::from((if gd_truthy((map_mat).clone()) { V::from((map_mat).clone()) } else { V::from(self.MATS.idx(V::from("white_paint"))) })), V::from(Vector3::ZERO));
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 2.30), gd_f32(8.40))), V::from(1.55), V::from(0.58), V::from(std::f64::consts::PI), V::from((true).clone()));
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 2.30), gd_f32(8.30))), V::from("探検案内"), V::from("EXPEDITION GUIDE"), V::from(0.33), V::from(std::f64::consts::PI), V::nil(), V::from(""), V::from(1.3), V::from(0.44));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.62), gd_f32(8.38))), V::from(Vector3::new(gd_f32(1.3), gd_f32(1.55), gd_f32(0.04))), V::from((if gd_truthy((map_mat).clone()) { V::from((map_mat).clone()) } else { V::from(self.MATS.idx(V::from("white_paint"))) })), V::from(Vector3::ZERO));
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 2.30), gd_f32(8.40))), V::from(1.55), V::from(0.58), V::from(std::f64::consts::PI), V::from(true));
+	self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 2.30), gd_f32(8.30))), V::from("探検案内"), V::from("EXPEDITION GUIDE"), V::from(0.33), V::from(std::f64::consts::PI), V::nil(), V::from(""), V::from(1.3), V::from(0.44));
 	if gd_truthy(map_mat) {
 		// pin captions on the map face (screen-right is -X here)
 		let mut ink_mat: V = V::from(self._pmat(V::from(Color::from_rgb(gd_f32(0.23), gd_f32(0.16), gd_f32(0.10))), V::from(0.8), V::nil()));
-		self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.40), gd_f32(PLATFORM_Y() + 1.10), gd_f32(8.345))), V::from("現在地"), V::from("YOU ARE HERE"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.34), V::from(0.10));
-		self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.44), gd_f32(PLATFORM_Y() + 1.87), gd_f32(8.345))), V::from("展望台"), V::from("LOOKOUT"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.30), V::from(0.10));
-		self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.08), gd_f32(PLATFORM_Y() + 1.50), gd_f32(8.345))), V::from("滝"), V::from("FALLS"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.20), V::from(0.10));
-		self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(10.94), gd_f32(PLATFORM_Y() + 1.93), gd_f32(8.345))), V::from("遺跡"), V::from("RUINS"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.26), V::from(0.10));
+		self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.40), gd_f32(PLATFORM_Y() + 1.10), gd_f32(8.345))), V::from("現在地"), V::from("YOU ARE HERE"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.34), V::from(0.10));
+		self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.44), gd_f32(PLATFORM_Y() + 1.87), gd_f32(8.345))), V::from("展望台"), V::from("LOOKOUT"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.30), V::from(0.10));
+		self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.08), gd_f32(PLATFORM_Y() + 1.50), gd_f32(8.345))), V::from("滝"), V::from("FALLS"), V::from(0.075), V::from(std::f64::consts::PI), V::from((ink_mat).clone()), V::from(""), V::from(0.20), V::from(0.10));
+		self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(10.94), gd_f32(PLATFORM_Y() + 1.93), gd_f32(8.345))), V::from("遺跡"), V::from("RUINS"), V::from(0.075), V::from(std::f64::consts::PI), V::from(ink_mat), V::from(""), V::from(0.26), V::from(0.10));
 	}
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.62), gd_f32(8.52))), V::from(Vector3::new(gd_f32(1.3), gd_f32(1.55), gd_f32(0.04))), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.95), gd_f32(8.55))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.5), gd_f32(0.03))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.25), gd_f32(8.55))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.65), gd_f32(0.03))), V::from((unsafe { &mut *__sp })._pmat(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.58), gd_f32(0.36))), V::from(0.85), V::nil())), V::from(Vector3::ZERO));
-	self._build_air_gates(V::from(1.0));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.62), gd_f32(8.52))), V::from(Vector3::new(gd_f32(1.3), gd_f32(1.55), gd_f32(0.04))), V::from(self.MATS.idx(V::from("cream"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.95), gd_f32(8.55))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.5), gd_f32(0.03))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.3), gd_f32(PLATFORM_Y() + 1.25), gd_f32(8.55))), V::from(Vector3::new(gd_f32(1.1), gd_f32(0.65), gd_f32(0.03))), V::from((unsafe { &mut *__sp })._pmat(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.58), gd_f32(0.36))), V::from(0.85), V::nil())), V::from(Vector3::ZERO));
+	self._build_air_gates(V::from(1.0), V::nil());
 	self._build_alight_platform();
 	self._build_panel();
 	
@@ -763,8 +787,8 @@ impl Main {
 	let mut cab_dark: V = V::from(self._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.33), gd_f32(0.25), gd_f32(0.17))), V::from(0.48), V::from(0.61), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil()));
 	// plinth + cabinet body + front door / vents / sign plate
 	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.06), gd_f32(0))), V::from(Vector3::new(gd_f32(1.86), gd_f32(0.12), gd_f32(0.88))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.60), gd_f32(0))), V::from(Vector3::new(gd_f32(1.68), gd_f32(0.96), gd_f32(0.72))), V::from((cab).clone()), V::from(Vector3::ZERO));
-	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.58), gd_f32(0.365))), V::from(Vector3::new(gd_f32(1.34), gd_f32(0.78), gd_f32(0.03))), V::from((cab_dark).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.60), gd_f32(0))), V::from(Vector3::new(gd_f32(1.68), gd_f32(0.96), gd_f32(0.72))), V::from(cab), V::from(Vector3::ZERO));
+	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.58), gd_f32(0.365))), V::from(Vector3::new(gd_f32(1.34), gd_f32(0.78), gd_f32(0.03))), V::from(cab_dark), V::from(Vector3::ZERO));
 	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.56), gd_f32(0.58), gd_f32(0.40))), V::from(Vector3::new(gd_f32(0.05), gd_f32(0.30), gd_f32(0.05))), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::ZERO));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(4))) {
 		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.42), gd_f32(0.30 + i * 0.09), gd_f32(0.385))), V::from(Vector3::new(gd_f32(0.55), gd_f32(0.035), gd_f32(0.02))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
@@ -775,7 +799,7 @@ impl Main {
 	}
 	self._sign_text(V::from((root).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.94), gd_f32(0.41))), V::from("操作盤"), V::from("CONTROL PANEL"), V::from(0.19), V::from(0.0), V::from(self.MATS.idx(V::from("bronze_dark"))), V::from(""), V::from(0.86), V::from(0.24));
 	// cable conduit down to the platform
-	self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.68), gd_f32(0.30), gd_f32(-0.30))), V::from(0.045), V::from(0.045), V::from(0.62), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
+	self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.68), gd_f32(0.30), gd_f32(-0.30))), V::from(0.045), V::from(0.045), V::from(0.62), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(12i64));
 	// sloped console top
 	let mut console_c: V = V::from(V::from(Vector3::new(gd_f32(0), gd_f32(1.14), gd_f32(0.02))));
 	let mut console: V = V::from(self.boxm(V::from((root).clone()), V::from((console_c).clone()), V::from(Vector3::new(gd_f32(1.80), gd_f32(0.10), gd_f32(1.00))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO)));
@@ -786,52 +810,55 @@ impl Main {
 	let mut disp_c: V = V::from((console_c).clone() + (basis).clone() * V::from(Vector3::new(gd_f32(0), gd_f32(0.062), gd_f32(-0.26))));
 	let mut disp: V = V::from(self.boxm(V::from((root).clone()), V::from((disp_c).clone()), V::from(Vector3::new(gd_f32(1.02), gd_f32(0.035), gd_f32(0.30))), V::from((unsafe { &mut *__sp })._plastic_glass_mat(V::from(1.0), V::from(Color::from_rgb(gd_f32(0.018), gd_f32(0.042), gd_f32(0.038))), V::from(0.11), V::nil())), V::from(Vector3::ZERO)));
 	disp = disp.set_prop("rotation", V::from(disp.prop("rotation").set_prop("x", V::from((slope).clone()))));
-	self.panel_display = V::from((unsafe { &mut *__sp })._panel_label(V::from((root).clone()), V::from(disp_c + (normal).clone() * 0.03), V::from("乗車案内"), V::from(20), V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.95), gd_f32(0.62))), V::from((slope).clone()), V::from(""), V::from(0.92)));
+	self.panel_display = V::from(self._panel_label(V::from((root).clone()), V::from(disp_c + (normal).clone() * 0.03), V::from("乗車案内"), V::from(20), V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.95), gd_f32(0.62))), V::from((slope).clone()), V::from(""), V::from(0.92)));
 	// indicator lamps: gate / bar-check / ready
 	let mut lamp_defs: V = V::from(V::array(vec![V::from(V::array(vec![V::from("gate"), V::from(-0.62), V::from(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.30), gd_f32(0.20)))), V::from("ゲート"), V::from("Gate")])), V::from(V::array(vec![V::from("signal"), V::from(-0.62), V::from(V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.55), gd_f32(0.15)))), V::from("合図"), V::from("Signal")])), V::from(V::array(vec![V::from("check"), V::from(0.62), V::from(V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.70), gd_f32(0.20)))), V::from("確認"), V::from("Check")])), V::from(V::array(vec![V::from("ready"), V::from(0.62), V::from(V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.90), gd_f32(0.40)))), V::from("発車可"), V::from("Ready")]))]));
 	// gate/signal lamps left of the display, check/ready right (stacked)
 	let mut lamp_pos: V = V::from(gd_dict(vec![(V::from(("gate")), V::from((V::from(Vector3::new(gd_f32(-0.74), gd_f32(0.07), gd_f32(-0.40)))))), (V::from(("signal")), V::from((V::from(Vector3::new(gd_f32(-0.74), gd_f32(0.07), gd_f32(-0.18)))))), (V::from(("check")), V::from((V::from(Vector3::new(gd_f32(0.74), gd_f32(0.07), gd_f32(-0.40)))))), (V::from(("ready")), V::from((V::from(Vector3::new(gd_f32(0.74), gd_f32(0.07), gd_f32(-0.18))))))]));
-	for mut d in gd_iter(V::from((lamp_defs).clone())) {
+	for mut d in gd_iter(V::from(lamp_defs)) {
 		let mut lp: V = V::from((console_c).clone() + (basis).clone() * lamp_pos.idx(V::from(d.idx(V::from(0)))));
 		let mut lm: V = V::from(self._plastic_glass_mat(V::from(0.0), V::from(d.idx(V::from(2))), V::from(0.53 + lp.prop("x") * 0.7), V::from(0.15)));
 		self.cylm(V::from((root).clone()), V::from((lp).clone()), V::from(0.055), V::from(0.065), V::from(0.035), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::new(gd_f32((slope).clone()), gd_f32(0), gd_f32(0))), V::from(16));
 		self.spherem(V::from((root).clone()), V::from((lp).clone() + (normal).clone() * 0.028), V::from(0.042), V::from((lm).clone()), V::from(Vector3::new(gd_f32(1), gd_f32(0.72), gd_f32(1))));
 		self.panel_lamps = self.panel_lamps.set_idx(V::from(d.idx(V::from(0))), V::from((lm).clone()));
-		self._mark_live(V::from((lm).clone()));
+		self._mark_live(V::from(lm));
 		self._panel_label(V::from((root).clone()), V::from(lp + (basis).clone() * V::from(Vector3::new(gd_f32(0), gd_f32(0.012), gd_f32(0.08)))), V::from(d.idx(V::from(3))), V::from(13), V::from(Color::from_rgb(gd_f32(0.96), gd_f32(0.97), gd_f32(0.94))), V::from((slope).clone()), V::from(d.idx(V::from(4))), V::from(0.34));
 	}
 	// buttons: gate open / gate close / signal / dispatch (big)
 	let mut btn_defs: V = V::from(V::array(vec![V::from(V::array(vec![V::from("gate_open"), V::from(-0.66), V::from(0.095), V::from(V::from(Color::from_rgb(gd_f32(0.90), gd_f32(0.58), gd_f32(0.14)))), V::from("ゲート開"), V::from("Open")])), V::from(V::array(vec![V::from("gate_close"), V::from(-0.22), V::from(0.095), V::from(V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.30), gd_f32(0.22)))), V::from("ゲート閉"), V::from("Close")])), V::from(V::array(vec![V::from("signal"), V::from(0.22), V::from(0.11), V::from(V::from(Color::from_rgb(gd_f32(0.92), gd_f32(0.72), gd_f32(0.16)))), V::from("合図"), V::from("Signal")])), V::from(V::array(vec![V::from("dispatch"), V::from(0.66), V::from(0.13), V::from(V::from(Color::from_rgb(gd_f32(0.22), gd_f32(0.68), gd_f32(0.34)))), V::from("発車"), V::from("Go")]))]));
-	for mut d in gd_iter(V::from((btn_defs).clone())) {
+	for mut d in gd_iter(V::from(btn_defs)) {
 		let mut bp: V = V::from((console_c).clone() + (basis).clone() * V::from(Vector3::new(gd_f32(d.idx(V::from(1))), gd_f32(0.05), gd_f32(0.17))));
 		self.cylm(V::from((root).clone()), V::from((bp).clone()), V::from(d.idx(V::from(2)) + 0.035), V::from(d.idx(V::from(2)) + 0.045), V::from(0.04), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::new(gd_f32((slope).clone()), gd_f32(0), gd_f32(0))), V::from(22));
 		let mut bm: V = V::from(self._plastic_glass_mat(V::from(0.0), V::from(d.idx(V::from(3))), V::from(0.19 + bp.prop("x") * 0.9), V::from(0.15)));
 		let mut btn: V = V::from(self.cylm(V::from((root).clone()), V::from((bp).clone() + (normal).clone() * 0.045), V::from(d.idx(V::from(2))), V::from(d.idx(V::from(2)) * 1.06), V::from(0.075), V::from((bm).clone()), V::from(Vector3::new(gd_f32((slope).clone()), gd_f32(0), gd_f32(0))), V::from(22)));
+		if gd_truthy((self.geometry_merge_enabled).clone()) {
+			btn = btn.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
+		}
 		self._panel_label(V::from((root).clone()), V::from((bp).clone() + (basis).clone() * V::from(Vector3::new(gd_f32(0), gd_f32(0.02), gd_f32(-0.16)))), V::from(d.idx(V::from(4))), V::from(16), V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.95), gd_f32(0.92))), V::from((slope).clone()), V::from(d.idx(V::from(5))), V::from(0.40));
 		self._mark_live(V::from((bm).clone()));
-		self.panel_buttons = self.panel_buttons.set_idx(V::from(d.idx(V::from(0))), V::from(gd_dict(vec![(V::from(("pos")), V::from((PANEL_POS() + bp + (normal).clone() * 0.08))), (V::from(("base")), V::from((btn.prop("position")))), (V::from(("normal")), V::from(((normal)).clone())), (V::from(("mat")), V::from((bm))), (V::from(("node")), V::from((btn))), (V::from(("press")), V::from((0.0))), (V::from(("color")), V::from((d.idx(V::from(3)))))])));
+		self.panel_buttons = self.panel_buttons.set_idx(V::from(d.idx(V::from(0))), V::from(gd_dict(vec![(V::from(("pos")), V::from((PANEL_POS() + bp + (normal).clone() * 0.08))), (V::from(("base")), V::from((btn.prop("position")))), (V::from(("normal")), V::from(((normal).clone()))), (V::from(("mat")), V::from((bm))), (V::from(("node")), V::from((btn))), (V::from(("press")), V::from((0.0))), (V::from(("color")), V::from((d.idx(V::from(3)))))])));
 	}
 	
 ;V::nil()
 }
 	pub fn _panel_button_enabled(&mut self, mut kind: V) -> V {
 	let __sp = self as *mut Self;
-	{ let __m: V = V::from((kind).clone()); if __m == V::from("gate_open") { 
-			if (self.state).clone() == V::from((0i64).clone()) {
-				return V::from((true).clone());
+	{ let __m: V = V::from(kind); if __m == V::from("gate_open") { 
+			if self.state == V::from(0i64) {
+				return V::from(true);
 			}
-			return V::from((self.phase).clone() == V::from((1i64).clone()) && (self.state).clone() == V::from((1i64).clone()) && !(self.staged_seats).clone().idx(V::from(0)).callm("is_empty", vec![]));
+			return V::from(self.phase == V::from(1i64) && self.state == V::from(1i64) && !self.staged_seats.idx(V::from(0)).callm("is_empty", vec![]));
  } else if __m == V::from("gate_close") { 
-	return V::from((self.state).clone() == V::from((2i64).clone()) || (self.state).clone() == V::from((3i64).clone()));
+	return V::from(self.state == V::from(2i64));
  } else if __m == V::from("signal") { 
-	return V::from((self.state).clone() == V::from((4i64).clone()) && ((((((((!(self.signal_done).clone())))))))).clone());
+	return V::from(self.state == V::from(4i64) && !(self.signal_done).clone());
  } else if __m == V::from("dispatch") { 
-			if (self.state).clone() == V::from((4i64).clone()) {
+			if self.state == V::from(4i64) {
 				return V::from((self.signal_done).clone());
 			}
-			return V::from((self.phase).clone() == V::from((2i64).clone()) && ((((((((!(self.test_done).clone())))))))).clone() && (self.state).clone() == V::from((1i64).clone()));
+			return V::from(self.phase == V::from(2i64) && !(self.test_done).clone() && self.state == V::from(1i64));
  } }
-	return V::from((false).clone());
+	return V::from(false);
 		V::nil()
 	
 ;V::nil()
@@ -843,7 +870,7 @@ impl Main {
 		let mut en: V = V::from(self._panel_button_enabled(V::from((kind).clone())));
 		if b.callm("get", vec![V::from("en_shown"), V::from(V::nil())]) != en {
 			b = b.set_idx(V::from("en_shown"), V::from((en).clone()));
-			self._panel_mat_set(V::from(b.idx(V::from("mat"))), V::from((if gd_truthy((en).clone()) { V::from(b.idx(V::from("color"))) } else { V::from(b.idx(V::from("color")).callm("darkened", vec![V::from(0.45)])) })), V::from((if gd_truthy(en) { V::from(1.25) } else { V::from(0.10) })));
+			self._panel_mat_set(V::from(b.idx(V::from("mat"))), V::from((if gd_truthy((en).clone()) { V::from(b.idx(V::from("color"))) } else { V::from(b.idx(V::from("color")).callm("darkened", vec![V::from(0.45)])) })), V::from((if gd_truthy((en).clone()) { V::from(1.25) } else { V::from(0.10) })));
 		}
 		if b.idx(V::from("press")) > 0.0 {
 			b = b.set_idx(V::from("press"), V::from(maxf(V::from(0.0), V::from(b.idx(V::from("press")) - (delta).clone() * 5.0))));
@@ -851,45 +878,43 @@ impl Main {
 		}
 	}
 	let mut all_checked: V = V::from(self._bars_done(V::from((self.bars).clone())) >= self._capacity());
-	self._panel_mat_set(V::from(self.panel_lamps.idx(V::from("gate"))), V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.30), gd_f32(0.20))), V::from((if gd_truthy(((self.gate_target).clone() > 0.5 || (self.gate_target_alight).clone() > 0.5)) { V::from(1.2) } else { V::from(0.12) })));
+	self._panel_mat_set(V::from(self.panel_lamps.idx(V::from("gate"))), V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.30), gd_f32(0.20))), V::from((if self.gate_target > 0.5 { V::from(1.2) } else { V::from(0.12) })));
 	self._panel_mat_set(V::from(self.panel_lamps.idx(V::from("check"))), V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.70), gd_f32(0.20))), V::from((if gd_truthy(all_checked) { V::from(1.2) } else { V::from(0.12) })));
 	let mut blink: V = V::from(int(V::singleton("Time").callm("get_ticks_msec", vec![]) / 450) % 2 == 0);
-	self._panel_mat_set(V::from(self.panel_lamps.idx(V::from("signal"))), V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.55), gd_f32(0.15))), V::from((if gd_truthy(((self.state).clone() == V::from((4i64).clone()) && (gd_truthy((self.signal_done).clone()) || gd_truthy((blink).clone())))) { V::from(1.3) } else { V::from(0.12) })));
-	let mut ready_on: V = V::from((self.state).clone() == V::from((4i64).clone()) && gd_truthy((self.signal_done).clone()) && gd_truthy(blink));
+	self._panel_mat_set(V::from(self.panel_lamps.idx(V::from("signal"))), V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.55), gd_f32(0.15))), V::from((if gd_truthy((self.state == V::from(4i64) && (gd_truthy((self.signal_done).clone()) || gd_truthy((blink).clone())))) { V::from(1.3) } else { V::from(0.12) })));
+	let mut ready_on: V = V::from(self.state == V::from(4i64) && gd_truthy((self.signal_done).clone()) && gd_truthy((blink).clone()));
 	self._panel_mat_set(V::from(self.panel_lamps.idx(V::from("ready"))), V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.90), gd_f32(0.40))), V::from((if gd_truthy(ready_on) { V::from(1.4) } else { V::from(0.12) })));
 	let mut done: V = V::from(self._bars_done(V::from((self.bars).clone())));
 	let mut txt: V = V::from("");
-	if (self.phase).clone() == V::from((2i64).clone()) && (self.state).clone() == V::from((1i64).clone()) {
+	if self.phase == V::from(2i64) && self.state == V::from(1i64) {
 		txt = V::from("開園前");
-	} else if (self.phase).clone() == V::from((3i64).clone()) || (self.phase).clone() == V::from((0i64).clone()) {
+	} else if self.phase == V::from(3i64) || self.phase == V::from(0i64) {
 		txt = V::from("閉園");
 	}
-	{ let __m: V = V::from((self.state).clone()); if (self.state).clone() == V::from((1i64).clone()) { 
+	{ let __m: V = V::from((self.state).clone()); if __m == V::from(V::from(1i64)) { 
 	txt = V::from(self._t(V::from("乗車案内"), V::from("Boarding guide")));
- } else if (self.state).clone() == V::from((5i64).clone()) { 
+ } else if __m == V::from(V::from(5i64)) { 
 	txt = V::from(self._t(V::from("乗車中"), V::from("Boarding")));
- } else if (self.state).clone() == V::from((2i64).clone()) { 
+ } else if __m == V::from(V::from(2i64)) { 
 	txt = V::from(self._t(V::from("ゲート閉"), V::from("Close gate")));
- } else if (self.state).clone() == V::from((6i64).clone()) { 
+ } else if __m == V::from(V::from(6i64)) { 
 	txt = V::from(self._t(V::from(gd_format(V::from("安全バー確認 %d/%d"), V::array(vec![V::from((done).clone()), V::from((unsafe { &mut *__sp })._capacity())]))), V::from(gd_format(V::from("Bar check %d/%d"), V::array(vec![V::from((done).clone()), V::from((unsafe { &mut *__sp })._capacity())])))));
- } else if (self.state).clone() == V::from((4i64).clone()) { 
+ } else if __m == V::from(V::from(4i64)) { 
 	txt = V::from((if gd_truthy((self.signal_done).clone()) { V::from(self._t(V::from("発車可能"), V::from("Ready"))) } else { V::from(self._t(V::from("合図待ち"), V::from("Signal?"))) }));
- } else if (self.state).clone() == V::from((7i64).clone()) { 
-	txt = V::from((if gd_truthy((self.pedal_active).clone()) { self._t(V::from("巻き上げ中"), V::from("Winding")) } else { ((if gd_truthy((self.up_motor).clone()) && gd_truthy((self.in_lift).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("モーター巻き上げ"), V::from("Motor lift"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("走行中"), V::from("Running"))) })) }));
- } else if (self.state).clone() == V::from((0i64).clone()) { 
+ } else if __m == V::from(V::from(7i64)) { 
+	txt = V::from((if gd_truthy((self.pedal_active).clone()) { self._t(V::from("巻き上げ中"), V::from("Winding")) } else { ((if gd_truthy((self.up_motor).clone()) && gd_truthy((self.in_lift).clone()) { V::from(self._t(V::from("モーター巻き上げ"), V::from("Motor lift"))) } else { V::from(self._t(V::from("走行中"), V::from("Running"))) })) }));
+ } else if __m == V::from(V::from(0i64)) { 
 	txt = V::from(self._t(V::from("降車案内"), V::from("Alighting")));
- } else if (self.state).clone() == V::from((8i64).clone()) { 
+ } else if __m == V::from(V::from(8i64)) { 
 	txt = V::from(self._t(V::from("降車中"), V::from("Alighting")));
- } else if (self.state).clone() == V::from((3i64).clone()) { 
-	txt = V::from(self._t(V::from("ゲート閉"), V::from("Close gate")));
  } }
-	if (self.phase).clone() == V::from((2i64).clone()) && (self.state).clone() == V::from((1i64).clone()) {
+	if self.phase == V::from(2i64) && self.state == V::from(1i64) {
 		txt = V::from(self._t(V::from("開園前"), V::from("Before open")));
-	} else if (self.phase).clone() == V::from((3i64).clone()) || (self.phase).clone() == V::from((0i64).clone()) {
+	} else if self.phase == V::from(3i64) || self.phase == V::from(0i64) {
 		txt = V::from(self._t(V::from("閉園"), V::from("Closed")));
 	}
 	if gd_truthy((self.panel_display).clone()) && self.panel_display.prop("text") != txt {
-		self.panel_display = self.panel_display.set_prop("text", V::from((txt).clone()));
+		self.panel_display = self.panel_display.set_prop("text", V::from(txt));
 		self._fit_label3d(V::from((self.panel_display).clone()), V::from(0.92));
 	}
 	
@@ -952,46 +977,46 @@ impl Main {
 		self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(px), gd_f32(0.115), gd_f32(0))), V::from(Vector3::new(gd_f32(0.22), gd_f32(0.05), gd_f32(0.86))), V::from((wood2).clone()), V::from(Vector3::ZERO));
 	}
 	// wheels (rear / front), fixed in stands
-	self._wheel(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32(0))), V::from(0.38), V::from(self.MATS.idx(V::from("tire"))), V::from((wood2).clone()));
+	self._wheel(V::from(((root)).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32(0))), V::from(0.38), V::from(self.MATS.idx(V::from("tire"))), V::from(((wood2)).clone()));
 	self._wheel(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.38), gd_f32(0))), V::from(0.38), V::from(self.MATS.idx(V::from("tire"))), V::from((wood2).clone()));
 	for mut wx in gd_iter(V::from(V::array(vec![V::from(-0.55), V::from(0.62)]))) {
 		for mut sz in gd_iter(V::from(V::array(vec![V::from(-0.14), V::from(0.14)]))) {
-			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32(0.38), gd_f32((sz).clone() * 0.4))), V::from(Vector3::new(gd_f32((wx).clone() - 0.28), gd_f32(0.10), gd_f32((sz).clone()))), V::from(0.03), V::from((wood).clone()), V::from((12i64).clone()));
-			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32(0.38), gd_f32((sz).clone() * 0.4))), V::from(Vector3::new(gd_f32((wx).clone() + 0.28), gd_f32(0.10), gd_f32(sz))), V::from(0.03), V::from((wood).clone()), V::from((12i64).clone()));
+			self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32(0.38), gd_f32((sz).clone() * 0.4))), V::from(Vector3::new(gd_f32((wx).clone() - 0.28), gd_f32(0.10), gd_f32(((sz)).clone()))), V::from(0.03), V::from((wood).clone()), V::from(12i64));
+			self.beam(V::from(((root)).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32(0.38), gd_f32((sz).clone() * 0.4))), V::from(Vector3::new(gd_f32((wx).clone() + 0.28), gd_f32(0.10), gd_f32((sz).clone()))), V::from(0.03), V::from((wood).clone()), V::from(12i64));
 		}
 	}
 	// wooden frame: saddle (-0.08,1.02), head tube (0.40,0.95), crank (0.04,0.50)
 	let mut saddle: V = V::from(V::from(Vector3::new(gd_f32(-0.08), gd_f32(0.98), gd_f32(0))));
 	let mut head: V = V::from(V::from(Vector3::new(gd_f32(0.40), gd_f32(0.95), gd_f32(0))));
 	let mut crank: V = V::from(V::from(Vector3::new(gd_f32(0.04), gd_f32(0.50), gd_f32(0))));
-	self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32(0))), V::from((saddle).clone()), V::from(0.035), V::from((wood).clone()), V::from((12i64).clone()));
-	self.beam(V::from((root).clone()), V::from((saddle).clone()), V::from((head).clone()), V::from(0.038), V::from((wood).clone()), V::from((12i64).clone()));
-	self.beam(V::from((root).clone()), V::from((head).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.38), gd_f32(0))), V::from(0.033), V::from((wood).clone()), V::from((12i64).clone()));
-	self.beam(V::from((root).clone()), V::from((crank).clone()), V::from((saddle).clone()), V::from(0.035), V::from((wood).clone()), V::from((12i64).clone()));
-	self.beam(V::from((root).clone()), V::from((crank).clone()), V::from((head).clone()), V::from(0.038), V::from((wood).clone()), V::from((12i64).clone()));
-	self.beam(V::from((root).clone()), V::from((crank).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32(0))), V::from(0.028), V::from((iron).clone()), V::from((12i64).clone()));
+	self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32(0))), V::from((saddle).clone()), V::from(0.035), V::from(((wood)).clone()), V::from(12i64));
+	self.beam(V::from((root).clone()), V::from(((saddle)).clone()), V::from((head).clone()), V::from(0.038), V::from((wood).clone()), V::from(12i64));
+	self.beam(V::from((root).clone()), V::from(((head)).clone()), V::from(Vector3::new(gd_f32(0.62), gd_f32(0.38), gd_f32(0))), V::from(0.033), V::from((wood).clone()), V::from(12i64));
+	self.beam(V::from((root).clone()), V::from((crank).clone()), V::from((saddle).clone()), V::from(0.035), V::from((wood).clone()), V::from(12i64));
+	self.beam(V::from((root).clone()), V::from(((crank)).clone()), V::from((head).clone()), V::from(0.038), V::from((wood).clone()), V::from(12i64));
+	self.beam(V::from((root).clone()), V::from((crank).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32(0))), V::from(0.028), V::from((iron).clone()), V::from(12i64));
 	for mut sz in gd_iter(V::from(V::array(vec![V::from(-0.09), V::from(0.09)]))) {
-		self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32((sz).clone()))), V::from(Vector3::new(gd_f32(-0.10), gd_f32(0.94), gd_f32(sz * 0.5))), V::from(0.02), V::from((iron).clone()), V::from((12i64).clone()));
+		self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.55), gd_f32(0.38), gd_f32((sz).clone()))), V::from(Vector3::new(gd_f32(-0.10), gd_f32(0.94), gd_f32(((sz)).clone() * 0.5))), V::from(0.02), V::from((iron).clone()), V::from(12i64));
 	}
 	// iron bands + bolts where the frame meets
 	for mut jp in gd_iter(V::from(V::array(vec![V::from((saddle).clone()), V::from((head).clone()), V::from((crank).clone())]))) {
-		self.spherem(V::from((root).clone()), V::from((jp).clone()), V::from(0.055), V::from((iron).clone()), V::from(Vector3::ZERO));
+		self.spherem(V::from((root).clone()), V::from(jp), V::from(0.055), V::from((iron).clone()), V::from(Vector3::ZERO));
 	}
 	// saddle (leather) on its post
-	self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.08), gd_f32(0.99), gd_f32(0))), V::from(0.028), V::from(0.028), V::from(0.12), V::from((iron).clone()), V::from(Vector3::ZERO), V::from((12i64).clone()));
+	self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.08), gd_f32(0.99), gd_f32(0))), V::from(0.028), V::from(0.028), V::from(0.12), V::from(((iron)).clone()), V::from(Vector3::ZERO), V::from(12i64));
 	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.08), gd_f32(1.045), gd_f32(0))), V::from(Vector3::new(gd_f32(0.32), gd_f32(0.06), gd_f32(0.25))), V::from(self.MATS.idx(V::from("leather_bike_saddle"))), V::from(Vector3::ZERO));
 	self.boxm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.06), gd_f32(1.03), gd_f32(0))), V::from(Vector3::new(gd_f32(0.16), gd_f32(0.045), gd_f32(0.11))), V::from(self.MATS.idx(V::from("leather_bike_saddle"))), V::from(Vector3::ZERO));
 	// swept-back handlebar with leather grips at (0.26, 1.18, +-0.24)
-	self.beam(V::from((root).clone()), V::from((head).clone()), V::from(Vector3::new(gd_f32(0.26), gd_f32(1.18), gd_f32(0))), V::from(0.028), V::from((iron).clone()), V::from((12i64).clone()));
+	self.beam(V::from((root).clone()), V::from((head).clone()), V::from(Vector3::new(gd_f32(0.26), gd_f32(1.18), gd_f32(0))), V::from(0.028), V::from((iron).clone()), V::from(12i64));
 	self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.26), gd_f32(1.18), gd_f32(0))), V::from(0.024), V::from(0.024), V::from(0.56), V::from((iron).clone()), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(10));
 	for mut sz in gd_iter(V::from(V::array(vec![V::from(-0.24), V::from(0.24)]))) {
 		self.cylm(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.26), gd_f32(1.18), gd_f32((sz).clone()))), V::from(0.037), V::from(0.037), V::from(0.13), V::from(self.MATS.idx(V::from("leather_bike_grip"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(10));
-		self.spherem(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.26), gd_f32(1.18), gd_f32(sz * 1.22))), V::from(0.04), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
+		self.spherem(V::from(((root)).clone()), V::from(Vector3::new(gd_f32(0.26), gd_f32(1.18), gd_f32(((sz)).clone() * 1.22))), V::from(0.04), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
 	}
 	// crank + chainring + pedals (rotates with pedal_angle)
 	self.crank_node = V::from(V::new_class("Node3D"));
 	self.crank_node = self.crank_node.set_prop("position", V::from((crank).clone()));
-	root.callm("add_child", vec![V::from((self.crank_node).clone())]);
+	(root).clone().callm("add_child", vec![V::from((self.crank_node).clone())]);
 	let mut ring: V = V::from(V::new_class("MeshInstance3D"));
 	let mut rtm: V = V::from(V::new_class("TorusMesh"));
 	rtm = rtm.set_prop("inner_radius", V::from(0.145));
@@ -999,41 +1024,41 @@ impl Main {
 	rtm = rtm.set_prop("rings", V::from(24));
 	rtm = rtm.set_prop("ring_segments", V::from(8));
 	rtm = rtm.set_prop("material", V::from(self.MATS.idx(V::from("bronze_dark"))));
-	ring = ring.set_prop("mesh", V::from((rtm).clone()));
+	ring = ring.set_prop("mesh", V::from(rtm));
 	ring = ring.set_prop("rotation", V::from(ring.prop("rotation").set_prop("x", V::from(std::f64::consts::PI / 2.0))));
-	self.crank_node.callm("add_child", vec![V::from((ring).clone())]);
+	self.crank_node.callm("add_child", vec![V::from(ring)]);
 	for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
-		let mut a: V = V::from(float(V::from((i).clone())) * std::f64::consts::TAU / 5.0);
-		self.beam(V::from((self.crank_node).clone()), V::from(Vector3::ZERO), V::from(V::from(Vector3::new(gd_f32(cos(V::from((a).clone()))), gd_f32(sin(V::from((a).clone()))), gd_f32(0))) * 0.15), V::from(0.016), V::from(self.MATS.idx(V::from("bronze_dark"))), V::from(6));
+		let mut a: V = V::from(float(V::from(i)) * std::f64::consts::TAU / 5.0);
+		self.beam(V::from((self.crank_node).clone()), V::from(Vector3::ZERO), V::from(V::from(Vector3::new(gd_f32(cos(V::from((a).clone()))), gd_f32(sin(V::from(((a)).clone()))), gd_f32(0))) * 0.15), V::from(0.016), V::from(self.MATS.idx(V::from("bronze_dark"))), V::from(6));
 	}
 	self.cylm(V::from((self.crank_node).clone()), V::from(Vector3::ZERO), V::from(0.04), V::from(0.04), V::from(0.30), V::from((iron).clone()), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(10));
 	self.pedal_nodes.callm("clear", vec![]);
 	for mut side in gd_iter(V::from(V::array(vec![V::from(-1.0), V::from(1.0)]))) {
 		// side -1: right pedal starts up; side +1: left pedal starts down
-		let mut arm_end: V = V::from(V::from(Vector3::new(gd_f32(0), gd_f32(-(side).clone() * 0.17), gd_f32((side).clone() * 0.16))));
-		self.beam(V::from((self.crank_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((side).clone() * 0.16))), V::from((arm_end).clone()), V::from(0.024), V::from((iron).clone()), V::from((12i64).clone()));
+		let mut arm_end: V = V::from(V::from(Vector3::new(gd_f32(0), gd_f32(-(side).clone() * 0.17), gd_f32(((side)).clone() * 0.16))));
+		self.beam(V::from((self.crank_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((side).clone() * 0.16))), V::from((arm_end).clone()), V::from(0.024), V::from((iron).clone()), V::from(12i64));
 		let mut pedal: V = V::from(V::new_class("Node3D"));
-		pedal = pedal.set_prop("position", V::from((arm_end).clone()));
+		pedal = pedal.set_prop("position", V::from(((arm_end)).clone()));
 		self.crank_node.callm("add_child", vec![V::from((pedal).clone())]);
-		self.cylm(V::from((pedal).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-(side).clone() * 0.05))), V::from(0.018), V::from(0.018), V::from(0.10), V::from((iron).clone()), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(8));
-		let mut pedal_mat: V = V::from((if side < 0.0 { V::from(self.MATS.idx(V::from("wood_pedal_r"))) } else { V::from(self.MATS.idx(V::from("wood_pedal_l"))) }));
+		self.cylm(V::from(((pedal)).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-(side).clone() * 0.05))), V::from(0.018), V::from(0.018), V::from(0.10), V::from(((iron)).clone()), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(8));
+		let mut pedal_mat: V = V::from((if (side).clone() < 0.0 { V::from(self.MATS.idx(V::from("wood_pedal_r"))) } else { V::from(self.MATS.idx(V::from("wood_pedal_l"))) }));
 		let mut strap_mat: V = V::from((if side < 0.0 { V::from(self.MATS.idx(V::from("leather_bike_strap_r"))) } else { V::from(self.MATS.idx(V::from("leather_bike_strap_l"))) }));
-		self.boxm(V::from((pedal).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.01), gd_f32(0))), V::from(Vector3::new(gd_f32(0.20), gd_f32(0.035), gd_f32(0.12))), V::from((pedal_mat).clone()), V::from(Vector3::ZERO));
-		self.boxm(V::from((pedal).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.035), gd_f32(0))), V::from(Vector3::new(gd_f32(0.20), gd_f32(0.02), gd_f32(0.05))), V::from((strap_mat).clone()), V::from(Vector3::ZERO));
+		self.boxm(V::from((pedal).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.01), gd_f32(0))), V::from(Vector3::new(gd_f32(0.20), gd_f32(0.035), gd_f32(0.12))), V::from(pedal_mat), V::from(Vector3::ZERO));
+		self.boxm(V::from((pedal).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.035), gd_f32(0))), V::from(Vector3::new(gd_f32(0.20), gd_f32(0.02), gd_f32(0.05))), V::from(strap_mat), V::from(Vector3::ZERO));
 		self.pedal_nodes.callm("append", vec![V::from((pedal).clone())]);
 	}
 	// winch drum on the track side, belt-driven from the chainring
 	let mut drum_c: V = V::from(V::from(Vector3::new(gd_f32(0.05), gd_f32(0.58), gd_f32(-0.68))));
 	for mut sz in gd_iter(V::from(V::array(vec![V::from(-0.92), V::from(-0.44)]))) {
-		self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.30), gd_f32(0.10), gd_f32((sz).clone()))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((sz).clone() + 0.68)))), V::from(0.04), V::from((wood).clone()), V::from((12i64).clone()));
-		self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(0.40), gd_f32(0.10), gd_f32((sz).clone()))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(sz + 0.68)))), V::from(0.04), V::from((wood).clone()), V::from((12i64).clone()));
+		self.beam(V::from((root).clone()), V::from(Vector3::new(gd_f32(-0.30), gd_f32(0.10), gd_f32((sz).clone()))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(((sz)).clone() + 0.68)))), V::from(0.04), V::from((wood).clone()), V::from(12i64));
+		self.beam(V::from(((root)).clone()), V::from(Vector3::new(gd_f32(0.40), gd_f32(0.10), gd_f32((sz).clone()))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((sz).clone() + 0.68)))), V::from(0.04), V::from(((wood)).clone()), V::from(12i64));
 	}
 	self.drum_node = V::from(V::new_class("Node3D"));
-	self.drum_node = self.drum_node.set_prop("position", V::from((drum_c).clone()));
+	self.drum_node = self.drum_node.set_prop("position", V::from(((drum_c)).clone()));
 	root.callm("add_child", vec![V::from((self.drum_node).clone())]);
 	self.cylm(V::from((self.drum_node).clone()), V::from(Vector3::ZERO), V::from(0.27), V::from(0.27), V::from(0.36), V::from(self.MATS.idx(V::from("wood_drum"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(18));
 	for mut fz in gd_iter(V::from(V::array(vec![V::from(-0.20), V::from(0.20)]))) {
-		self.cylm(V::from((self.drum_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((fz).clone()))), V::from(0.34), V::from(0.34), V::from(0.045), V::from((if fz < 0.0 { V::from(self.MATS.idx(V::from("iron_flange_a"))) } else { V::from(self.MATS.idx(V::from("iron_flange_b"))) })), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(22));
+		self.cylm(V::from((self.drum_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32((fz).clone()))), V::from(0.34), V::from(0.34), V::from(0.045), V::from((if ((fz)).clone() < 0.0 { V::from(self.MATS.idx(V::from("iron_flange_a"))) } else { V::from(self.MATS.idx(V::from("iron_flange_b"))) })), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(22));
 	}
 	for mut i in gd_iter((gd_i64(0)..gd_i64(4))) {
 		let mut wrap: V = V::from(V::new_class("MeshInstance3D"));
@@ -1043,10 +1068,10 @@ impl Main {
 		wtm = wtm.set_prop("rings", V::from(24));
 		wtm = wtm.set_prop("ring_segments", V::from(8));
 		wtm = wtm.set_prop("material", V::from(self.MATS.idx(V::from("rope_drum"))));
-		wrap = wrap.set_prop("mesh", V::from((wtm).clone()));
-		wrap = wrap.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-0.12 + float(V::from((i).clone())) * 0.08)))));
+		wrap = wrap.set_prop("mesh", V::from(wtm));
+		wrap = wrap.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-0.12 + float(V::from(i)) * 0.08)))));
 		wrap = wrap.set_prop("rotation", V::from(wrap.prop("rotation").set_prop("x", V::from(std::f64::consts::PI / 2.0))));
-		self.drum_node.callm("add_child", vec![V::from((wrap).clone())]);
+		self.drum_node.callm("add_child", vec![V::from(wrap)]);
 	}
 	// belt runs: chainring -> drum, both pulleys in the same plane (z=-0.50)
 	// a second ring on the crank axle extension carries the belt
@@ -1057,39 +1082,38 @@ impl Main {
 	brtm = brtm.set_prop("rings", V::from(24));
 	brtm = brtm.set_prop("ring_segments", V::from(8));
 	brtm = brtm.set_prop("material", V::from(self.MATS.idx(V::from("bronze_dark"))));
-	belt_ring = belt_ring.set_prop("mesh", V::from((brtm).clone()));
+	belt_ring = belt_ring.set_prop("mesh", V::from(brtm));
 	belt_ring = belt_ring.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-0.50)))));
 	belt_ring = belt_ring.set_prop("rotation", V::from(belt_ring.prop("rotation").set_prop("x", V::from(std::f64::consts::PI / 2.0))));
-	self.crank_node.callm("add_child", vec![V::from((belt_ring).clone())]);
+	self.crank_node.callm("add_child", vec![V::from(belt_ring)]);
 	self.cylm(V::from((self.crank_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(-0.32))), V::from(0.032), V::from(0.032), V::from(0.42), V::from((iron).clone()), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(10));
 	self._chain_run(V::from((root).clone()), V::from((crank).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.185), gd_f32(-0.50)))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.30), gd_f32(0.18)))));
-	self._chain_run(V::from((root).clone()), V::from(crank + V::from(Vector3::new(gd_f32(0), gd_f32(-0.185), gd_f32(-0.50)))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(-0.30), gd_f32(0.18)))));
+	self._chain_run(V::from(((root)).clone()), V::from((crank).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(-0.185), gd_f32(-0.50)))), V::from((drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(-0.30), gd_f32(0.18)))));
 	// haul cable: drum -> pulley post at the platform corner -> lift-base housing
-	let mut drum_top: V = V::from(BIKE_POS() + drum_c + V::from(Vector3::new(gd_f32(0), gd_f32(0.30), gd_f32(0))));
+	let mut drum_top: V = V::from(BIKE_POS() + (drum_c).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.30), gd_f32(0))));
 	let mut pulley_top: V = V::from(V::from(Vector3::new(gd_f32(11.85), gd_f32(PLATFORM_Y() + 1.10), gd_f32(1.95))));
 	let mut housing_top: V = V::from(V::from(Vector3::new(gd_f32(18.2), gd_f32(1.30), gd_f32(-1.8))));
-	self._chain_run(V::from((unsafe { &mut *__sp }).to_gd()), V::from((drum_top).clone()), V::from((pulley_top).clone()));
-	self._chain_run(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pulley_top).clone()), V::from((housing_top).clone()));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.85), gd_f32(PLATFORM_Y() + 0.55), gd_f32(1.95))), V::from(0.06), V::from(0.08), V::from(1.1), V::from((wood).clone()), V::from(Vector3::ZERO), V::from((12i64).clone()));
-	self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.85), gd_f32(PLATFORM_Y() + 0.95), gd_f32(1.95))), V::from(Vector3::new(gd_f32(11.35), gd_f32(PLATFORM_Y() + 0.05), gd_f32(2.45))), V::from(0.035), V::from((wood).clone()), V::from((12i64).clone()));
-	self._wheel(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pulley_top).clone()), V::from(0.17), V::from(self.MATS.idx(V::from("iron_pulley"))), V::from(self.MATS.idx(V::from("bronze_dark"))));
+	self._chain_run(V::from(self.to_gd()), V::from(drum_top), V::from((pulley_top).clone()));
+	self._chain_run(V::from(self.to_gd()), V::from(((pulley_top)).clone()), V::from((housing_top).clone()));
+	self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.85), gd_f32(PLATFORM_Y() + 0.55), gd_f32(1.95))), V::from(0.06), V::from(0.08), V::from(1.1), V::from(((wood)).clone()), V::from(Vector3::ZERO), V::from(12i64));
+	self.beam(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.85), gd_f32(PLATFORM_Y() + 0.95), gd_f32(1.95))), V::from(Vector3::new(gd_f32(11.35), gd_f32(PLATFORM_Y() + 0.05), gd_f32(2.45))), V::from(0.035), V::from((wood).clone()), V::from(12i64));
+	self._wheel(V::from(self.to_gd()), V::from((pulley_top).clone()), V::from(0.17), V::from(self.MATS.idx(V::from("iron_pulley"))), V::from(self.MATS.idx(V::from("bronze_dark"))));
 	// lift-base sprocket housing beside the track
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(18.2), gd_f32(0.55), gd_f32(-1.8))), V::from(Vector3::new(gd_f32(1.15), gd_f32(1.1), gd_f32(1.15))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(18.2), gd_f32(1.16), gd_f32(-1.8))), V::from(Vector3::new(gd_f32(1.3), gd_f32(0.12), gd_f32(1.3))), V::from((wood).clone()), V::from(Vector3::ZERO));
-	self._wheel(V::from((unsafe { &mut *__sp }).to_gd()), V::from(housing_top + V::from(Vector3::new(gd_f32(0), gd_f32(0.05), gd_f32(0)))), V::from(0.24), V::from(self.MATS.idx(V::from("iron_sprocket"))), V::from(self.MATS.idx(V::from("bronze_dark"))));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(18.2), gd_f32(0.55), gd_f32(-1.8))), V::from(Vector3::new(gd_f32(1.15), gd_f32(1.1), gd_f32(1.15))), V::from(self.MATS.idx(V::from("stone"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(18.2), gd_f32(1.16), gd_f32(-1.8))), V::from(Vector3::new(gd_f32(1.3), gd_f32(0.12), gd_f32(1.3))), V::from((wood).clone()), V::from(Vector3::ZERO));
+	self._wheel(V::from(self.to_gd()), V::from(((housing_top)).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.05), gd_f32(0)))), V::from(0.24), V::from(self.MATS.idx(V::from("iron_sprocket"))), V::from(self.MATS.idx(V::from("bronze_dark"))));
 	self._lantern_post(V::from(Vector3::new(gd_f32(9.78), gd_f32(PLATFORM_Y()), gd_f32(4.05))), V::from(2.3), V::nil());
-	self._merge_subtree(V::from((self.crank_node).clone()), V::from((self.pedal_nodes).clone()));
-	self._merge_subtree(V::from((self.drum_node).clone()), V::nil());
+	self._merge_subtree(V::from((self.crank_node).clone()), V::from((self.pedal_nodes).clone()), V::from(true), V::from(90.0), V::from(true), V::from(true));
+	self._merge_subtree(V::from((self.drum_node).clone()), V::from(V::array(vec![])), V::from(true), V::from(90.0), V::from(true), V::from(true));
 	for mut pedal in gd_iter(V::from((self.pedal_nodes).clone())) {
-		self._merge_subtree(V::from((pedal).clone()), V::nil());
+		self._merge_subtree(V::from(pedal), V::from(V::array(vec![])), V::from(true), V::from(90.0), V::from(true), V::from(true));
 	}
 	// player avatar (staff uniform + cap), shown only while pedalling
-	self.avatar = V::from((unsafe { &mut *__sp })._make_person(V::from(Color::from_rgb(gd_f32(0.22), gd_f32(0.64), gd_f32(0.60))), V::from(Color::from_rgb(gd_f32(0.46), gd_f32(0.36), gd_f32(0.26))), V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.74), gd_f32(0.58))), V::from(Color::from_rgb(gd_f32(0.14), gd_f32(0.11), gd_f32(0.09))), V::from(2), V::from(1.0)));
-	V((unsafe { &mut *__sp }).base_mut().call("add_child", &[V::from((self.avatar).clone().idx(V::from("node"))).0]));
-	self._attach_seasonal_outfit(V::from((self.avatar).clone()), V::from(0), V::from((true).clone()));
-	self.avatar = self.avatar.set_idx(V::from("node"), V::from(self.avatar.idx(V::from("node")).set_prop("visible", V::from((false).clone()))));
+	self.avatar = V::from(self._make_person(V::from(Color::from_rgb(gd_f32(0.22), gd_f32(0.64), gd_f32(0.60))), V::from(Color::from_rgb(gd_f32(0.46), gd_f32(0.36), gd_f32(0.26))), V::from(Color::from_rgb(gd_f32(0.94), gd_f32(0.74), gd_f32(0.58))), V::from(Color::from_rgb(gd_f32(0.14), gd_f32(0.11), gd_f32(0.09))), V::from(2), V::from(1.0)));
+	V(self.base_mut().call("add_child", &[V::from((unsafe { &mut *__sp }).avatar.idx(V::from("node"))).0]));
+	self._attach_seasonal_outfit(V::from((self.avatar).clone()), V::from(0), V::from(true));
+	self.avatar = self.avatar.set_idx(V::from("node"), V::from(self.avatar.idx(V::from("node")).set_prop("visible", V::from(false))));
 	self._pose_avatar();
-	
 ;V::nil()
 }
 	pub fn _ik2(&mut self, mut l1: V, mut l2: V, mut ty: V, mut tz: V, mut bend_forward: V) -> V {
@@ -1199,13 +1223,13 @@ impl Main {
 	// motor unit beside the winch bicycle (shown once motorisation is bought)
 	self.motor_node = V::from(V::new_class("Node3D"));
 	self.motor_node = self.motor_node.set_prop("position", V::from(V::from(Vector3::new(gd_f32(11.05), gd_f32(PLATFORM_Y()), gd_f32(4.55)))));
-	V((unsafe { &mut *__sp }).base_mut().call("add_child", &[V::from((self.motor_node).clone()).0]));
+	{ let __c = (self.motor_node).clone(); V(self.base_mut().call("add_child", &[V::from(__c).0])); }
 	self.boxm(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.10), gd_f32(0))), V::from(Vector3::new(gd_f32(1.15), gd_f32(0.20), gd_f32(0.85))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
 	self.boxm(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.42), gd_f32(0))), V::from(Vector3::new(gd_f32(0.95), gd_f32(0.48), gd_f32(0.70))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 	// motor casing: teal machinery paint (PaintedMetal 011 gentle
 	// wear + oil streaks pooling low, batch 41); fins/base stay
 	// rusted steel, terminal box stays rubber
-	let mut motor_body: V = V::from(self.cylm(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(-0.08), gd_f32(0.78), gd_f32(0))), V::from(0.30), V::from(0.30), V::from(0.78), V::from((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.13), gd_f32(0.38), gd_f32(0.40))), V::from(0.42), V::from(0.19), V::from((false).clone()), V::from(1.0), PLATFORM_Y() + 0.40, V::from(0.55), V::nil(), V::nil(), V::nil(), V::nil())), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(20)));
+	let mut motor_body: V = V::from(self.cylm(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(-0.08), gd_f32(0.78), gd_f32(0))), V::from(0.30), V::from(0.30), V::from(0.78), V::from((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.13), gd_f32(0.38), gd_f32(0.40))), V::from(0.42), V::from(0.19), V::from(false), V::from(1.0), PLATFORM_Y() + 0.40, V::from(0.55), V::nil(), V::nil(), V::nil(), V::nil())), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(20)));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(5))) {
 		let mut fin: V = V::from(self.cylm(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(-0.38 + i * 0.15), gd_f32(0.78), gd_f32(0))), V::from(0.345), V::from(0.345), V::from(0.045), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(20)));
 		fin = fin.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
@@ -1213,42 +1237,42 @@ impl Main {
 	self.boxm(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(-0.08), gd_f32(1.16), gd_f32(0))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.16), gd_f32(0.30))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
 	self._wheel(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.78), gd_f32(0))), V::from(0.30), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(self.MATS.idx(V::from("bronze_dark"))));
 	self.label3d(V::from((self.motor_node).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.52), gd_f32(0.30))), V::from("モーター"), V::from(64), V::from(Color::from_rgb(gd_f32(0.98), gd_f32(0.90), gd_f32(0.62))), V::nil(), V::nil());
-	self._chain_run(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.55), gd_f32(PLATFORM_Y() + 0.95), gd_f32(4.55))), V::from(BIKE_POS() + V::from(Vector3::new(gd_f32(0.05), gd_f32(0.92), gd_f32(-0.68)))));
-	self.motor_node = self.motor_node.set_prop("visible", V::from((false).clone()));
-	self._merge_subtree(V::from((self.motor_node).clone()), V::nil());
+	self._chain_run(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.55), gd_f32(PLATFORM_Y() + 0.95), gd_f32(4.55))), V::from(BIKE_POS() + V::from(Vector3::new(gd_f32(0.05), gd_f32(0.92), gd_f32(-0.68)))));
+	self.motor_node = self.motor_node.set_prop("visible", V::from(false));
+	self._merge_subtree(V::from((self.motor_node).clone()), V::from(V::array(vec![])), V::from(true), V::from(0.0), V::from(true), V::from(false));
 	// ride-photo camera on a tripod by the drop, with a flash unit
 	let mut cam_pos: V = V::from(V::from(Vector3::new(gd_f32(6.1), gd_f32(0), gd_f32(-18.9))));
 	for mut leg_a in gd_iter(V::from(V::array(vec![V::from(0.0), V::from(2.1), V::from(4.2)]))) {
-		self.beam(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(cos(V::from((leg_a).clone())) * 0.55), gd_f32(0.02), gd_f32(sin(V::from((leg_a).clone())) * 0.55)))), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.45), gd_f32(0)))), V::from(0.035), V::from(self.MATS.idx(V::from("steel_dark"))), V::from((12i64).clone()));
+		self.beam(V::from(self.to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(cos(V::from((leg_a).clone())) * 0.55), gd_f32(0.02), gd_f32(sin(V::from(leg_a)) * 0.55)))), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.45), gd_f32(0)))), V::from(0.035), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(12i64));
 	}
-	let mut cam_body: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.62), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.34), gd_f32(0.55))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO)));
+	let mut cam_body: V = V::from(self.boxm(V::from(self.to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.62), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.34), gd_f32(0.55))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO)));
 	cam_body.callm("look_at_from_position", vec![V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.62), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(9.5), gd_f32(2.6), gd_f32(-21.8)))), V::from(V::from(Vector3::UP))]);
-	let mut lens: V = V::from(self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0.16), gd_f32(1.62), gd_f32(-0.20)))), V::from(0.11), V::from(0.13), V::from(0.22), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.6), gd_f32(0), gd_f32(-0.5))), V::from(16)));
+	let mut lens: V = V::from(self.cylm(V::from(self.to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0.16), gd_f32(1.62), gd_f32(-0.20)))), V::from(0.11), V::from(0.13), V::from(0.22), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.6), gd_f32(0), gd_f32(-0.5))), V::from(16)));
 	lens = lens.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
-	let mut flash_box: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.16), gd_f32(0.10))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO)));
+	let mut flash_box: V = V::from(self.boxm(V::from(self.to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.16), gd_f32(0.10))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO)));
 	flash_box.callm("look_at_from_position", vec![V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.95), gd_f32(0)))), V::from(V::from(Vector3::new(gd_f32(9.5), gd_f32(2.6), gd_f32(-21.8)))), V::from(V::from(Vector3::UP))]);
 	self.photo_flash = V::from(V::new_class("OmniLight3D"));
 	self.photo_flash = self.photo_flash.set_prop("position", V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(0.4), gd_f32(2.1), gd_f32(-0.5)))));
 	self.photo_flash = self.photo_flash.set_prop("light_color", V::from(V::from(Color::from_rgb(gd_f32(1.0), gd_f32(0.98), gd_f32(0.92)))));
 	self.photo_flash = self.photo_flash.set_prop("light_energy", V::from(0.0));
 	self.photo_flash = self.photo_flash.set_prop("omni_range", V::from(16.0));
-	V((unsafe { &mut *__sp }).base_mut().call("add_child", &[V::from((self.photo_flash).clone()).0]));
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(-0.85), gd_f32(1.05), gd_f32(0.55)))), V::from(1.05), V::from(0.52), V::from(0.5), V::from((true).clone()));
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(cam_pos + V::from(Vector3::new(gd_f32(-0.80), gd_f32(1.05), gd_f32(0.62)))), V::from("写真"), V::from("PHOTO"), V::from(0.34), V::from(0.5), V::nil(), V::from(""), V::from(0.85), V::from(0.4));
+	{ let __c = (self.photo_flash).clone(); V(self.base_mut().call("add_child", &[V::from(__c).0])); }
+	self._sign_board(V::from(self.to_gd()), V::from((cam_pos).clone() + V::from(Vector3::new(gd_f32(-0.85), gd_f32(1.05), gd_f32(0.55)))), V::from(1.05), V::from(0.52), V::from(0.5), V::from(true));
+	self._sign_text(V::from(self.to_gd()), V::from(cam_pos + V::from(Vector3::new(gd_f32(-0.80), gd_f32(1.05), gd_f32(0.62)))), V::from("写真"), V::from("PHOTO"), V::from(0.34), V::from(0.5), V::nil(), V::from(""), V::from(0.85), V::from(0.4));
 	// priority-pass lane sign + gold carpet at the queue entrance
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(11.85), gd_f32(0.035), gd_f32(20.6))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.05), gd_f32(3.6))), V::from((unsafe { &mut *__sp })._flag_cloth_mat(V::from(Color::from_rgb(gd_f32(1.02), gd_f32(0.60), gd_f32(0.23))), V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.55), gd_f32(0.22))), V::from(0.71), V::nil(), V::nil())), V::from(Vector3::ZERO));
-	self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(14.35), gd_f32(1.05), gd_f32(19.6))), V::from(0.055), V::from(0.07), V::from(2.1), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from((12i64).clone()));
-	self._add_post_base(V::from(Vector3::new(gd_f32(14.35), gd_f32(0), gd_f32(19.6))), V::from((false).clone()), V::nil());
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(14.35), gd_f32(2.45), gd_f32(19.6))), V::from(1.85), V::from(0.68), V::nil(), V::nil());
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(14.35), gd_f32(2.45), gd_f32(19.70))), V::from("優先パス"), V::from("PRIORITY PASS"), V::from(0.44), V::from(0.0), V::nil(), V::from(""), V::from(1.6), V::from(0.54));
-	self._sign_chains(V::from((unsafe { &mut *__sp }).to_gd()), V::from(3.05), V::from(Vector3::new(gd_f32(14.35), gd_f32(2.80), gd_f32(19.6))), V::from(0.70));
+	self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(11.85), gd_f32(0.035), gd_f32(20.6))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.05), gd_f32(3.6))), V::from((unsafe { &mut *__sp })._flag_cloth_mat(V::from(Color::from_rgb(gd_f32(1.02), gd_f32(0.60), gd_f32(0.23))), V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.55), gd_f32(0.22))), V::from(0.71), V::nil(), V::nil())), V::from(Vector3::ZERO));
+	self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(14.35), gd_f32(1.05), gd_f32(19.6))), V::from(0.055), V::from(0.07), V::from(2.1), V::from(self.MATS.idx(V::from("bark_sign_post_snow"))), V::from(Vector3::ZERO), V::from(12i64));
+	self._add_post_base(V::from(Vector3::new(gd_f32(14.35), gd_f32(0), gd_f32(19.6))), V::from(false), V::nil());
+	self._sign_board(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(14.35), gd_f32(2.45), gd_f32(19.6))), V::from(1.85), V::from(0.68), V::nil(), V::nil());
+	self._sign_text(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(14.35), gd_f32(2.45), gd_f32(19.70))), V::from("優先パス"), V::from("PRIORITY PASS"), V::from(0.44), V::from(0.0), V::nil(), V::from(""), V::from(1.6), V::from(0.54));
+	self._sign_chains(V::from(self.to_gd()), V::from(3.05), V::from(Vector3::new(gd_f32(14.35), gd_f32(2.80), gd_f32(19.6))), V::from(0.70));
 	// merchandise display in front of the expedition shop: goods table,
 	// ride-photo board and a live price sign
 	let mut gt: V = V::from(V::from(Vector3::new(gd_f32(-14.15), gd_f32(0), gd_f32(17.9))));
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((gt).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.78), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.85), gd_f32(0.09), gd_f32(2.5))), V::from(self.MATS.idx(V::from("wood_counter"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from((gt).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.78), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.85), gd_f32(0.09), gd_f32(2.5))), V::from(self.MATS.idx(V::from("wood_counter"))), V::from(Vector3::ZERO));
 	for mut lx in gd_iter(V::from(V::array(vec![V::from(-0.32), V::from(0.32)]))) {
 		for mut lz in gd_iter(V::from(V::array(vec![V::from(-1.1), V::from(1.1)]))) {
-			self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((gt).clone() + V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(0.38), gd_f32(lz)))), V::from(Vector3::new(gd_f32(0.09), gd_f32(0.76), gd_f32(0.09))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+			self.boxm(V::from(self.to_gd()), V::from((gt).clone() + V::from(Vector3::new(gd_f32((lx).clone()), gd_f32(0.38), gd_f32(lz)))), V::from(Vector3::new(gd_f32(0.09), gd_f32(0.76), gd_f32(0.09))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
 		}
 	}
 	let mut goods_cols: V = V::from(V::array(vec![V::from(V::from(Color::from_rgb(gd_f32(0.74), gd_f32(0.36), gd_f32(0.26)))), V::from(V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.52), gd_f32(0.62)))), V::from(V::from(Color::from_rgb(gd_f32(0.86), gd_f32(0.68), gd_f32(0.28)))), V::from(V::from(Color::from_rgb(gd_f32(0.44), gd_f32(0.62), gd_f32(0.36)))), V::from(V::from(Color::from_rgb(gd_f32(0.62), gd_f32(0.40), gd_f32(0.56)))), V::from(V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.84), gd_f32(0.76))))]));
@@ -1256,29 +1280,29 @@ impl Main {
 		let mut gx2: V = V::from(gt.prop("x") - 0.22 + float(V::from((i).clone() % 2)) * 0.44);
 		let mut gz2: V = V::from(gt.prop("z") - 1.05 + float(V::from((i).clone() / 2)) * 0.42);
 		if (i).clone() % 3 == 0 {
-			self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((gx2).clone()), gd_f32(1.02), gd_f32((gz2).clone()))), V::from(0.17), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from((i).clone() % 6)))), V::from(Vector3::new(gd_f32(1), gd_f32(0.9), gd_f32(1))));
-			self.spherem(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((gx2).clone()), gd_f32(1.22), gd_f32((gz2).clone()))), V::from(0.11), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from(((i).clone() + 2) % 6)))), V::from(Vector3::ZERO));
+			self.spherem(V::from(self.to_gd()), V::from(Vector3::new(gd_f32((gx2).clone()), gd_f32(1.02), gd_f32((gz2).clone()))), V::from(0.17), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from((i).clone() % 6)))), V::from(Vector3::new(gd_f32(1), gd_f32(0.9), gd_f32(1))));
+			self.spherem(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(gx2), gd_f32(1.22), gd_f32(gz2))), V::from(0.11), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from((i + 2) % 6)))), V::from(Vector3::ZERO));
 		} else if (i).clone() % 3 == 1 {
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32((gx2).clone()), gd_f32(1.00), gd_f32((gz2).clone()))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.36), gd_f32(0.30))), V::from((unsafe { &mut *__sp })._goods_box_mat(goods_cols.idx(V::from((i).clone() % 6)))), V::from(Vector3::ZERO));
-	} else {
-		self.cylm(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(gx2), gd_f32(1.02), gd_f32(gz2))), V::from(0.12), V::from(0.14), V::from(0.40), V::from((unsafe { &mut *__sp })._can_mat(goods_cols.idx(V::from(i % 6)))), V::from(Vector3::ZERO), V::from(14));
+			self.boxm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(gx2), gd_f32(1.00), gd_f32(gz2))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.36), gd_f32(0.30))), V::from((unsafe { &mut *__sp })._goods_box_mat(goods_cols.idx(V::from(i % 6)))), V::from(Vector3::ZERO));
+		} else {
+			self.cylm(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(gx2), gd_f32(1.02), gd_f32(gz2))), V::from(0.12), V::from(0.14), V::from(0.40), V::from((unsafe { &mut *__sp })._can_mat(goods_cols.idx(V::from(i % 6)))), V::from(Vector3::ZERO), V::from(14));
+		}
 	}
 	let mut pb: V = V::from(V::from(Vector3::new(gd_f32(-14.15), gd_f32(0), gd_f32(13.55))));
 	for mut lz in gd_iter(V::from(V::array(vec![V::from(-0.95), V::from(0.95)]))) {
-		self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(lz)))), V::from(Vector3::new(gd_f32(0.10), gd_f32(1.7), gd_f32(0.10))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
+		self.boxm(V::from(self.to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(0.85), gd_f32(lz)))), V::from(Vector3::new(gd_f32(0.10), gd_f32(1.7), gd_f32(0.10))), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(Vector3::ZERO));
 	}
-	self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.42), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.08), gd_f32(1.35), gd_f32(2.15))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(self.to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0), gd_f32(1.42), gd_f32(0)))), V::from(Vector3::new(gd_f32(0.08), gd_f32(1.35), gd_f32(2.15))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
 	for mut r in gd_iter((gd_i64(0)..gd_i64(3))) {
 		for mut c in gd_iter((gd_i64(0)..gd_i64(4))) {
-			let mut card: V = V::from(self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0.07), gd_f32(1.82 - (r).clone() * 0.42), gd_f32(-0.78 + (c).clone() * 0.52)))), V::from(Vector3::new(gd_f32(0.03), gd_f32(0.34), gd_f32(0.42))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO)));
+			let mut card: V = V::from(self.boxm(V::from(self.to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0.07), gd_f32(1.82 - (r).clone() * 0.42), gd_f32(-0.78 + (c).clone() * 0.52)))), V::from(Vector3::new(gd_f32(0.03), gd_f32(0.34), gd_f32(0.42))), V::from(self.MATS.idx(V::from("white_paint"))), V::from(Vector3::ZERO)));
 			card = card.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
-			self.boxm(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0.09), gd_f32(1.86 - (r).clone() * 0.42), gd_f32(-0.78 + (c).clone() * 0.52)))), V::from(Vector3::new(gd_f32(0.02), gd_f32(0.20), gd_f32(0.32))), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from(((r).clone() * 4 + c) % 6)))), V::from(Vector3::ZERO));
+			self.boxm(V::from(self.to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0.09), gd_f32(1.86 - (r).clone() * 0.42), gd_f32(-0.78 + (c).clone() * 0.52)))), V::from(Vector3::new(gd_f32(0.02), gd_f32(0.20), gd_f32(0.32))), V::from((unsafe { &mut *__sp })._goods_plastic_mat(goods_cols.idx(V::from(((r).clone() * 4 + c) % 6)))), V::from(Vector3::ZERO));
 		}
 	}
-	self._sign_board(V::from((unsafe { &mut *__sp }).to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0.05), gd_f32(2.42), gd_f32(0)))), V::from(1.7), V::from(0.58), V::from(std::f64::consts::PI / 2.0), V::from((true).clone()));
-	self._sign_text(V::from((unsafe { &mut *__sp }).to_gd()), V::from(pb + V::from(Vector3::new(gd_f32(0.16), gd_f32(2.42), gd_f32(0)))), V::from("ライド写真"), V::from("RIDE PHOTO"), V::from(0.36), V::from(std::f64::consts::PI / 2.0), V::nil(), V::from(""), V::from(1.45), V::from(0.44));
-	self.shop_price_label = V::from((unsafe { &mut *__sp }).label3d(V::from((unsafe { &mut *__sp }).to_gd()), V::from(Vector3::new(gd_f32(-13.75), gd_f32(2.25), gd_f32(15.8))), V::from(""), V::from(56), V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.93), gd_f32(0.72))), V::from(std::f64::consts::PI / 2.0), V::from(3.4)));
-	}
+	self._sign_board(V::from(self.to_gd()), V::from((pb).clone() + V::from(Vector3::new(gd_f32(0.05), gd_f32(2.42), gd_f32(0)))), V::from(1.7), V::from(0.58), V::from(std::f64::consts::PI / 2.0), V::from(true));
+	self._sign_text(V::from(self.to_gd()), V::from(pb + V::from(Vector3::new(gd_f32(0.16), gd_f32(2.42), gd_f32(0)))), V::from("ライド写真"), V::from("RIDE PHOTO"), V::from(0.36), V::from(std::f64::consts::PI / 2.0), V::nil(), V::from(""), V::from(1.45), V::from(0.44));
+	self.shop_price_label = V::from(self.label3d(V::from(self.to_gd()), V::from(Vector3::new(gd_f32(-13.75), gd_f32(2.25), gd_f32(15.8))), V::from(""), V::from(56), V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.93), gd_f32(0.72))), V::from(std::f64::consts::PI / 2.0), V::from(3.4)));
 	
 ;V::nil()
 }
@@ -1431,16 +1455,16 @@ impl Main {
 	// staff assignments only change on hire/fire, so cache per frame
 	let mut frame: V = V::from(V::singleton("Engine").callm("get_process_frames", vec![]));
 	if frame != self._staff_stars_frame {
-		self._staff_stars_frame = V::from((frame).clone());
+		self._staff_stars_frame = V::from(frame);
 		self._staff_stars_cache.callm("clear", vec![]);
 	}
 	if gd_truthy(self._staff_stars_cache.callm("has", vec![V::from((post).clone())])) {
-		return V::from(int(V::from(self._staff_stars_cache.idx(V::from((post).clone())))));
+		return V::from(int(V::from(self._staff_stars_cache.idx(V::from(post)))));
 	}
 	let mut st: V = V::from(self._staff_at(V::from((post).clone())));
 	let mut stars: V = V::from((if !st.callm("is_empty", vec![]) { V::from(int(V::from(st.idx(V::from("stars"))))) } else { V::from(0) }));
-	self._staff_stars_cache = self._staff_stars_cache.set_idx(V::from((post).clone()), V::from((stars).clone()));
-	return V::from((stars).clone());
+	self._staff_stars_cache = self._staff_stars_cache.set_idx(V::from(post), V::from((stars).clone()));
+	return V::from(stars);
 		V::nil()
 	
 ;V::nil()
@@ -1481,19 +1505,19 @@ impl Main {
 		let mut accent: V = V::from(self._person_mat(V::from("cloth"), V::from(accents.idx(V::from((look).clone() % accents.callm("size", vec![])))), V::from((look).clone() + 320), V::nil()));
 		let mut cap_mat: V = V::from(self._person_mat(V::from("cloth"), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.44), gd_f32(0.42))), V::from((look).clone() + 300), V::nil()));
 		// uniform cap with an accent band + neck scarf: no two staff alike
-		let mut cap_y: V = V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(1.80) } else { V::from(1.905) }));
-		self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32((cap_y).clone()), gd_f32(0))), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(0.135) } else { V::from(0.165) })), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(0.155) } else { V::from(0.185) })), V::from(0.11), V::from((cap_mat).clone()), V::from(Vector3::ZERO), V::from(16));
-		self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32((cap_y).clone() - 0.043), gd_f32(0))), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(0.158) } else { V::from(0.188) })), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(0.162) } else { V::from(0.192) })), V::from(0.035), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(16));
-		self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(cap_y - 0.06), gd_f32((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(0.20) } else { V::from(0.24) })))), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from((false).clone())])) { V::from(Vector3::new(gd_f32(0.23), gd_f32(0.03), gd_f32(0.16))) } else { V::from(Vector3::new(gd_f32(0.27), gd_f32(0.03), gd_f32(0.19))) })), V::from((cap_mat).clone()), V::from(Vector3::ZERO));
+		let mut cap_y: V = V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(1.80) } else { V::from(1.905) }));
+		self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32((cap_y).clone()), gd_f32(0))), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(0.135) } else { V::from(0.165) })), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(0.155) } else { V::from(0.185) })), V::from(0.11), V::from((cap_mat).clone()), V::from(Vector3::ZERO), V::from(16));
+		self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32((cap_y).clone() - 0.043), gd_f32(0))), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(0.158) } else { V::from(0.188) })), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(0.162) } else { V::from(0.192) })), V::from(0.035), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(16));
+		self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(cap_y - 0.06), gd_f32((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(0.20) } else { V::from(0.24) })))), V::from((if gd_truthy(person.callm("get", vec![V::from("quat"), V::from(false)])) { V::from(Vector3::new(gd_f32(0.23), gd_f32(0.03), gd_f32(0.16))) } else { V::from(Vector3::new(gd_f32(0.27), gd_f32(0.03), gd_f32(0.19))) })), V::from(cap_mat), V::from(Vector3::ZERO));
 		let mut scarf: V = V::from(self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.52), gd_f32(0))), V::from(0.115), V::from(0.135), V::from(0.10), V::from((accent).clone()), V::from(Vector3::ZERO), V::from(14)));
 		scarf = scarf.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
 		self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.10), gd_f32(1.30), gd_f32(0.20))), V::from(Vector3::new(gd_f32(0.11), gd_f32(0.07), gd_f32(0.03))), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO));
 		// post prop
 		{ let __m: V = V::from((post).clone()); if __m == V::from("guide") { 
-				self.beam(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.75), gd_f32(0.10))), V::from(Vector3::new(gd_f32(0.40), gd_f32(1.95), gd_f32(0.14))), V::from(0.02), V::from(self.MATS.idx(V::from("wood_dark"))), V::from((12i64).clone()));
-				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.56), gd_f32(1.82), gd_f32(0.14))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.24), gd_f32(0.03))), V::from((accent).clone()), V::from(Vector3::ZERO));
+				self.beam(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.75), gd_f32(0.10))), V::from(Vector3::new(gd_f32(0.40), gd_f32(1.95), gd_f32(0.14))), V::from(0.02), V::from(self.MATS.idx(V::from("wood_dark"))), V::from(12i64));
+				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.56), gd_f32(1.82), gd_f32(0.14))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.24), gd_f32(0.03))), V::from(accent), V::from(Vector3::ZERO));
  } else if __m == V::from("cleaning") { 
-				self.beam(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.30), gd_f32(1.25), gd_f32(0.22))), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.10), gd_f32(0.48))), V::from(0.025), V::from(self.MATS.idx(V::from("wood"))), V::from((12i64).clone()));
+				self.beam(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.30), gd_f32(1.25), gd_f32(0.22))), V::from(Vector3::new(gd_f32(0.52), gd_f32(0.10), gd_f32(0.48))), V::from(0.025), V::from(self.MATS.idx(V::from("wood"))), V::from(12i64));
 				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.54), gd_f32(0.09), gd_f32(0.50))), V::from(Vector3::new(gd_f32(0.10), gd_f32(0.18), gd_f32(0.34))), V::from(self.MATS.idx(V::from("thatch"))), V::from(Vector3::ZERO));
  } else if __m == V::from("complaint") { 
 				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(-0.30), gd_f32(1.02), gd_f32(0.24))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.42), gd_f32(0.04))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
@@ -1501,7 +1525,7 @@ impl Main {
  } else if __m == V::from("shop") { 
 				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(1.02), gd_f32(0.205))), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.72), gd_f32(0.04))), V::from((unsafe { &mut *__sp })._person_mat(V::from("cloth"), V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.82), gd_f32(0.68))), (look).clone() + 340, V::nil())), V::from(Vector3::ZERO));
  } else if __m == V::from("maintenance") { 
-				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.22), gd_f32(0.18))), V::from(Vector3::new(gd_f32(0.46), gd_f32(0.30), gd_f32(0.26))), V::from((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.68), gd_f32(0.26), gd_f32(0.20))), V::from(0.5), float(V::from((look).clone())), V::from((true).clone()), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil())), V::from(Vector3::ZERO));
+				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.22), gd_f32(0.18))), V::from(Vector3::new(gd_f32(0.46), gd_f32(0.30), gd_f32(0.26))), V::from((unsafe { &mut *__sp })._paint_gentle_mat(V::from(Color::from_rgb(gd_f32(0.68), gd_f32(0.26), gd_f32(0.20))), V::from(0.5), float(V::from((look).clone())), V::from(true), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil())), V::from(Vector3::ZERO));
 				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.42), gd_f32(0.42), gd_f32(0.18))), V::from(Vector3::new(gd_f32(0.30), gd_f32(0.06), gd_f32(0.08))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
  } else if __m == V::from("operator") { 
 				self.boxm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.34), gd_f32(1.18), gd_f32(0.22))), V::from(Vector3::new(gd_f32(0.10), gd_f32(0.16), gd_f32(0.10))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
@@ -1511,21 +1535,21 @@ impl Main {
 		if gd_truthy(person.callm("has", vec![V::from("model")])) {
 			merge_exclude.callm("append", vec![V::from(person.idx(V::from("model")))]);
 		}
-		self._merge_subtree(V::from((stand).clone()), V::from((merge_exclude).clone()));
-		self._attach_seasonal_outfit(V::from((person).clone()), V::from((look).clone()), V::from((true).clone()));
-		let mut def: V = V::from(STAFF_POST_POS().callm("get", vec![V::from((post).clone()), V::from(STAFF_POST_POS().idx(V::from("")))]));
+		self._merge_subtree(V::from(stand), V::from(merge_exclude), V::from(true), V::from(0.0), V::from(true), V::from(false));
+		self._attach_seasonal_outfit(V::from((person).clone()), V::from((look).clone()), V::from(true));
+		let mut def: V = V::from(STAFF_POST_POS().callm("get", vec![V::from(post), V::from(STAFF_POST_POS().idx(V::from("")))]));
 		let mut base_pos: V = V::from(def.idx(V::from(0)));
 		let mut rot_y: V = V::from(def.idx(V::from(1)));
 		let mut side: V = V::from(V::from(Vector3::new(gd_f32(cos(V::from((rot_y).clone()))), gd_f32(0), gd_f32(-sin(V::from((rot_y).clone()))))));
-		let mut pos: V = V::from(base_pos + side * float(V::from((nth).clone())) * 0.9);
+		let mut pos: V = V::from(base_pos + side * float(V::from(nth)) * 0.9);
 		person = person.set_idx(V::from("node"), V::from(person.idx(V::from("node")).set_prop("global_position", V::from((pos).clone()))));
 		person = person.set_idx(V::from("node"), V::from(person.idx(V::from("node")).set_prop("rotation", V::from(V::from(Vector3::new(gd_f32(0), gd_f32((rot_y).clone()), gd_f32(0)))))));
 		self._pose_neutral(V::from((person).clone()));
 		st = st.set_idx(V::from("node"), V::from(person.idx(V::from("node"))));
-		st = st.set_idx(V::from("person"), V::from((person).clone()));
-		st = st.set_idx(V::from("base_pos"), V::from((pos).clone()));
-		st = st.set_idx(V::from("base_rot_y"), V::from((rot_y).clone()));
-		st = st.set_idx(V::from("bob"), V::from(float(V::from((look).clone())) * 1.37));
+		st = st.set_idx(V::from("person"), V::from(person));
+		st = st.set_idx(V::from("base_pos"), V::from(pos));
+		st = st.set_idx(V::from("base_rot_y"), V::from(rot_y));
+		st = st.set_idx(V::from("bob"), V::from(float(V::from(look)) * 1.37));
 	}
 	
 ;V::nil()
@@ -1700,7 +1724,17 @@ impl Main {
 	let __sp = self as *mut Self;
 	// Batch 2: keep the actual frame as the ride photo. Captured from
 	// the current view at the flash moment, downscaled to 640px wide.
-	if (self.shot_mode).clone() > 0 || gd_truthy((self.movie_mode).clone()) {
+	if self.shot_mode > 0 || gd_truthy((self.movie_mode).clone()) {
+		return V::nil();
+	}
+	if gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web")])) || gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("android")])) {
+		// blackout fix: viewport get_image() readback on WebGL can
+		// stall / lose the drawing context right after the drop.
+		// Web/Android get a generated souvenir illustration instead
+		// (flash, sale, display and saving all work as before);
+		// desktop keeps the real captured frame.
+		self.last_photo_tex = V::from(V::class_call("ImageTexture", "create_from_image", vec![V::from(self._make_souvenir_photo(V::from((slot).clone())))]));
+		self.last_photo_slot = V::from(((slot)).clone());
 		return V::nil();
 	}
 	let mut img: V = V::from(V(self.base_mut().call("get_viewport", &[])).callm("get_texture", vec![]).callm("get_image", vec![]));
@@ -1710,8 +1744,8 @@ impl Main {
 	if img.callm("get_width", vec![]) > 640 {
 		img.callm("resize", vec![V::from(640), V::from(int(V::from(640.0 * float(img.callm("get_height", vec![])) / float(img.callm("get_width", vec![])))))]);
 	}
-	self.last_photo_tex = V::from(V::class_call("ImageTexture", "create_from_image", vec![V::from((img).clone())]));
-	self.last_photo_slot = V::from((slot).clone());
+	self.last_photo_tex = V::from(V::class_call("ImageTexture", "create_from_image", vec![V::from(img)]));
+	self.last_photo_slot = V::from(slot);
 	
 ;V::nil()
 }
@@ -1974,26 +2008,26 @@ impl Main {
 	pub fn _train2_start_alight(&mut self) -> V {
 	let __sp = self as *mut Self;
 	for mut b in gd_iter(V::from((self.train2_bars).clone())) {
-		self._reset_bar(V::from((b).clone()), V::nil());
+		self._reset_bar(V::from(b), V::nil());
 	}
 	let mut sat: V = V::from(self._ride_satisfaction(V::from((self.train2_riders).clone()), V::from(0), V::from(0.0), V::from((self.train2_priority_count).clone()), V::nil()));
-	self._award_ride(V::from((self.train2_riders).clone()), V::from((sat).clone()), V::nil());
+	self._award_ride(V::from((self.train2_riders).clone()), V::from(sat), V::nil());
 	self._plan_after_ride(V::from((self.train2_riders).clone()), V::from(0));
 	self._merch_roll(V::from((self.train2_riders).clone()), V::from((self.train2_photo_taken).clone()), V::nil());
 	self._maybe_post_ride_reviews(V::from((self.train2_riders).clone()), V::from(0));
-	self.gate_target_alight = V::from(1.0);
+	self.gate_target = V::from(1.0);
 	self.train2_dwell = V::from("alight");
 	self.train2_timer = V::from(0.0);
 	for mut p in gd_iter(V::from((self.train2_riders).clone())) {
 		let mut sx: V = V::from(self._seat_world_x(V::from(int(V::from(p.idx(V::from("seat")))))));
 		p.idx(V::from("node")).callm("reparent", vec![V::from(self.to_gd())]);
-		p = p.set_idx(V::from("stand"), V::from(p.idx(V::from("stand")).set_prop("visible", V::from((true).clone()))));
-		p = p.set_idx(V::from("sit"), V::from(p.idx(V::from("sit")).set_prop("visible", V::from((false).clone()))));
+		p = p.set_idx(V::from("stand"), V::from(p.idx(V::from("stand")).set_prop("visible", V::from(true))));
+		p = p.set_idx(V::from("sit"), V::from(p.idx(V::from("sit")).set_prop("visible", V::from(false))));
 		p = p.set_idx(V::from("node"), V::from(p.idx(V::from("node")).set_prop("global_position", V::from(V::from(Vector3::new(gd_f32(sx), gd_f32(PLATFORM_Y()), gd_f32(-0.98)))))));
 		p = p.set_idx(V::from("node"), V::from(p.idx(V::from("node")).set_prop("rotation", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(std::f64::consts::PI), gd_f32(0)))))));
 		p = p.set_idx(V::from("phase"), V::from("walk"));
-		p = p.set_idx(V::from("dest"), V::from(self._after_dest(V::from((p).clone()))));
-		p = p.set_idx(V::from("wp"), V::from(self._exit_waypoints(V::from((p).clone()))));
+		p = p.set_idx(V::from("dest"), V::from(self._after_dest(V::from(p.clone()))));
+		p = p.set_idx(V::from("wp"), V::from(self._exit_waypoints(V::from(p.clone()))));
 	}
 	
 ;V::nil()
@@ -2012,38 +2046,38 @@ impl Main {
 }
 	pub fn _update_train2(&mut self, mut delta: V) -> V {
 	let __sp = self as *mut Self;
-	if ((((((((!(self.up_second_train).clone())))))))).clone() {
+	if !(self.up_second_train).clone() {
 		return V::nil();
 	}
-	if (self.train2_dwell).clone() != "" {
+	if self.train2_dwell != "" {
 		self.train2_timer += delta;
 		{ let __m: V = V::from((self.train2_dwell).clone()); if __m == V::from("alight") { 
-				// circulating guests stay in the park; the gate only needs
-				// everyone off the train and through the alighting gate
-				let mut gone: V = V::from((true).clone());
+				// circulating guests stay in the park; boarding only
+				// needs everyone off the train and clear of the notch
+				let mut gone: V = V::from(true);
 				for mut p in gd_iter(V::from((self.train2_riders).clone())) {
 					if p.idx(V::from("phase")) != "gone" && p.idx(V::from("node")).prop("global_position").prop("z") > -2.75 {
-						gone = V::from((false).clone());
+						gone = V::from(false);
 					}
 				}
-				if gd_truthy(gone) || (self.train2_timer).clone() > 16.0 {
-					self.gate_target_alight = V::from(0.0);
+				if gd_truthy(gone) || self.train2_timer > 16.0 {
 					self.train2_riders = V::from(V::array(vec![]));
-					if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue).clone().callm("is_empty", vec![]) {
+					if self.phase == V::from(1i64) && !self.queue.callm("is_empty", vec![]) {
 						self._train2_start_board();
 					} else {
-					self.train2_dwell = V::from("wait");
-					self.train2_timer = V::from(0.0);
+						self.gate_target = V::from(0.0);
+						self.train2_dwell = V::from("wait");
+						self.train2_timer = V::from(0.0);
 					}
 				}
  } else if __m == V::from("board") { 
-			let mut seated: V = V::from(!(self.train2_riders).clone().callm("is_empty", vec![]));
+			let mut seated: V = V::from(!self.train2_riders.callm("is_empty", vec![]));
 			for mut p in gd_iter(V::from((self.train2_riders).clone())) {
 				if p.idx(V::from("phase")) != "seated" {
-					seated = V::from((false).clone());
+					seated = V::from(false);
 				}
 			}
-			if gd_truthy(seated) || (self.train2_timer).clone() > 20.0 {
+			if gd_truthy(seated) || self.train2_timer > 20.0 {
 				self.gate_target = V::from(0.0);
 				self._roll_unlatch(V::from((self.train2_bars).clone()), V::from((self.train2_riders).clone()));
 				self._schedule_empty_bars(V::from((self.train2_bars).clone()), V::nil());
@@ -2051,50 +2085,50 @@ impl Main {
 				self.train2_timer = V::from(0.0);
 			}
  } else if __m == V::from("bar") { 
-			if (self.train2_timer).clone() >= 0.32 {
+			if self.train2_timer >= 0.32 {
 				self.train2_timer = V::from(0.0);
 				let mut next_idx: V = V::from(-1);
 				for mut i in gd_iter(V::from(self._active_bar_indices(V::from((self.train2_bars).clone())))) {
-					if !(self.train2_bars).clone().idx(V::from((i).clone())).idx(V::from("checked")) && gd_truthy(self.train2_bars.idx(V::from((i).clone())).idx(V::from("lowered"))) {
+					if !self.train2_bars.idx(V::from((i).clone())).idx(V::from("checked")) && gd_truthy(self.train2_bars.idx(V::from((i).clone())).idx(V::from("lowered"))) {
 						next_idx = V::from((i).clone());
 						break;
 					}
 				}
 				if next_idx >= 0 {
-					let mut b: V = V::from(self.train2_bars.idx(V::from((next_idx).clone())));
-					b = b.set_idx(V::from("checked"), V::from((true).clone()));
+					let mut b: V = V::from(self.train2_bars.idx(V::from(next_idx)));
+					b = b.set_idx(V::from("checked"), V::from(true));
 					b = b.set_idx(V::from("tug"), V::from(0.22));
-					if gd_truthy(b.callm("get", vec![V::from("unlatched"), V::from((false).clone())])) {
-						self._fix_unlatched(V::from((b).clone()), V::from((true).clone()));
+					if gd_truthy(b.callm("get", vec![V::from("unlatched"), V::from(false)])) {
+						self._fix_unlatched(V::from((b).clone()), V::from(true));
 					}
-					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("albedo_color", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
+					b = (b).clone().set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("albedo_color", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 					b = b.set_idx(V::from("lamp_mat"), V::from(b.idx(V::from("lamp_mat")).set_prop("emission", V::from(V::from(Color::from_rgb(gd_f32(0.25), gd_f32(0.85), gd_f32(0.35)))))));
 				} else if self._bars_done(V::from((self.train2_bars).clone())) >= self._capacity() {
-				// staff operation passes the signal step too
-				self.train2_dwell = V::from("signal");
-				self.train2_timer = V::from(0.0);
-				self._play_sfx(V::from("signal_buzzer"), V::from(-11.0), V::nil());
-				self._play_sfx(V::from("announce"), V::from(-12.0), V::nil());
+					// staff operation passes the signal step too
+					self.train2_dwell = V::from("signal");
+					self.train2_timer = V::from(0.0);
+					self._play_sfx(V::from("signal_buzzer"), V::from(-11.0), V::nil());
+					self._play_sfx(V::from("announce"), V::from(-12.0), V::nil());
 				}
 			}
  } else if __m == V::from("signal") { 
-			if (self.train2_timer).clone() >= 0.9 {
+			if self.train2_timer >= 0.9 {
 				self._train2_dispatch();
 			}
  } else if __m == V::from("wait") { 
-			if (self.phase).clone() == V::from((1i64).clone()) && !(self.queue).clone().callm("is_empty", vec![]) {
+			if self.phase == V::from(1i64) && !self.queue.callm("is_empty", vec![]) {
 				self._train2_start_board();
-			} else if gd_truthy((self.closing).clone()) || (self.phase).clone() != V::from((1i64).clone()) || gd_truthy(((self.state).clone() == V::from((7i64).clone()) && self._dist_ahead(V::from((self.train_s).clone()), V::from((self.train2_s).clone())) < 30.0)) {
-			// clear the station for the main train
-			self.train2_dwell = V::from("");
-			self.train2_v = V::from(0.5);
+			} else if gd_truthy((self.closing).clone()) || self.phase != V::from(1i64) || gd_truthy((self.state == V::from(7i64) && self._dist_ahead(V::from((self.train_s).clone()), V::from((self.train2_s).clone())) < 30.0)) {
+				// clear the station for the main train
+				self.train2_dwell = V::from("");
+				self.train2_v = V::from(0.5);
 			}
 		 } }
 		return V::nil();
 	}
 	// running: follow the main train under block working, stop at the station
-	let mut lift_a: V = V::from(fmod(V::from((((((((((self.lift_start_s).clone() - (self.station_s).clone())))))))).clone() + (self.track_length).clone()), V::from((self.track_length).clone())));
-	let mut lift_b: V = V::from(fmod(V::from((((((((((self.lift_top_s).clone() - (self.station_s).clone())))))))).clone() + (self.track_length).clone()), V::from((self.track_length).clone())));
+	let mut lift_a: V = V::from(fmod(V::from((self.lift_start_s).clone() - (self.station_s).clone() + (self.track_length).clone()), V::from((self.track_length).clone())));
+	let mut lift_b: V = V::from(fmod(V::from((self.lift_top_s).clone() - (self.station_s).clone() + (self.track_length).clone()), V::from((self.track_length).clone())));
 	let mut travelled2: V = V::from(self._dist_ahead(V::from((self.station_s).clone()), V::from((self.train2_s).clone())));
 	let mut target_v: V = V::from(0.0);
 	if travelled2 > lift_a && travelled2 < lift_b {
@@ -2106,37 +2140,36 @@ impl Main {
 		target_v = V::from(sqrt(V::from(maxf(V::from(9.0), 2.0 * 9.8 * 0.55 * (self._lift_top_y(V::from(0)) + 0.2 - h) + 9.0))) * self._speed_factor());
 	}
 	let mut dist_station: V = V::from(self._dist_ahead(V::from((self.train2_s).clone()), V::from((self.station_s).clone())));
-	let mut want_stop: V = V::from((self.phase).clone() == V::from((1i64).clone()) && (!(self.train2_riders).clone().callm("is_empty", vec![]) || ((((((((!(self.closing).clone())))))))).clone()));
-	if gd_truthy((want_stop).clone()) && dist_station < 20.0 && travelled2 > lift_b {
-		target_v = V::from(minf(V::from((target_v).clone()), V::from(maxf(V::from(0.0), ((dist_station).clone() - 0.15) * 0.38))));
-	} else if travelled2 > lift_b {
-		target_v = V::from(self._span_speed_adjust(V::from(0), V::from((self.train2_s).clone()), V::from((target_v).clone())));
+	let mut want_stop: V = V::from(self.phase == V::from(1i64) && (!self.train2_riders.callm("is_empty", vec![]) || !(self.closing).clone()));
+	if gd_truthy((want_stop).clone()) && dist_station < 20.0 && (travelled2).clone() > (lift_b).clone() {
+		target_v = V::from(minf(V::from(target_v), V::from(maxf(V::from(0.0), ((dist_station).clone() - 0.15) * 0.38))));
+	} else if (travelled2).clone() > (lift_b).clone() {
+		target_v = V::from(self._span_speed_adjust(V::from(0), V::from((self.train2_s).clone()), V::from(target_v)));
 	}
-	self.train2_v = V::from(move_toward(V::from((self.train2_v).clone()), V::from((target_v).clone()), V::from(delta.clone() * 2.6)));
+	self.train2_v = V::from(move_toward(V::from((self.train2_v).clone()), V::from(target_v), V::from((delta).clone() * 2.6)));
 	let mut gap: V = V::from(self._dist_ahead(V::from((self.train2_s).clone()), V::from((self.train_s).clone())));
 	if gap < self._gap_min() + 7.0 {
-		self.train2_v = V::from(minf(V::from((self.train2_v).clone()), V::from(maxf(V::from(0.0), (gap - (unsafe { &mut *__sp })._gap_min()) * 0.45))));
+		self.train2_v = V::from(minf(V::from((self.train2_v).clone()), V::from(maxf(V::from(0.0), (gap - self._gap_min()) * 0.45))));
 	}
-	if gd_truthy(want_stop) && dist_station < 0.4 && travelled2 > lift_b && (self.train2_v).clone() < 0.45 {
+	if gd_truthy((want_stop).clone()) && (dist_station).clone() < 0.4 && (travelled2).clone() > (lift_b).clone() && self.train2_v < 0.45 {
 		self.train2_s = V::from((self.station_s).clone());
 		self.train2_v = V::from(0.0);
 		self._place_train(V::from((self.train2_cars).clone()), V::from((self.train2_s).clone()));
-		if !(self.train2_riders).clone().callm("is_empty", vec![]) {
+		if !self.train2_riders.callm("is_empty", vec![]) {
 			self._train2_start_alight();
-		} else if !(self.queue).clone().callm("is_empty", vec![]) {
-		self._train2_start_board();
-	} else {
-		self.train2_dwell = V::from("wait");
-		self.train2_timer = V::from(0.0);
+		} else if !self.queue.callm("is_empty", vec![]) {
+			self._train2_start_board();
+		} else {
+			self.train2_dwell = V::from("wait");
+			self.train2_timer = V::from(0.0);
+		}
+		return V::nil();
 	}
-	// gd-restore: return belongs inside station-stop branch
-	return V::nil();
+	if !(self.train2_photo_taken).clone() && !self.train2_riders.callm("is_empty", vec![]) && travelled2 > (self.track_length).clone() * 0.52 && travelled2 < (self.track_length).clone() * 0.62 {
+		self.train2_photo_taken = V::from(true);
+		self._fire_photo_flash(V::from(0));
 	}
-	if !(self.train2_photo_taken).clone() && !(self.train2_riders).clone().callm("is_empty", vec![]) && travelled2 > (self.track_length).clone() * 0.52 && travelled2 < (self.track_length).clone() * 0.62 {
-	self.train2_photo_taken = V::from((true).clone());
-	self._fire_photo_flash(V::from(0));
-	}
-	self.train2_s = V::from(fmod(V::from((self.train2_s).clone() + (self.train2_v).clone() * delta.clone()), V::from((self.track_length).clone())));
+	self.train2_s = V::from(fmod(V::from((self.train2_s).clone() + (self.train2_v).clone() * (delta).clone()), V::from((self.track_length).clone())));
 	self._place_train(V::from((self.train2_cars).clone()), V::from((self.train2_s).clone()));
 	
 ;V::nil()
@@ -2152,7 +2185,7 @@ impl Main {
 	
 ;V::nil()
 }
-	pub fn _build_car_body(&mut self, mut car: V, mut ci: V, mut slot: V, mut paint: V) -> V {
+	pub fn _build_car_body(&mut self, mut car: V, mut ci: V, mut slot: V, mut paint: V, mut paint2: V) -> V {
 	let __sp = self as *mut Self;
 	// Rebuildable body under `car` (bars/passengers live on the car
 	// node itself, so swapping prefab level can restyle the body).
@@ -2161,9 +2194,10 @@ impl Main {
 	// forward (-z). Side walls have a real cut-out notch on BOTH
 	// sides at the seat row: board from one side, alight the other.
 	// The notch sill top is flush with the platform floor.
-	let mut photo: V = V::from(self._car_variant(V::from((slot).clone())) == "photo");
+	let mut accent_m: V = V::from((if gd_truthy((paint2).clone()) { V::from(((paint2)).clone()) } else { V::from((paint).clone()) }));
+	let mut photo: V = V::from(self._car_variant(V::from(slot)) == "photo");
 	let mut body_m: V = V::from((if gd_truthy((photo).clone()) { V::from(self.MATS.idx(V::from("steel"))) } else { V::from(self.MATS.idx(V::from("wood"))) }));
-	let mut trim_m: V = V::from((if gd_truthy((photo).clone()) { V::from(self.MATS.idx(V::from("steel_dark"))) } else { V::from(self.MATS.idx(V::from("wood_dark"))) }));
+	let mut trim_m: V = V::from((if gd_truthy(((photo)).clone()) { V::from(self.MATS.idx(V::from("steel_dark"))) } else { V::from(self.MATS.idx(V::from("wood_dark"))) }));
 	let mut seat_m: V = V::from((if gd_truthy((photo).clone()) { V::from(self.MATS.idx(V::from("leather_seat_dark"))) } else { V::from(self.MATS.idx(V::from("leather_seat"))) }));
 	let mut back_m: V = V::from((if gd_truthy((photo).clone()) { V::from(self.MATS.idx(V::from("leather_back_dark"))) } else { V::from(self.MATS.idx(V::from("leather_back"))) }));
 	let mut sill: V = V::from(CAR_NOTCH_SILL_Y());
@@ -2173,10 +2207,10 @@ impl Main {
 	// down to the platform-flush sill
 	let mut wall_bot: V = V::from(0.04);
 	let mut wall_h: V = V::from((top_y).clone() - (wall_bot).clone());
-	let mut wall_cy: V = V::from(((top_y).clone() + wall_bot) * 0.5);
+	let mut wall_cy: V = V::from((((top_y)).clone() + ((wall_bot)).clone()) * 0.5);
 	// chassis + underframe (below the notch sill, between the bogies)
 	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.34), gd_f32(0))), V::from(Vector3::new(gd_f32(1.30), gd_f32(0.28), gd_f32(2.02))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.16), gd_f32(0))), V::from(Vector3::new(gd_f32(1.02), gd_f32(0.10), gd_f32(1.66))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
+	self.boxm(V::from(((car)).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.16), gd_f32(0))), V::from(Vector3::new(gd_f32(1.02), gd_f32(0.10), gd_f32(1.66))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
 	// threshold plate across the notch, top flush with platform floor
 	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32((sill).clone() - 0.03), gd_f32(CAR_NOTCH_Z()))), V::from(Vector3::new(gd_f32(1.56), gd_f32(0.06), gd_f32(CAR_NOTCH_HALF() * 2.0))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 	// yellow edge stripes on both threshold lips (platform side)
@@ -2185,7 +2219,7 @@ impl Main {
 	}
 	// interior step up from the threshold to the seat floor
 	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.02), gd_f32(CAR_NOTCH_Z()))), V::from(Vector3::new(gd_f32(1.28), gd_f32(0.08), gd_f32(0.66))), V::from((trim_m).clone()), V::from(Vector3::ZERO));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.34), gd_f32(0.10))), V::from(Vector3::new(gd_f32(1.28), gd_f32(0.07), gd_f32(0.90))), V::from((trim_m).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.34), gd_f32(0.10))), V::from(Vector3::new(gd_f32(1.28), gd_f32(0.07), gd_f32(0.90))), V::from(((trim_m)).clone()), V::from(Vector3::ZERO));
 	// side walls: front + rear panels only, notch cut out between them
 	let mut segs: V = V::from(V::array(vec![V::from(V::array(vec![V::from(-1.08), V::from(CAR_NOTCH_Z() - CAR_NOTCH_HALF())])), V::from(V::array(vec![V::from(CAR_NOTCH_Z() + CAR_NOTCH_HALF()), V::from(1.08)]))]));
 	for mut sx in gd_iter(V::from(V::array(vec![V::from(-0.73), V::from(0.73)]))) {
@@ -2193,52 +2227,54 @@ impl Main {
 			let mut z0: V = V::from(seg.idx(V::from(0)));
 			let mut z1: V = V::from(seg.idx(V::from(1)));
 			let mut len_z: V = V::from((z1).clone() - (z0).clone());
-			let mut cz: V = V::from(((z0).clone() + z1) * 0.5);
-			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32((wall_cy).clone()), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.07), gd_f32((wall_h).clone()), gd_f32((len_z).clone()))), V::from((body_m).clone()), V::from(Vector3::ZERO));
+			let mut cz: V = V::from((((z0)).clone() + ((z1)).clone()) * 0.5);
+			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(((sx)).clone()), gd_f32((wall_cy).clone()), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.07), gd_f32((wall_h).clone()), gd_f32((len_z).clone()))), V::from((body_m).clone()), V::from(Vector3::ZERO));
 			// top rail + painted stripe + iron bands (segment-local)
-			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32((top_y).clone() + 0.03), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.10), gd_f32(0.07), gd_f32((len_z).clone()))), V::from((trim_m).clone()), V::from(Vector3::ZERO));
-			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.03), gd_f32(0.74), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.04), gd_f32(0.12), gd_f32((len_z).clone()))), V::from((paint).clone()), V::from(Vector3::ZERO));
+			self.boxm(V::from(((car)).clone()), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32((top_y).clone() + 0.03), gd_f32(((cz)).clone()))), V::from(Vector3::new(gd_f32(0.10), gd_f32(0.07), gd_f32(((len_z)).clone()))), V::from((trim_m).clone()), V::from(Vector3::ZERO));
+			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.03), gd_f32(0.74), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.04), gd_f32(0.12), gd_f32((len_z).clone()))), V::from(((paint)).clone()), V::from(Vector3::ZERO));
 			for mut by in gd_iter(V::from(V::array(vec![V::from(0.14), V::from(0.52)]))) {
 				self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.03), gd_f32((by).clone()), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.045), gd_f32(0.07), gd_f32((len_z).clone()))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
-				let mut nr: V = V::from(int(V::from((len_z).clone() / 0.26)));
+				let mut nr: V = V::from(int(V::from(((len_z)).clone() / 0.26)));
 				for mut ri in gd_range(vec![V::from(nr + 1)]) {
-					self.spherem(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.06), gd_f32((by).clone()), gd_f32((z0).clone() + 0.10 + float(V::from((ri).clone())) * 0.26))), V::from(0.028), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::ZERO));
+					self.spherem(V::from(((car)).clone()), V::from(Vector3::new(gd_f32(((sx)).clone() * 1.06), gd_f32(((by)).clone()), gd_f32((z0).clone() + 0.10 + float(V::from(ri)) * 0.26))), V::from(0.028), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::ZERO));
 				}
 			}
 			if !(photo).clone() {
 				// vertical timber planks on the trolley panels
-				let mut np: V = V::from(int(V::from((len_z).clone() / 0.30)));
+				let mut np: V = V::from(int(V::from(len_z / 0.30)));
 				for mut pi in gd_range(vec![V::from(np + 1)]) {
-					self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.02), gd_f32((wall_cy).clone()), gd_f32((z0).clone() + 0.14 + float(V::from((pi).clone())) * 0.30))), V::from(Vector3::new(gd_f32(0.035), gd_f32((wall_h).clone() * 0.92), gd_f32(0.24))), V::from((if pi % 2 == 0 { V::from(self.MATS.idx(V::from("wood"))) } else { V::from(self.MATS.idx(V::from("wood_dark"))) })), V::from(Vector3::ZERO));
+					self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.02), gd_f32((wall_cy).clone()), gd_f32((z0).clone() + 0.14 + float(V::from((pi).clone())) * 0.30))), V::from(Vector3::new(gd_f32(0.035), gd_f32((wall_h).clone() * 0.92), gd_f32(0.24))), V::from((if ((pi)).clone() % 2 == 0 { V::from(self.MATS.idx(V::from("wood"))) } else { V::from(self.MATS.idx(V::from("wood_dark"))) })), V::from(Vector3::ZERO));
 				}
 			}
-			// photo car: wood-look inset panel low on the steel side
-			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.02), gd_f32(0.22), gd_f32(cz))), V::from(Vector3::new(gd_f32(0.035), gd_f32(0.42), gd_f32(len_z * 0.82))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+			else {
+				// photo car: wood-look inset panel low on the steel side
+				self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(((sx)).clone() * 1.02), gd_f32(0.22), gd_f32((cz).clone()))), V::from(Vector3::new(gd_f32(0.035), gd_f32(0.42), gd_f32((len_z).clone() * 0.82))), V::from(self.MATS.idx(V::from("wood"))), V::from(Vector3::ZERO));
+			}
 		}
 		// notch edge posts + grab rail over the opening (both sides)
 		for mut ez in gd_iter(V::from(V::array(vec![V::from(CAR_NOTCH_Z() - CAR_NOTCH_HALF()), V::from(CAR_NOTCH_Z() + CAR_NOTCH_HALF())]))) {
-			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32(((top_y).clone() + (sill).clone()) * 0.5), gd_f32(ez))), V::from(0.035), V::from(0.035), V::from((top_y).clone() - (sill).clone()), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(10));
+			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32(((top_y).clone() + ((sill)).clone()) * 0.5), gd_f32(ez))), V::from(0.035), V::from(0.035), V::from(((top_y)).clone() - (sill).clone()), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(10));
 		}
-		self.beam(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32(0.44), gd_f32(CAR_NOTCH_Z() - CAR_NOTCH_HALF()))), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32(0.44), gd_f32(CAR_NOTCH_Z() + CAR_NOTCH_HALF()))), V::from(0.028), V::from(self.MATS.idx(V::from("black"))), V::from((12i64).clone()));
+		self.beam(V::from((car).clone()), V::from(Vector3::new(gd_f32(((sx)).clone()), gd_f32(0.44), gd_f32(CAR_NOTCH_Z() - CAR_NOTCH_HALF()))), V::from(Vector3::new(gd_f32((sx).clone()), gd_f32(0.44), gd_f32(CAR_NOTCH_Z() + CAR_NOTCH_HALF()))), V::from(0.028), V::from(self.MATS.idx(V::from("black"))), V::from(12i64));
 		// gold expedition emblem on the front panel
-		self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(sx * 1.04), gd_f32(0.30), gd_f32(-0.62))), V::from(0.15), V::from(0.15), V::from(0.04), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(20));
+		self.cylm(V::from(((car)).clone()), V::from(Vector3::new(gd_f32((sx).clone() * 1.04), gd_f32(0.30), gd_f32(-0.62))), V::from(0.15), V::from(0.15), V::from(0.04), V::from((accent_m).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(20));
 	}
 	// front wall: low sloped nose (blueprint trolley / photo car alike),
 	// rear wall full height behind the seat back
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.45), gd_f32(-1.09))), V::from(Vector3::new(gd_f32(1.52), gd_f32(0.82), gd_f32(0.07))), V::from((body_m).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.45), gd_f32(-1.09))), V::from(Vector3::new(gd_f32(1.52), gd_f32(0.82), gd_f32(0.07))), V::from(((body_m)).clone()), V::from(Vector3::ZERO));
 	let mut nose: V = V::from(self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.66), gd_f32(-0.94))), V::from(Vector3::new(gd_f32(1.46), gd_f32(0.07), gd_f32(0.52))), V::from((trim_m).clone()), V::from(Vector3::ZERO)));
 	nose = nose.set_prop("rotation", V::from(nose.prop("rotation").set_prop("x", V::from(-0.42))));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(-1.10))), V::from(Vector3::new(gd_f32(1.52), gd_f32(0.12), gd_f32(0.05))), V::from((paint).clone()), V::from(Vector3::ZERO));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(wall_cy), gd_f32(1.09))), V::from(Vector3::new(gd_f32(1.52), gd_f32(wall_h), gd_f32(0.07))), V::from((body_m).clone()), V::from(Vector3::ZERO));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(top_y + 0.03), gd_f32(1.09))), V::from(Vector3::new(gd_f32(1.56), gd_f32(0.07), gd_f32(0.10))), V::from((trim_m).clone()), V::from(Vector3::ZERO));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(1.10))), V::from(Vector3::new(gd_f32(1.52), gd_f32(0.12), gd_f32(0.05))), V::from((paint).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(-1.10))), V::from(Vector3::new(gd_f32(1.52), gd_f32(0.12), gd_f32(0.05))), V::from(((accent_m)).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(((wall_cy)).clone()), gd_f32(1.09))), V::from(Vector3::new(gd_f32(1.52), gd_f32(((wall_h)).clone()), gd_f32(0.07))), V::from((body_m).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32((top_y).clone() + 0.03), gd_f32(1.09))), V::from(Vector3::new(gd_f32(1.56), gd_f32(0.07), gd_f32(0.10))), V::from((trim_m).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(1.10))), V::from(Vector3::new(gd_f32(1.52), gd_f32(0.12), gd_f32(0.05))), V::from((accent_m).clone()), V::from(Vector3::ZERO));
 	if ci == 0 {
 		// timber prow + lantern headlights on the lead car
 		self.spherem(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.42), gd_f32(-1.20))), V::from(0.66), V::from((trim_m).clone()), V::from(Vector3::new(gd_f32(1.02), gd_f32(0.60), gd_f32(0.52))));
 		self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.22), gd_f32(-1.42))), V::from(Vector3::new(gd_f32(0.9), gd_f32(0.20), gd_f32(0.08))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 		for mut hx in gd_iter(V::from(V::array(vec![V::from(-0.44), V::from(0.44)]))) {
 			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((hx).clone()), gd_f32(0.50), gd_f32(-1.40))), V::from(0.11), V::from(0.11), V::from(0.07), V::from(self.MATS.idx(V::from("headlight"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(18));
-			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(hx), gd_f32(0.50), gd_f32(-1.38))), V::from(0.135), V::from(0.135), V::from(0.05), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(18));
+			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(((hx)).clone()), gd_f32(0.50), gd_f32(-1.38))), V::from(0.135), V::from(0.135), V::from(0.05), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(std::f64::consts::PI / 2.0), gd_f32(0), gd_f32(0))), V::from(18));
 		}
 	}
 	if ci == 5 {
@@ -2254,25 +2290,48 @@ impl Main {
 	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.68), gd_f32(0.32))), V::from(Vector3::new(gd_f32(1.28), gd_f32(0.13), gd_f32(0.56))), V::from((seat_m).clone()), V::from(Vector3::ZERO));
 	let mut back: V = V::from(self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.92), gd_f32(0.62))), V::from(Vector3::new(gd_f32(1.28), gd_f32(0.46), gd_f32(0.13))), V::from((back_m).clone()), V::from(Vector3::ZERO)));
 	back = back.set_prop("rotation", V::from(back.prop("rotation").set_prop("x", V::from(0.10))));
-	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.82), gd_f32(0.30))), V::from(Vector3::new(gd_f32(0.07), gd_f32(0.34), gd_f32(0.5))), V::from((seat_m).clone()), V::from(Vector3::ZERO));
+	self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.82), gd_f32(0.30))), V::from(Vector3::new(gd_f32(0.07), gd_f32(0.34), gd_f32(0.5))), V::from(((seat_m)).clone()), V::from(Vector3::ZERO));
 	for mut hx in gd_iter(V::from(SEAT_X())) {
-		self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(hx), gd_f32(1.20), gd_f32(0.66))), V::from(Vector3::new(gd_f32(0.44), gd_f32(0.20), gd_f32(0.10))), V::from((back_m).clone()), V::from(Vector3::ZERO));
+		self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(hx), gd_f32(1.20), gd_f32(0.66))), V::from(Vector3::new(gd_f32(0.44), gd_f32(0.20), gd_f32(0.10))), V::from(((back_m)).clone()), V::from(Vector3::ZERO));
 	}
-	// bogies: frame, axles, flanged wheels. Wheel tread bottom sits
-	// exactly on the rail top (car-local y=0), so the body visibly
-	// rides on the wheels with a gap under the chassis.
+	// Bogies (reset memo item 9, user photo): three-direction wheel
+	// arrangement wrapping each rail tube, per bogie and per side --
+	// road wheels rolling on TOP of the tube, side-friction wheels
+	// (vertical axle) against its INNER side, up-stop wheels under
+	// its UNDERSIDE, all carried in a dark frame that wraps around
+	// the rail. Car-local rail geometry: tube centre x=+-0.45,
+	// y=-0.055, radius 0.055, top y=0 (body/seats/bars unchanged).
 	for mut bz in gd_iter(V::from(V::array(vec![V::from(-0.72), V::from(0.72)]))) {
-		self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.30), gd_f32((bz).clone()))), V::from(Vector3::new(gd_f32(1.05), gd_f32(0.16), gd_f32(0.62))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
-		for mut sx2 in gd_iter(V::from(V::array(vec![V::from(-0.52), V::from(0.52)]))) {
-			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(sx2), gd_f32(0.20), gd_f32((bz).clone()))), V::from(Vector3::new(gd_f32(0.07), gd_f32(0.30), gd_f32(0.58))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+		// top frame under the chassis + cheek plates outside the
+		// rails + bottom bars under the rails (split so the centre
+		// spine / chain channel pass between them)
+		self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.32), gd_f32((bz).clone()))), V::from(Vector3::new(gd_f32(1.02), gd_f32(0.14), gd_f32(0.60))), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::ZERO));
+		for mut sx2 in gd_iter(V::from(V::array(vec![V::from(-0.60), V::from(0.60)]))) {
+			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(sx2), gd_f32(-0.08), gd_f32((bz).clone()))), V::from(Vector3::new(gd_f32(0.06), gd_f32(0.42), gd_f32(0.58))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+		}
+		for mut sx3 in gd_iter(V::from(V::array(vec![V::from(-0.45), V::from(0.45)]))) {
+			self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32(sx3), gd_f32(-0.30), gd_f32((bz).clone()))), V::from(Vector3::new(gd_f32(0.34), gd_f32(0.06), gd_f32(0.52))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 		}
 		for mut wz in gd_iter(V::from(V::array(vec![V::from(-0.20), V::from(0.20)]))) {
-			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.20), gd_f32((bz).clone() + (wz).clone()))), V::from(0.045), V::from(0.045), V::from(0.98), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(10));
+			// road-wheel axle across, up-stop axle stubs per side
+			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.20), gd_f32(((bz)).clone() + (wz).clone()))), V::from(0.04), V::from(0.04), V::from(1.14), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(10));
 			for mut wx in gd_iter(V::from(V::array(vec![V::from(-0.45), V::from(0.45)]))) {
-				// tread (r=0.20, bottom at rail top) + inner flange
-				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32(0.20), gd_f32((bz).clone() + (wz).clone()))), V::from(0.20), V::from(0.20), V::from(0.075), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(24));
-				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((wx).clone() * 0.90), gd_f32(0.20), gd_f32((bz).clone() + (wz).clone()))), V::from(0.235), V::from(0.235), V::from(0.03), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(24));
-				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(wx * 1.09), gd_f32(0.20), gd_f32((bz).clone() + (wz).clone()))), V::from(0.07), V::from(0.07), V::from(0.04), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(14));
+				let mut sgn: V = V::from(signf(V::from((wx).clone())));
+				// road wheel: tread bottom exactly on the tube top
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(((wx)).clone()), gd_f32(0.20), gd_f32((bz).clone() + (wz).clone()))), V::from(0.20), V::from(0.20), V::from(0.09), V::from(self.MATS.idx(V::from("tire"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(24));
+				self.cylm(V::from(((car)).clone()), V::from(Vector3::new(gd_f32((wx).clone() + (sgn).clone() * 0.055), gd_f32(0.20), gd_f32(((bz)).clone() + ((wz)).clone()))), V::from(0.065), V::from(0.065), V::from(0.03), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(14));
+				// up-stop wheel: top exactly under the tube bottom
+				// (y=-0.11), red rim like the photo
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((wx).clone()), gd_f32(-0.24), gd_f32((bz).clone() + (wz).clone()))), V::from(0.13), V::from(0.13), V::from(0.08), V::from(self.MATS.idx(V::from("red_paint"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(20));
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((wx).clone() + ((sgn)).clone() * 0.05), gd_f32(-0.24), gd_f32((bz).clone() + (wz).clone()))), V::from(0.05), V::from(0.05), V::from(0.03), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(12));
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((wx).clone() + (sgn).clone() * 0.10), gd_f32(-0.24), gd_f32((bz).clone() + (wz).clone()))), V::from(0.032), V::from(0.032), V::from(0.14), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(8));
+			}
+			// side-friction wheels: vertical axle, horizontal wheel
+			// whose outer edge touches the tube's inner side
+			// (x=+-0.395); centre one radius inboard of that plane
+			for mut wx2 in gd_iter(V::from(V::array(vec![V::from(-0.295), V::from(0.295)]))) {
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((wx2).clone()), gd_f32(-0.055), gd_f32((bz).clone() + ((wz)).clone()))), V::from(0.10), V::from(0.10), V::from(0.07), V::from(self.MATS.idx(V::from("tire"))), V::from(Vector3::ZERO), V::from(20));
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(((wx2)).clone()), gd_f32(0.02), gd_f32((bz).clone() + (wz).clone()))), V::from(0.028), V::from(0.028), V::from(0.22), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO), V::from(8));
 			}
 		}
 	}
@@ -2290,10 +2349,10 @@ impl Main {
 		let mut root: V = V::from(e.idx(V::from("root")));
 		for mut ch in gd_iter(V::from(root.callm("get_children", vec![]))) {
 			root.callm("remove_child", vec![V::from((ch).clone())]);
-			ch.callm("queue_free", vec![]);
+			((ch)).clone().callm("queue_free", vec![]);
 		}
-		self._build_car_body(V::from((root).clone()), V::from(int(V::from(e.idx(V::from("ci"))))), V::from(int(V::from(e.idx(V::from("slot"))))), V::from(e.idx(V::from("paint"))));
-		self._merge_subtree(V::from((root).clone()), V::nil());
+		self._build_car_body(V::from((root).clone()), V::from(int(V::from(e.idx(V::from("ci"))))), V::from(int(V::from(e.idx(V::from("slot"))))), V::from(e.idx(V::from("paint"))), V::from(e.callm("get", vec![V::from("paint2")])));
+		self._merge_subtree(V::from(((root)).clone()), V::from(V::array(vec![])), V::from(true), V::from(0.0), V::from(true), V::from(false));
 	}
 	
 ;V::nil()
@@ -2301,6 +2360,7 @@ impl Main {
 	pub fn _build_train(&mut self) -> V {
 	let __sp = self as *mut Self;
 	self.car_paint_mats = V::from(V::array(vec![V::from(V::array(vec![])), V::from(V::array(vec![]))]));
+	self.car_paint2_mats = V::from(V::array(vec![V::from(V::array(vec![])), V::from(V::array(vec![]))]));
 	self._build_one_train(V::from((self.cars).clone()), V::from((self.bars).clone()), V::from(0));
 	self._build_one_train(V::from((self.train2_cars).clone()), V::from((self.train2_bars).clone()), V::from(0));
 	
@@ -2312,28 +2372,37 @@ impl Main {
 	// setting recolours the whole train (both trains of coaster 1).
 	// Gentle-wear paint PBR in local space: chips/mottle/orange-peel
 	// ride with the car instead of swimming through a world texture
-	let mut paint: V = V::from(self._paint_gentle_mat(V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))), V::from(0.34), V::from(0.37 + float(V::from((slot).clone())) * 0.29), V::from((true).clone()), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil()));
+	let mut paint: V = V::from(self._paint_gentle_mat(V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))), V::from(0.34), V::from(0.37 + float(V::from(((slot)).clone())) * 0.29), V::from(true), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil()));
 	self.car_paint_mats.idx(V::from((slot).clone())).callm("append", vec![V::from((paint).clone())]);
-	self._mark_live(V::from((paint).clone()));
+	self._mark_live(V::from(((paint)).clone()));
 	// lap-bar pad shell: same paint, but its own material so the
 	// top can hold thin local-space winter snow (batch 59)
 	// without snowing the body stripes; still recolours with the
 	// car colour setting via car_paint_mats. The capsule's
 	// model-space up is +X until merging bakes it into pivot
 	// space (then +Y).
-	let mut pad_paint: V = V::from(self._paint_gentle_mat(V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))), V::from(0.34), V::from(0.54 + float(V::from((slot).clone())) * 0.29), V::from((true).clone()), V::from(0.0), V::from(0.0), V::from(1.1), V::from(0.72), V::from(0.26), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(1.0) } else { V::from(2.0) })), V::from(Vector2::new(gd_f32(4.2), gd_f32(9.9)))));
+	let mut pad_paint: V = V::from(self._paint_gentle_mat(V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))), V::from(0.34), V::from(0.54 + float(V::from((slot).clone())) * 0.29), V::from(true), V::from(0.0), V::from(0.0), V::from(1.1), V::from(0.72), V::from(0.26), V::from((if gd_truthy((self.geometry_merge_enabled).clone()) { V::from(1.0) } else { V::from(2.0) })), V::from(Vector2::new(gd_f32(4.2), gd_f32(9.9)))));
 	self.car_paint_mats.idx(V::from((slot).clone())).callm("append", vec![V::from((pad_paint).clone())]);
-	self._mark_live(V::from((pad_paint).clone()));
+	self._mark_live(V::from(((pad_paint)).clone()));
+	// accent paint for the 2-colour scheme (front/rear stripe + emblem);
+	// -1 in c_car_color2 keeps it equal to the main colour
+	let mut accent_col0: V = V::from((if self.c_car_color2.idx(V::from((slot).clone())) >= 0 { V::from(DECOR_COLORS().idx(V::from(self.c_car_color2.idx(V::from((slot).clone()))))) } else { V::from(CAR_COLORS().idx(V::from(self.c_color.idx(V::from((slot).clone()))))) }));
+	let mut paint2: V = V::from(self._paint_gentle_mat(V::from(accent_col0), V::from(0.34), V::from(0.71 + float(V::from(((slot)).clone())) * 0.29), V::from(true), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil(), V::nil()));
+	if (slot).clone() >= self.car_paint2_mats.callm("size", vec![]) {
+		self.car_paint2_mats.callm("resize", vec![V::from((slot).clone() + 1)]);
+	}
+	self.car_paint2_mats.idx(V::from(((slot)).clone())).callm("append", vec![V::from((paint2).clone())]);
+	self._mark_live(V::from(((paint2)).clone()));
 	for mut ci in gd_iter((gd_i64(0)..gd_i64(6))) {
 		let mut car: V = V::from(V::new_class("Node3D"));
 		V(self.base_mut().call("add_child", &[V::from((car).clone()).0]));
-		car_list.callm("append", vec![V::from((car).clone())]);
+		car_list.callm("append", vec![V::from(((car)).clone())]);
 		let mut car_bar_pivots: V = V::from(V::array(vec![]));
 		let mut body_root: V = V::from(V::new_class("Node3D"));
-		car.callm("add_child", vec![V::from((body_root).clone())]);
-		self.car_body_entries.callm("append", vec![V::from(gd_dict(vec![(V::from(("root")), V::from(((body_root)).clone())), (V::from(("ci")), V::from(((ci)).clone())), (V::from(("slot")), V::from(((slot)).clone())), (V::from(("paint")), V::from(((paint)).clone()))]))]);
-		self._build_car_body(V::from((body_root).clone()), V::from((ci).clone()), V::from((slot).clone()), V::from((paint).clone()));
-		self._merge_subtree(V::from((body_root).clone()), V::nil());
+		(car).clone().callm("add_child", vec![V::from((body_root).clone())]);
+		self.car_body_entries.callm("append", vec![V::from(gd_dict(vec![(V::from(("root")), V::from((((body_root))).clone())), (V::from(("ci")), V::from(((ci)).clone())), (V::from(("slot")), V::from(((slot)).clone())), (V::from(("paint")), V::from(((paint)).clone())), (V::from(("paint2")), V::from(((paint2)).clone()))]))]);
+		self._build_car_body(V::from((body_root).clone()), V::from(((ci)).clone()), V::from((slot).clone()), V::from((paint).clone()), V::from((paint2).clone()));
+		self._merge_subtree(V::from((body_root).clone()), V::from(V::array(vec![])), V::from(true), V::from(0.0), V::from(true), V::from(false));
 		// per-seat ratcheting lap bars + indicator lamps.
 		// Pivot shaft low at the front of the seat base (below the seat
 		// front edge, ahead of the rider's shins); arms rise beside the
@@ -2352,48 +2421,48 @@ impl Main {
 			cap = cap.set_prop("height", V::from(0.72));
 			cap = cap.set_prop("radial_segments", V::from(14));
 			cap = cap.set_prop("material", V::from((pad_paint).clone()));
-			pad = pad.set_prop("mesh", V::from((cap).clone()));
+			pad = pad.set_prop("mesh", V::from(cap));
 			pad = pad.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(0.40), gd_f32(0.46)))));
 			pad = pad.set_prop("rotation", V::from(pad.prop("rotation").set_prop("z", V::from(std::f64::consts::PI / 2.0))));
-			pivot.callm("add_child", vec![V::from((pad).clone())]);
+			((pivot)).clone().callm("add_child", vec![V::from(pad)]);
 			let mut cushion: V = V::from(V::new_class("MeshInstance3D"));
 			let mut ccap: V = V::from(V::new_class("CapsuleMesh"));
 			ccap = ccap.set_prop("radius", V::from(0.075));
 			ccap = ccap.set_prop("height", V::from(0.62));
 			ccap = ccap.set_prop("radial_segments", V::from(12));
 			ccap = ccap.set_prop("material", V::from(self.MATS.idx(V::from("leather_cushion"))));
-			cushion = cushion.set_prop("mesh", V::from((ccap).clone()));
+			cushion = cushion.set_prop("mesh", V::from(ccap));
 			cushion = cushion.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0), gd_f32(0.375), gd_f32(0.505)))));
 			cushion = cushion.set_prop("rotation", V::from(cushion.prop("rotation").set_prop("z", V::from(std::f64::consts::PI / 2.0))));
-			pivot.callm("add_child", vec![V::from((cushion).clone())]);
+			pivot.callm("add_child", vec![V::from(cushion)]);
 			// grab grips on top of the crossbar
 			for mut gx in gd_iter(V::from(V::array(vec![V::from(-0.17), V::from(0.17)]))) {
-				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((gx).clone() - 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(Vector3::new(gd_f32((gx).clone() + 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(0.026), V::from(self.MATS.idx(V::from("steel_dark"))), V::from((12i64).clone()));
-				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((gx).clone() - 0.07), gd_f32(0.43), gd_f32(0.45))), V::from(Vector3::new(gd_f32((gx).clone() - 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(0.02), V::from(self.MATS.idx(V::from("steel_dark"))), V::from((12i64).clone()));
-				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((gx).clone() + 0.07), gd_f32(0.43), gd_f32(0.45))), V::from(Vector3::new(gd_f32(gx + 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(0.02), V::from(self.MATS.idx(V::from("steel_dark"))), V::from((12i64).clone()));
+				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((gx).clone() - 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(Vector3::new(gd_f32(((gx)).clone() + 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(0.026), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(12i64));
+				self.beam(V::from(((pivot)).clone()), V::from(Vector3::new(gd_f32((gx).clone() - 0.07), gd_f32(0.43), gd_f32(0.45))), V::from(Vector3::new(gd_f32((gx).clone() - 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(0.02), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(12i64));
+				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((gx).clone() + 0.07), gd_f32(0.43), gd_f32(0.45))), V::from(Vector3::new(gd_f32((gx).clone() + 0.07), gd_f32(0.475), gd_f32(0.43))), V::from(0.02), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(12i64));
 			}
 			// side arms from the pivot shaft up to the crossbar ends
 			for mut ax in gd_iter(V::from(V::array(vec![V::from(-0.33), V::from(0.33)]))) {
-				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0.0), gd_f32(0.0))), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0.40), gd_f32(0.46))), V::from(0.04), V::from(self.MATS.idx(V::from("steel"))), V::from((12i64).clone()));
-				self.spherem(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0.40), gd_f32(0.46))), V::from(0.055), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+				self.beam(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0.0), gd_f32(0.0))), V::from(Vector3::new(gd_f32(((ax)).clone()), gd_f32(0.40), gd_f32(0.46))), V::from(0.04), V::from(self.MATS.idx(V::from("steel"))), V::from(12i64));
+				self.spherem(V::from(((pivot)).clone()), V::from(Vector3::new(gd_f32((ax).clone()), gd_f32(0.40), gd_f32(0.46))), V::from(0.055), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
 				// ratchet quadrant: teeth on a disc that turns with the bar
 				self.cylm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((ax).clone() * 1.06), gd_f32(0), gd_f32(0))), V::from(0.105), V::from(0.105), V::from(0.035), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(18));
 				for mut ti in gd_iter((gd_i64(0)..gd_i64(9))) {
 					let mut ta: V = V::from(-0.55 + ti * BAR_TOOTH());
-					let mut tooth: V = V::from(self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((ax).clone() * 1.06), gd_f32(cos(V::from((ta).clone())) * 0.115), gd_f32(sin(V::from((ta).clone())) * 0.115))), V::from(Vector3::new(gd_f32(0.038), gd_f32(0.045), gd_f32(0.03))), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::ZERO)));
-					tooth = tooth.set_prop("rotation", V::from(tooth.prop("rotation").set_prop("x", V::from(-ta))));
+					let mut tooth: V = V::from(self.boxm(V::from((pivot).clone()), V::from(Vector3::new(gd_f32((ax).clone() * 1.06), gd_f32(cos(V::from((ta).clone())) * 0.115), gd_f32(sin(V::from(((ta)).clone())) * 0.115))), V::from(Vector3::new(gd_f32(0.038), gd_f32(0.045), gd_f32(0.03))), V::from(self.MATS.idx(V::from("steel"))), V::from(Vector3::ZERO)));
+					tooth = tooth.set_prop("rotation", V::from(tooth.prop("rotation").set_prop("x", V::from(-(ta).clone()))));
 				}
 			}
 			// pivot housings + spring pawls fixed to the car (the pawl drops
 			// into the ratchet teeth, so the bar cannot swing back open)
 			for mut ax2 in gd_iter(V::from(V::array(vec![V::from(-0.35), V::from(0.35)]))) {
-				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() + (ax2).clone()), gd_f32(0.62), gd_f32(-0.22))), V::from(0.075), V::from(0.075), V::from(0.07), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(14));
-				self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() + (ax2).clone()), gd_f32(0.52), gd_f32(-0.22))), V::from(Vector3::new(gd_f32(0.09), gd_f32(0.14), gd_f32(0.16))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
-				let mut pawl: V = V::from(self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() + ax2 * 1.0), gd_f32(0.745), gd_f32(-0.285))), V::from(Vector3::new(gd_f32(0.045), gd_f32(0.11), gd_f32(0.04))), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO)));
+				self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(((sx)).clone() + (ax2).clone()), gd_f32(0.62), gd_f32(-0.22))), V::from(0.075), V::from(0.075), V::from(0.07), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(14));
+				self.boxm(V::from(((car)).clone()), V::from(Vector3::new(gd_f32((sx).clone() + ((ax2)).clone()), gd_f32(0.52), gd_f32(-0.22))), V::from(Vector3::new(gd_f32(0.09), gd_f32(0.14), gd_f32(0.16))), V::from(self.MATS.idx(V::from("steel_dark"))), V::from(Vector3::ZERO));
+				let mut pawl: V = V::from(self.boxm(V::from((car).clone()), V::from(Vector3::new(gd_f32((sx).clone() + (ax2).clone() * 1.0), gd_f32(0.745), gd_f32(-0.285))), V::from(Vector3::new(gd_f32(0.045), gd_f32(0.11), gd_f32(0.04))), V::from(self.MATS.idx(V::from("gold"))), V::from(Vector3::ZERO)));
 				pawl = pawl.set_prop("rotation", V::from(pawl.prop("rotation").set_prop("x", V::from(0.5))));
 			}
 			let mut lamp_mat: V = V::from(self.mat(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.18), gd_f32(0.15))), V::nil(), V::nil()));
-			lamp_mat = lamp_mat.set_prop("emission_enabled", V::from((true).clone()));
+			lamp_mat = lamp_mat.set_prop("emission_enabled", V::from(true));
 			lamp_mat = lamp_mat.set_prop("emission", V::from(V::from(Color::from_rgb(gd_f32(0.85), gd_f32(0.18), gd_f32(0.15)))));
 			lamp_mat = lamp_mat.set_prop("emission_energy_multiplier", V::from(0.9));
 			let mut lamp: V = V::from(V::new_class("MeshInstance3D"));
@@ -2401,18 +2470,18 @@ impl Main {
 			sm = sm.set_prop("radius", V::from(0.06));
 			sm = sm.set_prop("height", V::from(0.12));
 			sm = sm.set_prop("material", V::from((lamp_mat).clone()));
-			lamp = lamp.set_prop("mesh", V::from((sm).clone()));
-			lamp = lamp.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0.80), gd_f32(0.94), gd_f32(0.02 + (si).clone() * 0.26)))));
-			car.callm("add_child", vec![V::from((lamp).clone())]);
+			lamp = lamp.set_prop("mesh", V::from(sm));
+			lamp = lamp.set_prop("position", V::from(V::from(Vector3::new(gd_f32(0.80), gd_f32(0.94), gd_f32(0.02 + ((si)).clone() * 0.26)))));
+			car.callm("add_child", vec![V::from(lamp)]);
 			self.cylm(V::from((car).clone()), V::from(Vector3::new(gd_f32(0.78), gd_f32(0.94), gd_f32(0.02 + (si).clone() * 0.26))), V::from(0.09), V::from(0.09), V::from(0.05), V::from(self.MATS.idx(V::from("black"))), V::from(Vector3::new(gd_f32(0), gd_f32(0), gd_f32(std::f64::consts::PI / 2.0))), V::from(14));
-			bar_list.callm("append", vec![V::from(gd_dict(vec![(V::from(("pivot")), V::from(((pivot)).clone())), (V::from(("lamp_mat")), V::from(((lamp_mat)).clone())), (V::from(("checked")), V::from((false))), (V::from(("lowered")), V::from((false))), (V::from(("lowering")), V::from((false))), (V::from(("lower_delay")), V::from((-1.0))), (V::from(("occupied")), V::from((false))), (V::from(("car")), V::from(((ci)).clone())), (V::from(("seat")), V::from((si))), (V::from(("tooth")), V::from((0))), (V::from(("tug")), V::from((0.0)))]))]);
-			car_bar_pivots.callm("append", vec![V::from((pivot).clone())]);
+			bar_list.callm("append", vec![V::from(gd_dict(vec![(V::from(("pivot")), V::from(((pivot)).clone())), (V::from(("lamp_mat")), V::from((((lamp_mat))).clone())), (V::from(("checked")), V::from((false))), (V::from(("lowered")), V::from((false))), (V::from(("lowering")), V::from((false))), (V::from(("lower_delay")), V::from((-1.0))), (V::from(("occupied")), V::from((false))), (V::from(("car")), V::from(((ci)).clone())), (V::from(("seat")), V::from(((si)).clone())), (V::from(("tooth")), V::from((0))), (V::from(("tug")), V::from((0.0)))]))]);
+			car_bar_pivots.callm("append", vec![V::from(((pivot)).clone())]);
 			self._mark_live(V::from((lamp_mat).clone()));
 			// merge the bar's own parts (ratchet teeth etc.) into a few
 			// meshes so Web stays under the visible-instance limit
-			self._merge_subtree(V::from((pivot).clone()), V::nil());
+			self._merge_subtree(V::from((pivot).clone()), V::from(V::array(vec![])), V::from(true), V::from(90.0), V::from(true), V::from(true));
 		}
-		self._merge_subtree(V::from((car).clone()), V::from(car_bar_pivots + V::array(vec![V::from((body_root).clone())])));
+		self._merge_subtree(V::from(car), V::from(car_bar_pivots + V::array(vec![V::from((body_root).clone())])), V::from(true), V::from(0.0), V::from(true), V::from(true));
 	}
 	
 ;V::nil()
@@ -2608,10 +2677,10 @@ impl Main {
 	let mut sex: V = V::from((if gd_truthy((female).clone()) { V::from("female") } else { V::from("male") }));
 	let mut model_name: V = V::from(V::nil());
 	if gd_truthy((is_staff).clone()) {
-		model_name = V::from((if gd_truthy((female).clone()) { V::from("Security_Female_01") } else { V::from("Security_Male_01") }));
+		model_name = V::from((if gd_truthy(female) { V::from("Security_Female_01") } else { V::from("Security_Male_01") }));
 	} else {
-		let mut pool: V = V::from((if gd_truthy(female) { V::from(RB_FEMALE()) } else { V::from(RB_MALE()) }));
-		model_name = V::from(pool.idx(V::from(absi(V::from(style * 7 + int(shirt.prop("g") * 20.0))) % pool.callm("size", vec![]))));
+		let mut pool: V = V::from((if gd_truthy((female).clone()) { V::from(RB_FEMALE()) } else { V::from(RB_MALE()) }));
+		model_name = V::from(pool.idx(V::from(absi(V::from((style).clone() * 7 + int(shirt.prop("g") * 20.0))) % pool.callm("size", vec![]))));
 	}
 	let mut sc: V = V::from(gd_load(V::from(V::from("res://assets/rocketbox/") + model_name + ".glb")));
 	if sc == V::nil() {
@@ -2624,28 +2693,28 @@ impl Main {
 	let mut shadow_mat: V = V::from(self._pmat(V::from(Color::from_rgba(gd_f32(0.05), gd_f32(0.07), gd_f32(0.05), gd_f32(0.42))), V::from(1.0), V::nil()));
 	shadow_mat = shadow_mat.set_prop("transparency", V::from(V::class_const("BaseMaterial3D", "TRANSPARENCY_ALPHA")));
 	shadow_mat = shadow_mat.set_prop("shading_mode", V::from(V::class_const("BaseMaterial3D", "SHADING_MODE_UNSHADED")));
-	let mut disc: V = V::from(self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.06), gd_f32(0.02), gd_f32(0.04))), V::from(0.34), V::from(0.34), V::from(0.015), V::from((shadow_mat).clone()), V::from(Vector3::ZERO), V::from(20)));
+	let mut disc: V = V::from(self.cylm(V::from((stand).clone()), V::from(Vector3::new(gd_f32(0.06), gd_f32(0.02), gd_f32(0.04))), V::from(0.34), V::from(0.34), V::from(0.015), V::from(shadow_mat), V::from(Vector3::ZERO), V::from(20)));
 	disc = disc.set_prop("cast_shadow", V::from(V::class_const("GeometryInstance3D", "SHADOW_CASTING_SETTING_OFF")));
 	let mut model: V = V::from(sc.callm("instantiate", vec![]));
-	stand.callm("add_child", vec![V::from((model).clone())]);
+	(stand).clone().callm("add_child", vec![V::from((model).clone())]);
 	let mut ap: V = V::from(V::new_class("AnimationPlayer"));
-	let mut lib: V = V::from(self._rb_library(V::from((sex).clone())));
+	let mut lib: V = V::from(self._rb_library(V::from(sex)));
 	if gd_truthy((lib).clone()) {
 		ap.callm("add_animation_library", vec![V::from(""), V::from((lib).clone())]);
 	}
-	model.callm("add_child", vec![V::from((ap).clone())]);
+	(model).clone().callm("add_child", vec![V::from((ap).clone())]);
 	let mut sit: V = V::from(V::new_class("Node3D"));
-	sit = sit.set_prop("visible", V::from((false).clone()));
+	sit = sit.set_prop("visible", V::from(false));
 	root.callm("add_child", vec![V::from((sit).clone())]);
 	let mut joints: V = V::from(gd_dict(vec![]));
 	for mut jn in gd_iter(V::from(V::array(vec![V::from("sh_l"), V::from("el_l"), V::from("sh_r"), V::from("el_r"), V::from("hip_l"), V::from("knee_l"), V::from("ankle_l"), V::from("hip_r"), V::from("knee_r"), V::from("ankle_r")]))) {
-			joints = joints.set_idx(V::from((jn).clone()), V::from(V::new_class("Node3D")));
+		joints = joints.set_idx(V::from(jn), V::from(V::new_class("Node3D")));
 	}
-	if gd_truthy(ap.callm("has_animation", vec![V::from("idle")])) {
+	if gd_truthy((ap).clone().callm("has_animation", vec![V::from("idle")])) {
 		ap.callm("play", vec![V::from("idle")]);
-		ap.callm("seek", vec![V::from(randf() * 1.5), V::from((true).clone())]);
+		ap.callm("seek", vec![V::from(randf() * 1.5), V::from(true)]);
 	}
-	return V::from(gd_dict(vec![(V::from(("node")), V::from((root))), (V::from(("stand")), V::from((stand))), (V::from(("sit")), V::from((sit))), (V::from(("joints")), V::from((joints))), (V::from(("anim")), V::from((ap))), (V::from(("model")), V::from((model))), (V::from(("quat")), V::from((true))), (V::from(("staff")), V::from((is_staff))), (V::from(("hair_nodes")), V::from((V::array(vec![])))), (V::from(("lod_far")), V::from((false))), (V::from(("lod_accum")), V::from((0.0)))]));
+	return V::from(gd_dict(vec![(V::from(("node")), V::from((root))), (V::from(("stand")), V::from((stand))), (V::from(("sit")), V::from(((sit)).clone())), (V::from(("joints")), V::from((joints))), (V::from(("anim")), V::from((ap))), (V::from(("model")), V::from((model))), (V::from(("quat")), V::from((true))), (V::from(("staff")), V::from(((is_staff)).clone())), (V::from(("disc")), V::from((disc))), (V::from(("hair_nodes")), V::from((V::array(vec![])))), (V::from(("lod_far")), V::from((false))), (V::from(("lod_accum")), V::from((0.0)))]));
 		V::nil()
 	
 ;V::nil()
@@ -2732,20 +2801,20 @@ impl Main {
 	self.cylm(V::from((sit).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.74), gd_f32(0))), V::from(0.062), V::from(0.072), V::from(0.15), V::from((skin_m).clone()), V::from(Vector3::ZERO), V::from(12));
 	self._head(V::from((sit).clone()), V::from(Vector3::new(gd_f32(0), gd_f32(0.92), gd_f32(0))), V::from(-1.0), V::from((skin_m).clone()), V::from((hair_m).clone()), V::from((shirt_m).clone()), V::from((style).clone()));
 	// merge each rigid segment (web instance limit; see _merge_subtree)
-	self._merge_subtree(V::from((stand).clone()), V::from(V::array(vec![V::from(joints.idx(V::from("sh_l"))), V::from(joints.idx(V::from("sh_r"))), V::from(joints.idx(V::from("hip_l"))), V::from(joints.idx(V::from("hip_r")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("sh_l"))), V::from(V::array(vec![V::from(joints.idx(V::from("el_l")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("sh_r"))), V::from(V::array(vec![V::from(joints.idx(V::from("el_r")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("el_l"))), V::nil());
-	self._merge_subtree(V::from(joints.idx(V::from("el_r"))), V::nil());
-	self._merge_subtree(V::from(joints.idx(V::from("hip_l"))), V::from(V::array(vec![V::from(joints.idx(V::from("knee_l")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("hip_r"))), V::from(V::array(vec![V::from(joints.idx(V::from("knee_r")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("knee_l"))), V::from(V::array(vec![V::from(joints.idx(V::from("ankle_l")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("knee_r"))), V::from(V::array(vec![V::from(joints.idx(V::from("ankle_r")))])));
-	self._merge_subtree(V::from(joints.idx(V::from("ankle_l"))), V::nil());
-	self._merge_subtree(V::from(joints.idx(V::from("ankle_r"))), V::nil());
-	self._merge_subtree(V::from((sit).clone()), V::from((sit_roots).clone()));
+	self._merge_subtree(V::from((stand).clone()), V::from(V::array(vec![V::from(joints.idx(V::from("sh_l"))), V::from(joints.idx(V::from("sh_r"))), V::from(joints.idx(V::from("hip_l"))), V::from(joints.idx(V::from("hip_r")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("sh_l"))), V::from(V::array(vec![V::from(joints.idx(V::from("el_l")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("sh_r"))), V::from(V::array(vec![V::from(joints.idx(V::from("el_r")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("el_l"))), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("el_r"))), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("hip_l"))), V::from(V::array(vec![V::from(joints.idx(V::from("knee_l")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("hip_r"))), V::from(V::array(vec![V::from(joints.idx(V::from("knee_r")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("knee_l"))), V::from(V::array(vec![V::from(joints.idx(V::from("ankle_l")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("knee_r"))), V::from(V::array(vec![V::from(joints.idx(V::from("ankle_r")))])), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("ankle_l"))), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from(joints.idx(V::from("ankle_r"))), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
+	self._merge_subtree(V::from((sit).clone()), V::from((sit_roots).clone()), V::nil(), V::nil(), V::nil(), V::nil());
 	for mut seg in gd_iter(V::from((sit_segs).clone())) {
-		self._merge_subtree(V::from(seg.idx(V::from(0))), V::from((if seg.idx(V::from(1)) != V::nil() { V::array(vec![V::from(seg.idx(V::from(1)))]) } else { V::array(vec![]) })));
+		self._merge_subtree(V::from(seg.idx(V::from(0))), V::from((if seg.idx(V::from(1)) != V::nil() { V::array(vec![V::from(seg.idx(V::from(1)))]) } else { V::array(vec![]) })), V::nil(), V::nil(), V::nil(), V::nil());
 	}
 	return V::from(gd_dict(vec![(V::from(("node")), V::from((root))), (V::from(("stand")), V::from((stand))), (V::from(("sit")), V::from((sit))), (V::from(("joints")), V::from((joints)))]));
 		V::nil()
@@ -3126,7 +3195,7 @@ impl Main {
 			}
 		 } }
 		root = root.set_prop("visible", V::from(season == self._season()));
-		self._merge_subtree(V::from((root).clone()), V::nil());
+		self._merge_subtree(V::from((root).clone()), V::nil(), V::nil(), V::nil(), V::nil(), V::nil());
 		out = out.set_idx(V::from((season).clone()), V::from((root).clone()));
 	}
 	return V::from((out).clone());

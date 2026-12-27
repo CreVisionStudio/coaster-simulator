@@ -13,18 +13,20 @@ impl Main {
 	if !self._course_is_custom(V::from((slot).clone())) {
 		self._play_sfx(V::from("denied"), V::from(-12.0), V::nil());
 		self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("既製コースは撤去ではなく下取りです（建て替え時に50パーセント）"), V::from("Prefab courses are traded in, not removed"))));
-		return V::from((false).clone());
+		return V::from(false);
 	}
 	let mut basis: V = V::from((if self.c_custom_cost.idx(V::from((slot).clone())) > 0 { V::from(self.c_custom_cost.idx(V::from((slot).clone()))) } else { V::from(self.c_cost.idx(V::from((slot).clone()))) }));
 	let mut refund: V = V::from(basis / 2);
 	self.coins += (refund).clone();
 	if slot == 0 {
-		self.custom_active = V::from((false).clone());
+		self.custom_active = V::from(false);
 	} else {
-		self.custom2_active = V::from((false).clone());
+		self.custom2_active = V::from(false);
 	}
 	self.c_gimmicks = self.c_gimmicks.set_idx(V::from((slot).clone()), V::from(V::array(vec![])));
 	self.c_custom_cost = self.c_custom_cost.set_idx(V::from((slot).clone()), V::from(0));
+	self.c_theme = self.c_theme.set_idx(V::from((slot).clone()), V::from("ruins"));
+	self._apply_theme_visuals(V::from((slot).clone()));
 	self.c_material = self.c_material.set_idx(V::from((slot).clone()), V::from((unsafe { &mut *__sp })._prefab_material(V::from(maxi(V::from(1), V::from(self.c_lv.idx(V::from((slot).clone()))))))));
 	self.c_cost = self.c_cost.set_idx(V::from((slot).clone()), V::from((unsafe { &mut *__sp })._prefab_price(V::from(maxi(V::from(1), V::from(self.c_lv.idx(V::from((slot).clone()))))))));
 	self.remove_custom_armed = V::from(-1);
@@ -38,12 +40,12 @@ impl Main {
 		self._reset_c2();
 	}
 	self._play_sfx(V::from("coin"), V::from(-5.0), V::nil());
-	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目の自作コースを撤去しました（返金 +%d コイン、既製 Lv%d に戻ります）"), V::array(vec![V::from((slot).clone() + 1), V::from((refund).clone()), V::from(maxi(V::from(1), V::from(self.c_lv.idx(V::from((slot).clone())))))])), gd_format(V::from("Custom course removed (refund +%d)"), V::array(vec![V::from((refund).clone())])))));
-	if (self.phase).clone() == V::from((0i64).clone()) || (self.phase).clone() == V::from((3i64).clone()) {
+	self._show_message(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目の自作コースを撤去しました（返金 +%d コイン、既製 Lv%d に戻ります）"), V::array(vec![V::from((slot).clone() + 1), V::from((refund).clone()), V::from(maxi(V::from(1), V::from(self.c_lv.idx(V::from(slot)))))])), gd_format(V::from("Custom course removed (refund +%d)"), V::array(vec![V::from(refund)])))));
+	if self.phase == V::from(0i64) || self.phase == V::from(3i64) {
 		self._save_game();
 	}
 	self._refresh_overlay();
-	return V::from((true).clone());
+	return V::from(true);
 		V::nil()
 	
 ;V::nil()
@@ -83,46 +85,46 @@ impl Main {
 }
 	pub fn _ov_editor(&mut self) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("自作コースエディタ（%d台目）"), V::array(vec![V::from(((self.editor_slot).clone() + 1))])), gd_format(V::from("Custom course editor (coaster %d)"), V::array(vec![V::from(((self.editor_slot).clone() + 1))])))), V::from(19), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("自作コースエディタ（%d台目）"), V::array(vec![V::from(((self.editor_slot).clone() + 1))])), gd_format(V::from("Custom course editor (coaster %d)"), V::array(vec![V::from(((self.editor_slot).clone() + 1))])))), V::from(19), V::nil(), V::nil());
 	let mut quote: V = V::from(self._editor_quote());
 	let mut charge: V = V::from(self._editor_charge());
 	let mut limits: V = V::from(self._material_limits(V::from((self.editor_material).clone())));
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("全長 %.0fm　最高 %.1fm　素材 %s（上限 高さ%.0fm／%.1fG／%.0fkm/h）"), V::array(vec![V::from(quote.idx(V::from("length"))), V::from(quote.idx(V::from("height"))), V::from((unsafe { &mut *__sp })._material_name((self.editor_material).clone())), V::from(limits.idx(V::from("max_h"))), V::from(limits.idx(V::from("max_g"))), V::from(float(V::from(limits.idx(V::from("max_v")))) * 3.6)])), gd_format(V::from("Length %.0fm Height %.1fm Material %s"), V::array(vec![V::from(quote.idx(V::from("length"))), V::from(quote.idx(V::from("height"))), V::from((unsafe { &mut *__sp })._material_name((self.editor_material).clone()))])))), V::from(13), V::nil(), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("建設費 %d コイン（差額 %s%d）＝（500＋全長×10＋高さ×80＋ギミック料 %d）×素材%.1f×ペース17%s"), V::array(vec![V::from(quote.idx(V::from("price"))), V::from((if charge >= 0 { V::from("-") } else { V::from("+") })), V::from(absi(V::from((charge).clone()))), V::from(quote.idx(V::from("fees"))), V::from(limits.idx(V::from("mult"))), V::from((if (self.editor_slot).clone() == 1 && self.c_lv.idx(V::from(1)) <= 0 { V::from("＋駅・エリア基礎4500×17") } else { V::from("") }))])),  gd_format(V::from("Build %d coins (charge %d)"), V::array(vec![V::from(quote.idx(V::from("price"))), V::from((charge).clone())])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("全長 %.0fm　最高 %.1fm　素材 %s（上限 高さ%.0fm／%.1fG／%.0fkm/h）"), V::array(vec![V::from(quote.idx(V::from("length"))), V::from(quote.idx(V::from("height"))), V::from((unsafe { &mut *__sp })._material_name((self.editor_material).clone())), V::from(limits.idx(V::from("max_h"))), V::from(limits.idx(V::from("max_g"))), V::from(float(V::from(limits.idx(V::from("max_v")))) * 3.6)])), gd_format(V::from("Length %.0fm Height %.1fm Material %s"), V::array(vec![V::from(quote.idx(V::from("length"))), V::from(quote.idx(V::from("height"))), V::from((unsafe { &mut *__sp })._material_name((self.editor_material).clone()))])))), V::from(13), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("建設費 %d コイン（差額 %s%d）＝（500＋全長×10＋高さ×80＋ギミック料 %d）×素材%.1f×ペース17%s"), V::array(vec![V::from(quote.idx(V::from("price"))), V::from((if charge >= 0 { V::from("-") } else { V::from("+") })), V::from(absi(V::from((charge).clone()))), V::from(quote.idx(V::from("fees"))), V::from(limits.idx(V::from("mult"))), V::from((if self.editor_slot == 1 && self.c_lv.idx(V::from(1)) <= 0 { V::from("＋駅・エリア基礎4500×17") } else { V::from("") }))])),  gd_format(V::from("Build %d coins (charge %d)"), V::array(vec![V::from(quote.idx(V::from("price"))), V::from((charge).clone())])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	let mut mode_row: V = V::from(V::new_class("HBoxContainer"));
 	mode_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 	self.overlay_box.callm("add_child", vec![V::from((mode_row).clone())]);
-	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if (self.editor_mode).clone() == "points" { V::from("[ポイント方式]") } else { V::from("ポイント方式") }),  V::from("Points"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_set_mode(V::from("points"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if (self.editor_mode).clone() == "parts" { V::from("[パーツ方式]") } else { V::from("パーツ方式") }),  V::from("Parts"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_set_mode(V::from("parts"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if (self.editor_material).clone() == "wood" { V::from("[木]") } else { V::from("木（安い・上限低め）") }),  V::from("Wood"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_set_material(V::from("wood"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if (self.editor_material).clone() == "steel" { V::from("[鉄]") } else { V::from("鉄（×1.6・上限高め）") }),  V::from("Steel"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_set_material(V::from("steel"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	if (self.editor_mode).clone() == "points" {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("左画面クリックで選択点が移動。WASDカメラ、ホイール拡大。駅直線は固定、支柱は自動。"), V::from("Click the scene to move the selected point."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if self.editor_mode == "points" { V::from("[ポイント方式]") } else { V::from("ポイント方式") }), (if self.editor_mode == "points" { V::from("[Points]") } else { V::from("Points") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_set_mode(V::from("points"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if self.editor_mode == "parts" { V::from("[パーツ方式]") } else { V::from("パーツ方式") }), (if self.editor_mode == "parts" { V::from("[Parts]") } else { V::from("Parts") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_set_mode(V::from("parts"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from((mode_row).clone()), V::from((unsafe { &mut *__sp })._t((if self.editor_material == "wood" { V::from("[木]") } else { V::from("木（安い・上限低め）") }),  V::from("Wood"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_set_material(V::from("wood"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from(mode_row), V::from((unsafe { &mut *__sp })._t((if self.editor_material == "steel" { V::from("[鉄]") } else { V::from("鉄（×1.6・上限高め）") }),  V::from("Steel"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_set_material(V::from("steel"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	if self.editor_mode == "points" {
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("左画面クリックで選択点が移動。WASDカメラ、ホイール拡大。駅直線は固定、支柱は自動。"), V::from("Click the scene to move the selected point."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 		let mut pts: V = V::from(self._editor_pts());
 		self.editor_sel = V::from(clampi(V::from((self.editor_sel).clone()), V::from(0), V::from(pts.callm("size", vec![]) - 1)));
 		let mut pt: V = V::from(pts.idx(V::from((self.editor_sel).clone())));
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("選択中：制御点 %d / %d（高さ %.1fm）%s"), V::array(vec![V::from(((self.editor_sel).clone() + 1)), V::from(pts.callm("size", vec![])), V::from(pt.prop("y")), V::from((if (self.editor_sel).clone() == 3 { V::from(" ← 巻き上げ頂上") } else { V::from("") }))])),  gd_format(V::from("Selected point %d / %d"), V::array(vec![V::from(((self.editor_sel).clone() + 1)), V::from(pts.callm("size", vec![]))])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("選択中：制御点 %d / %d（高さ %.1fm）%s"), V::array(vec![V::from((self.editor_sel).clone() + 1), V::from(pts.callm("size", vec![])), V::from(pt.prop("y")), V::from((if self.editor_sel == 3 { V::from(" ← 巻き上げ頂上") } else { V::from("") }))])),  gd_format(V::from("Selected point %d / %d"), V::array(vec![V::from((self.editor_sel).clone() + 1), V::from(pts.callm("size", vec![]))])))), V::from(15), V::nil(), V::nil());
 		let mut row: V = V::from(V::new_class("HBoxContainer"));
 		row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 		self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
-		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("◀ 前の点"), V::from("< Prev"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_sel = ((__main.editor_sel).clone() + __main._editor_pts().callm("size", vec![]) - 1) % __main._editor_pts().callm("size", vec![]); __main._editor_rebuild_preview(); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("次の点 ▶"), V::from("Next >"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_sel = (((__main.editor_sel).clone() + 1)) % __main._editor_pts().callm("size", vec![]); __main._editor_rebuild_preview(); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("高さ −1m"), V::from("Height -1m"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_set_height(V::from(-1.0));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("高さ +1m"), V::from("Height +1m"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_set_height(V::from(1.0));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
+		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("◀ 前の点"), V::from("< Prev"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_sel = V::from((__main.editor_sel.clone() + __main._editor_pts().callm("size", vec![]) - 1) % __main._editor_pts().callm("size", vec![])); __main._editor_rebuild_preview(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("次の点 ▶"), V::from("Next >"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_sel = V::from((__main.editor_sel.clone() + 1) % __main._editor_pts().callm("size", vec![])); __main._editor_rebuild_preview(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("高さ −1m"), V::from("Height -1m"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_set_height(V::from(-1.0))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._make_button(V::from(row), V::from((unsafe { &mut *__sp })._t(V::from("高さ +1m"), V::from("Height +1m"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_set_height(V::from(1.0))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
 		let mut row2: V = V::from(V::new_class("HBoxContainer"));
 		row2.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 		self.overlay_box.callm("add_child", vec![V::from((row2).clone())]);
-		self._make_button(V::from((row2).clone()), V::from((unsafe { &mut *__sp })._t(V::from("点を追加（中間）"), V::from("Add point"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_add_point();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._make_button(V::from((row2).clone()), V::from((unsafe { &mut *__sp })._t(V::from("点を削除"), V::from("Delete point"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_delete_point();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("形のプリセット"), V::from("Shape presets"))), V::from(14), V::nil(), V::nil(), V::nil(), V::nil());
+		self._make_button(V::from((row2).clone()), V::from((unsafe { &mut *__sp })._t(V::from("点を追加（中間）"), V::from("Add point"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_add_point()).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._make_button(V::from(row2), V::from((unsafe { &mut *__sp })._t(V::from("点を削除"), V::from("Delete point"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_delete_point()).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("形のプリセット"), V::from("Shape presets"))), V::from(14), V::nil(), V::nil());
 		let mut row3: V = V::from(V::new_class("HBoxContainer"));
 		row3.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 		self.overlay_box.callm("add_child", vec![V::from((row3).clone())]);
-		self._make_button(V::from((row3).clone()), V::from((unsafe { &mut *__sp })._t(V::from("丘コース"), V::from("Hills"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_preset(V::from("hill"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._make_button(V::from((row3).clone()), V::from((unsafe { &mut *__sp })._t(V::from("カーブ多め"), V::from("Curvy"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_preset(V::from("curve"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-		self._make_button(V::from((row3).clone()), V::from((unsafe { &mut *__sp })._t(V::from("大ドロップ"), V::from("Big drop"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_preset(V::from("drop"));  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
+		self._make_button(V::from((row3).clone()), V::from((unsafe { &mut *__sp })._t(V::from("丘コース"), V::from("Hills"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_preset(V::from("hill"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._make_button(V::from((row3).clone()), V::from((unsafe { &mut *__sp })._t(V::from("カーブ多め"), V::from("Curvy"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_preset(V::from("curve"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+		self._make_button(V::from(row3), V::from((unsafe { &mut *__sp })._t(V::from("大ドロップ"), V::from("Big drop"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_preset(V::from("drop"))).0;  V::nil().0 } })), V::from(false), V::from(42), V::from(14));
 	} else {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("パーツを順に繋いでコースを作ります。帰りは駅へ自動で繋がります。"), V::from("Chain parts to build the course; the return auto-connects."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("パーツを順に繋いでコースを作ります。帰りは駅へ自動で繋がります。"), V::from("Chain parts to build the course; the return auto-connects."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 		let mut names: V = V::from(V::array(vec![]));
 		for mut part in gd_iter(V::from((self.editor_parts).clone())) {
 			for mut d in gd_iter(V::from(EDITOR_PARTS())) {
@@ -131,7 +133,7 @@ impl Main {
 				}
 			}
 		}
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("パーツ列（%d個）：%s"), V::array(vec![V::from(self.editor_parts.callm("size", vec![])), V::from((if !names.callm("is_empty", vec![]) { V::from(V::from("→").callm("join", vec![V::from((names).clone())])) } else { V::from("なし") }))])),  gd_format(V::from("Parts (%d)"), V::array(vec![V::from(self.editor_parts.callm("size", vec![]))])))), V::from(13), V::nil(), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("パーツ列（%d個）：%s"), V::array(vec![V::from(self.editor_parts.callm("size", vec![])), V::from((if !names.callm("is_empty", vec![]) { V::from(V::from("→").callm("join", vec![V::from(names)])) } else { V::from("なし") }))])),  gd_format(V::from("Parts (%d)"), V::array(vec![V::from(self.editor_parts.callm("size", vec![]))])))), V::from(13), V::nil(), V::nil());
 		let mut prow: V = V::from(V::nil());
 		for mut i in gd_iter(V::from(EDITOR_PARTS().callm("size", vec![]))) {
 			if (i).clone() % 4 == 0 {
@@ -139,58 +141,72 @@ impl Main {
 				prow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 				self.overlay_box.callm("add_child", vec![V::from((prow).clone())]);
 			}
-			let mut d: V = V::from(EDITOR_PARTS().idx(V::from((i).clone())));
+			let mut d: V = V::from(EDITOR_PARTS().idx(V::from(i)));
 			let mut pid: V = V::from(str_(V::from(d.idx(V::from("id")))));
-			self._make_button(V::from((prow).clone()), V::from((unsafe { &mut *__sp })._t(str_(V::from(d.idx(V::from("ja")))), str_(V::from(d.idx(V::from("en")))))), V::from(V::callable({ let __self_ptr = __sp as usize; let pid = pid.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_add_part((pid).clone());  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(13));
+			self._make_button(V::from((prow).clone()), V::from((unsafe { &mut *__sp })._t(str_(V::from(d.idx(V::from("ja")))), str_(V::from(d.idx(V::from("en")))))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let pid = pid.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_add_part((pid).clone())).0;  V::nil().0 } })), V::from(false), V::from(40), V::from(13));
 		}
 		let mut urow: V = V::from(V::new_class("HBoxContainer"));
 		urow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 		self.overlay_box.callm("add_child", vec![V::from((urow).clone())]);
-		self._make_button(V::from((urow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("最後のパーツを外す"), V::from("Undo part"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_undo_part();  V::nil().0 } })), V::from(self.editor_parts.callm("is_empty", vec![])), V::from(42), V::from(14));
-		self._make_button(V::from((urow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("最初から"), V::from("Clear parts"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_parts = V::array(vec![]); __main._editor_apply_parts();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
+		self._make_button(V::from((urow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("最後のパーツを外す"), V::from("Undo part"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_undo_part()).0;  V::nil().0 } })), V::from(self.editor_parts.callm("is_empty", vec![])), V::from(42), V::from(14));
+		self._make_button(V::from(urow), V::from((unsafe { &mut *__sp })._t(V::from("最初から"), V::from("Clear parts"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_parts = V::array(vec![]); __main._editor_apply_parts(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
 	}
 	// gimmick placement
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("ギミック配置（評判Lvで解放・鉄専用あり）"), V::from("Gimmicks"))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("ギミック配置（評判Lvで解放・鉄専用あり）"), V::from("Gimmicks"))), V::from(15), V::nil(), V::nil());
 	let mut gd: V = V::from(self._gimmick_def(V::from((self.editor_gimmick_id).clone())));
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("選択中：%s（解放Lv%d／料 %d%s）　区間 %d（点%d→点%d）"), V::array(vec![V::from((unsafe { &mut *__sp })._gimmick_name((self.editor_gimmick_id).clone())), V::from(int(V::from(gd.callm("get", vec![V::from("lv"), V::from(1)])))), V::from(int(V::from(gd.callm("get", vec![V::from("fee"), V::from(0)])))), V::from((if gd_truthy(bool_(V::from(gd.callm("get", vec![V::from("steel"), V::from((false).clone())])))) { V::from("・鉄専用") } else { V::from("") })), V::from((self.editor_gimmick_seg).clone()), V::from(((self.editor_gimmick_seg).clone() + 1)), V::from(((self.editor_gimmick_seg).clone() + 2))])),  V::from("Selected gimmick"))), V::from(13), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("選択中：%s（解放Lv%d／料 %d%s）　区間 %d（点%d→点%d）"), V::array(vec![V::from((unsafe { &mut *__sp })._gimmick_name((self.editor_gimmick_id).clone())), V::from(int(V::from(gd.callm("get", vec![V::from("lv"), V::from(1)])))), V::from(int(V::from(gd.callm("get", vec![V::from("fee"), V::from(0)])))), V::from((if gd_truthy(bool_(V::from(gd.callm("get", vec![V::from("steel"), V::from(false)])))) { V::from("・鉄専用") } else { V::from("") })), V::from((self.editor_gimmick_seg).clone()), V::from((self.editor_gimmick_seg).clone() + 1), V::from((self.editor_gimmick_seg).clone() + 2)])),  V::from("Selected gimmick"))), V::from(13), V::nil(), V::nil());
+	for mut gi_row in gd_iter((gd_i64(0)..gd_i64(2))) {
+		let mut girow: V = V::from(V::new_class("HBoxContainer"));
+		girow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(4)]);
+		self.overlay_box.callm("add_child", vec![V::from((girow).clone())]);
+		for mut gd2 in gd_iter(V::from(GIMMICK_DEFS().callm("slice", vec![V::from((gi_row).clone() * 11), V::from(gi_row * 11 + 11)]))) {
+			let mut cap_gid: V = V::from(str_(V::from(gd2.idx(V::from("id")))));
+			let mut ib: V = V::from(self._make_button(V::from((girow).clone()), V::from((if self.editor_gimmick_id == cap_gid { V::from("[ ]") } else { V::from("") })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let cap_gid = cap_gid.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_gimmick_id = cap_gid.clone(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(40), V::from(1)));
+			ib = ib.set_prop("icon", V::from(self._ui_icon(V::from((cap_gid).clone()), V::from("gimmick"))));
+			ib = ib.set_prop("expand_icon", V::from(true));
+			ib = ib.set_prop("tooltip_text", V::from(self._gimmick_name(V::from(cap_gid))));
+		}
+	}
 	let mut grow: V = V::from(V::new_class("HBoxContainer"));
 	grow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 	self.overlay_box.callm("add_child", vec![V::from((grow).clone())]);
-	self._make_button(V::from((grow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("◀ ギミック"), V::from("< Gimmick"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };   V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((grow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("ギミック ▶"), V::from("Gimmick >"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };   V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((grow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("区間 −"), V::from("Seg -"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_gimmick_seg = clampi(V::from(((__main.editor_gimmick_seg).clone() - 1)), V::from(1), V::from(__main._editor_pts().callm("size", vec![]) - 1)); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((grow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("区間 ＋"), V::from("Seg +"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_gimmick_seg = clampi(V::from(((__main.editor_gimmick_seg).clone() + 1)), V::from(1), V::from(__main._editor_pts().callm("size", vec![]) - 1)); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("この区間に配置する"), V::from("Place on this segment"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._editor_add_gimmick((__main.editor_gimmick_id).clone(), (__main.editor_gimmick_seg).clone());  V::nil().0 } })), V::from((self.editor_mode).clone() == "parts"));
+	self._make_button(V::from(grow.clone()), V::from((unsafe { &mut *__sp })._t(V::from("◀ ギミック"), V::from("< Gimmick"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let mut idx: V = V::from(0); for i in gd_range(vec![V::from(GIMMICK_DEFS().callm("size", vec![]))]) { if GIMMICK_DEFS().idx(V::from((i).clone())).idx(V::from("id")) == __main.editor_gimmick_id.clone() { idx = i; } } let n: V = V::from(GIMMICK_DEFS().callm("size", vec![])); __main.editor_gimmick_id = V::from(str_(V::from(GIMMICK_DEFS().idx(V::from((idx + (n).clone() - 1) % n)).idx(V::from("id"))))); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from(grow.clone()), V::from((unsafe { &mut *__sp })._t(V::from("ギミック ▶"), V::from("Gimmick >"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let mut idx: V = V::from(0); for i in gd_range(vec![V::from(GIMMICK_DEFS().callm("size", vec![]))]) { if GIMMICK_DEFS().idx(V::from((i).clone())).idx(V::from("id")) == __main.editor_gimmick_id.clone() { idx = i; } } let n: V = V::from(GIMMICK_DEFS().callm("size", vec![])); __main.editor_gimmick_id = V::from(str_(V::from(GIMMICK_DEFS().idx(V::from((idx + 1) % n)).idx(V::from("id"))))); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from(grow.clone()), V::from((unsafe { &mut *__sp })._t(V::from("区間 −"), V::from("Seg -"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main.editor_gimmick_seg = clampi(V::from(__main.editor_gimmick_seg.clone() - 1), V::from(1), V::from(__main._editor_pts().callm("size", vec![]) - 1)); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from(grow), V::from((unsafe { &mut *__sp })._t(V::from("区間 ＋"), V::from("Seg +"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.editor_gimmick_seg = clampi(V::from(__main.editor_gimmick_seg.clone() + 1), V::from(1), V::from(__main._editor_pts().callm("size", vec![]) - 1)); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("この区間に配置する"), V::from("Place on this segment"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_add_gimmick((__main.editor_gimmick_id).clone(), (__main.editor_gimmick_seg).clone())).0;  V::nil().0 } })), V::from(self.editor_mode == "parts"));
 	for mut i in gd_iter(V::from(self.editor_gimmicks.callm("size", vec![]))) {
 		let mut g: V = V::from(self.editor_gimmicks.idx(V::from((i).clone())));
-		let mut captured: V = V::from((i).clone());
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("配置済み：%s（区間%d）を取り外す"), V::array(vec![V::from((unsafe { &mut *__sp })._gimmick_name(str_(V::from(g.idx(V::from("id")))))), V::from(int(V::from(g.idx(V::from("seg")))))])), V::from("Remove placed gimmick"))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_remove_gimmick((captured).clone());  V::nil().0 } })), V::from((self.editor_mode).clone() == "parts"));
+		let mut captured: V = V::from(i);
+		let mut gb: V = V::from(self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("配置済み：%s（区間%d）を取り外す"), V::array(vec![V::from((unsafe { &mut *__sp })._gimmick_name(str_(V::from(g.idx(V::from("id")))))), V::from(int(V::from(g.idx(V::from("seg")))))])), V::from("Remove placed gimmick"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._editor_remove_gimmick((captured).clone()).0;  V::nil().0 } })), V::from(self.editor_mode == "parts")));
+		gb = gb.set_prop("icon", V::from(self._ui_icon(V::from(str_(V::from(g.idx(V::from("id"))))), V::from("gimmick"))));
+		gb = gb.set_prop("expand_icon", V::from(true));
 	}
-	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("実走行試運転（空の列車を実際に走らせる）"), V::from("Real test run"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_test_run();  V::nil().0 } })), V::from((self.editor_test_active).clone()));
-	if (self.editor_test_text).clone() != "" {
-		self._ov_label(V::from((self.editor_test_text).clone()), V::from(13), V::from((if gd_truthy((self.editor_test_ok).clone()) { V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.45), gd_f32(0.25))) } else { V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.20))) })), V::nil(), V::nil(), V::nil());
+	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("実走行試運転（空の列車を実際に走らせる）"), V::from("Real test run"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_test_run()).0;  V::nil().0 } })), V::from((self.editor_test_active).clone()));
+	if self.editor_test_text != "" {
+		self._ov_label(V::from((self.editor_test_text).clone()), V::from(13), V::from((if gd_truthy((self.editor_test_ok).clone()) { V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.45), gd_f32(0.25))) } else { V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.20))) })), V::nil());
 	}
-	self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("このコースで営業する（適用・%s%d コイン）"), V::array(vec![V::from((if charge >= 0 { V::from("-") } else { V::from("+") })), V::from(absi(V::from((charge).clone())))])),  V::from("Apply and operate"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_close(V::from((true).clone()));  V::nil().0 } })), V::from((!(self.editor_test_ok).clone()).clone()));
-	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("やめる（元のコースに戻す）"), V::from("Cancel (restore previous course)"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_close(V::from((false).clone()));  V::nil().0 } })), V::nil());
+	self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("このコースで営業する（適用・%s%d コイン）"), V::array(vec![V::from((if charge >= 0 { V::from("-") } else { V::from("+") })), V::from(absi(V::from(charge)))])),  V::from("Apply and operate"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._editor_close(V::from(true))).0;  V::nil().0 } })), V::from(!(self.editor_test_ok).clone()));
+	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("やめる（元のコースに戻す）"), V::from("Cancel (restore previous course)"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._editor_close(V::from(false)).0; V::nil().0 } })), V::nil());
 	
 ;V::nil()
 }
 	pub fn _update_build_camera(&mut self, mut delta: V) -> V {
 	let __sp = self as *mut Self;
-	let mut pan: V = V::from(V::from(Vector3::ZERO));
-	let mut fwd: V = V::from(V::from(Vector3::new(gd_f32(-sin(V::from((self.build_yaw).clone()))), gd_f32(0), gd_f32(-cos(V::from((self.build_yaw).clone()))))));
-	let mut right: V = V::from(V::from(Vector3::new(gd_f32(cos(V::from((self.build_yaw).clone()))), gd_f32(0), gd_f32(-sin(V::from((self.build_yaw).clone()))))));
+	let mut pan = V::from(Vector3::ZERO);
+	let mut fwd = V::from(Vector3::new(gd_f32(-sin(V::from((self.build_yaw).clone()))), gd_f32(0), gd_f32(-cos(V::from((self.build_yaw).clone())))));
+	let mut right = V::from(Vector3::new(gd_f32(cos(V::from((self.build_yaw).clone()))), gd_f32(0), gd_f32(-sin(V::from((self.build_yaw).clone())))));
 	if gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_W"))])) || gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_UP"))])) {
 		pan += (fwd).clone();
 	}
 	if gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_S"))])) || gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_DOWN"))])) {
-		pan -= fwd;
+		pan -= (fwd).clone();
 	}
 	if gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_D"))])) || gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_RIGHT"))])) {
 		pan += (right).clone();
 	}
 	if gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_A"))])) || gd_truthy(V::singleton("Input").callm("is_key_pressed", vec![V::from(V::class_const("@GlobalScope", "KEY_LEFT"))])) {
-		pan -= right;
+		pan -= (right).clone();
 	}
 	if pan.callm("length", vec![]) > 0.0 {
 		self.build_target += pan.callm("normalized", vec![]) * (self.build_height).clone() * 0.55 * delta;
@@ -200,21 +216,23 @@ impl Main {
 	self.build_target = self.build_target.set_prop("y", V::from(0.0));
 	self.camera = self.camera.set_prop("global_position", V::from((self.build_target).clone() + V::from(Vector3::new(gd_f32(sin(V::from((self.build_yaw).clone()))), gd_f32(0), gd_f32(cos(V::from((self.build_yaw).clone()))))) * (self.build_height).clone() * 0.62 + V::from(Vector3::new(gd_f32(0), gd_f32((self.build_height).clone()), gd_f32(0)))));
 	self.camera.callm("look_at", vec![V::from((self.build_target).clone())]);
-	// hover point on the ground plane, snapped to 0.5m (last tap on touch)
-	let mut mouse: V = V::from((if gd_truthy((self.touch_mode).clone()) && self.build_hover_screen.prop("x") >= 0.0 { V::from((self.build_hover_screen).clone()) } else { V::from(V(self.base_mut().call("get_viewport", &[])).callm("get_mouse_position", vec![])) }));
-	let mut origin: V = V::from(self.camera.callm("project_ray_origin", vec![V::from((mouse).clone())]));
-	let mut dir: V = V::from(self.camera.callm("project_ray_normal", vec![V::from((mouse).clone())]));
+	// hover point on the ground plane, snapped to 0.5m with snap on
+	// (last tap on touch); snap off = free position
+	let mut mouse = (if gd_truthy((self.touch_mode).clone()) && self.build_hover_screen.prop("x") >= 0.0 { V::from((self.build_hover_screen).clone()) } else { V::from(V(self.base_mut().call("get_viewport", &[])).callm("get_mouse_position", vec![])) });
+	let mut origin = self.camera.callm("project_ray_origin", vec![V::from((mouse).clone())]);
+	let mut dir = self.camera.callm("project_ray_normal", vec![V::from((mouse).clone())]);
 	if dir.prop("y") < -0.02 {
-		let mut t: V = V::from(-origin.prop("y") / dir.prop("y"));
-		let mut hit: V = V::from(origin + dir * t);
-		self.build_hover = V::from(V::from(Vector3::new(gd_f32(round(V::from(hit.prop("x") * 2.0)) / 2.0), gd_f32(0), gd_f32(round(V::from(hit.prop("z") * 2.0)) / 2.0))));
+		let mut t = -origin.prop("y") / dir.prop("y");
+		let mut hit = origin + dir * t;
+		self.build_hover = V::from((if gd_truthy((self.decor_snap).clone()) || gd_truthy((self.editor_active).clone()) || gd_truthy((self.terrain_mode).clone()) { V::from(Vector3::new(gd_f32(round(V::from(hit.prop("x") * 2.0)) / 2.0), gd_f32(0), gd_f32(round(V::from(hit.prop("z") * 2.0)) / 2.0))) } else { V::from(Vector3::new(gd_f32(hit.prop("x")), gd_f32(0), gd_f32(hit.prop("z")))) }));
 	}
-	self.build_hover_ok = V::from((unsafe { &mut *__sp })._decor_valid(V::from((self.build_hover).clone())));
+	self.build_hover_ok = V::from(self._decor_valid(V::from(self.build_hover.clone()), V::from((if gd_in(V::from(self.decor_tool.clone()), V::array(vec![V::from("move"), V::from("duplicate")])) { self.decor_move_idx.clone() } else { V::from(-1) }))));
 	if gd_truthy((self.build_ghost).clone()) {
-		self.build_ghost = self.build_ghost.set_prop("visible", V::from((true).clone()));
+		self.build_ghost = self.build_ghost.set_prop("visible", V::from(true));
 		self.build_ghost = self.build_ghost.set_prop("position", V::from((self.build_hover).clone()));
 		self.build_ghost = self.build_ghost.set_prop("rotation", V::from(self.build_ghost.prop("rotation").set_prop("y", V::from((self.decor_rot).clone()))));
-		let mut col: V = V::from((if gd_truthy((self.build_hover_ok).clone()) { V::from(Color::from_rgba(gd_f32(0.35), gd_f32(0.90), gd_f32(0.40), gd_f32(0.55))) } else { V::from(Color::from_rgba(gd_f32(0.92), gd_f32(0.30), gd_f32(0.24), gd_f32(0.55))) }));
+		self.build_ghost = self.build_ghost.set_prop("scale", V::from(V::from(Vector3::ONE) * DECOR_SCALES().idx(V::from((self.decor_scale_idx).clone()))));
+		let mut col = (if gd_truthy((self.build_hover_ok).clone()) { V::from(Color::from_rgba(gd_f32(0.35), gd_f32(0.90), gd_f32(0.40), gd_f32(0.55))) } else { V::from(Color::from_rgba(gd_f32(0.92), gd_f32(0.30), gd_f32(0.24), gd_f32(0.55))) });
 		self.build_ghost_mat = self.build_ghost_mat.set_prop("albedo_color", V::from((col).clone()));
 		self.build_ghost_mat = self.build_ghost_mat.set_prop("emission", V::from((col).clone()));
 	}
@@ -223,68 +241,70 @@ impl Main {
 }
 	pub fn _build_input(&mut self, mut event: V) -> V {
 	let __sp = self as *mut Self;
-	if gd_truthy(is_type(&event, "InputEventMouseButton")) && gd_truthy(event.prop("pressed")) {
-		let mut vp_w: V = V::from(V(self.base_mut().call("get_viewport", &[])).callm("get_visible_rect", vec![]).prop("size").prop("x"));
+	if is_type(&event, "InputEventMouseButton") && gd_truthy(event.prop("pressed")) {
+		let mut vp_w = V(self.base_mut().call("get_viewport", &[])).callm("get_visible_rect", vec![]).prop("size").prop("x");
 		if event.prop("position").prop("x") > vp_w - 500.0 {
-			return V::from((false).clone());
+			return V::from(false);
 		}
 		if event.prop("button_index") == V::class_const("@GlobalScope", "MOUSE_BUTTON_WHEEL_UP") {
-			self.build_height = V::from(clampf(V::from(((self.build_height).clone() * 0.88)), V::from(14.0), V::from(70.0)));
-			return V::from((true).clone());
+			self.build_height = V::from(clampf(V::from((self.build_height).clone() * 0.88), V::from(14.0), V::from(70.0)));
+			return V::from(true);
 		}
 		if event.prop("button_index") == V::class_const("@GlobalScope", "MOUSE_BUTTON_WHEEL_DOWN") {
-			self.build_height = V::from(clampf(V::from(((self.build_height).clone() * 1.14)), V::from(14.0), V::from(70.0)));
-			return V::from((true).clone());
+			self.build_height = V::from(clampf(V::from((self.build_height).clone() * 1.14), V::from(14.0), V::from(70.0)));
+			return V::from(true);
 		}
 		if event.prop("button_index") == V::class_const("@GlobalScope", "MOUSE_BUTTON_LEFT") {
 			if gd_truthy((self.editor_active).clone()) {
 				self._editor_move_selected(V::from((self.build_hover).clone()));
 			} else if gd_truthy((self.terrain_mode).clone()) {
-			let mut changed: V = V::from(self._terrain_apply(V::from((self.build_hover).clone()), V::from((self.terrain_tool).clone()), V::nil()));
-			if changed > 0 {
-				self._play_sfx(V::from("click"), V::from(-10.0), V::nil());
-				self._save_game();
-			} else {
-			self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("そこは保護エリアです（駅・待ち列・歩行路・コース下）"), V::from("Protected area (station/queue/paths/track)"))));
+				let mut changed = self._terrain_apply(V::from((self.build_hover).clone()), V::from((self.terrain_tool).clone()), V::nil());
+				if changed > 0 {
+					self._play_sfx(V::from("click"), V::from(-10.0), V::nil());
+					self._save_game();
+				} else {
+					self._show_message(V::from((unsafe { &mut *__sp })._t(V::from("そこは保護エリアです（駅・待ち列・歩行路・コース下）"), V::from("Protected area (station/queue/paths/track)"))));
+				}
 			}
-			} else {
-		self._place_decor(V::from((self.decor_selected).clone()), V::from((self.build_hover).clone()), V::from((self.decor_rot).clone()), V::nil());
-	}
-	return V::from((true).clone());
+			else {
+				self._decor_tool_click(V::from((self.build_hover).clone()));
+			}
+			return V::from(true);
 		}
-	if event.prop("button_index") == V::class_const("@GlobalScope", "MOUSE_BUTTON_RIGHT") {
-		self._remove_decor_at(V::from((self.build_hover).clone()));
-		return V::from((true).clone());
+		if event.prop("button_index") == V::class_const("@GlobalScope", "MOUSE_BUTTON_RIGHT") {
+			self._remove_decor_at(V::from((self.build_hover).clone()));
+			return V::from(true);
+		}
 	}
-	}
-	if gd_truthy(is_type(&event, "InputEventKey")) && gd_truthy(event.prop("pressed")) && !event.prop("echo") {
+	if is_type(&event, "InputEventKey") && gd_truthy(event.prop("pressed")) && !event.prop("echo") {
 		if event.prop("keycode") == V::class_const("@GlobalScope", "KEY_R") {
-			self.decor_rot = V::from(fmod(V::from(((self.decor_rot).clone() + std::f64::consts::PI / 4.0)), V::from(std::f64::consts::TAU)));
-			return V::from((true).clone());
+			self.decor_rot = V::from(fmod(V::from((self.decor_rot).clone() + ((if gd_truthy((self.decor_snap).clone()) { V::from(std::f64::consts::PI / 12.0) } else { V::from(std::f64::consts::PI / 36.0) }))), V::from(std::f64::consts::TAU)));
+			self._refresh_overlay();
+			return V::from(true);
 		}
 		if event.prop("keycode") == V::class_const("@GlobalScope", "KEY_Q") {
 			self.build_yaw -= std::f64::consts::PI / 8.0;
-			return V::from((true).clone());
+			return V::from(true);
 		}
 		if event.prop("keycode") == V::class_const("@GlobalScope", "KEY_E") {
 			self.build_yaw += std::f64::consts::PI / 8.0;
-			return V::from((true).clone());
+			return V::from(true);
 		}
 		if event.prop("keycode") == V::class_const("@GlobalScope", "KEY_ESCAPE") {
 			if gd_truthy((self.editor_active).clone()) {
-				self._editor_close(V::from((false).clone()));
-				return V::from((true).clone());
+				self._editor_close(V::from(false));
+				return V::from(true);
 			}
-			self.build_mode = V::from((false).clone());
+			self.build_mode = V::from(false);
 			if gd_truthy((self.build_ghost).clone()) {
-				self.build_ghost = self.build_ghost.set_prop("visible", V::from((false).clone()));
+				self.build_ghost = self.build_ghost.set_prop("visible", V::from(false));
 			}
 			self.mgmt_tab = V::from(0);
 			self._refresh_overlay();
-			return V::from((true).clone());
+			return V::from(true);
 		}
 	}
-	return V::from((false).clone());
+	return V::from(false);
 		V::nil()
 	
 ;V::nil()
@@ -374,32 +394,36 @@ impl Main {
 	pub fn _build_audio(&mut self) -> V {
 	let __sp = self as *mut Self;
 	let mut t0: V = V::from(V::singleton("Time").callm("get_ticks_msec", vec![]));
-	self.sfx_streams = V::from(gd_dict(vec![(V::from(("gate_open")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.42), V::from(0.16), V::from(3)])), V::from(V::array(vec![V::from(150), V::from(0.40), V::from(0.12), V::from(0.30), V::from(0)])), V::from(V::array(vec![V::from(225), V::from(0.40), V::from(0.09), V::from(0.16), V::from(1)]))])), V::from(0.56), V::nil(), V::nil())))), (V::from(("gate_close")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.34), V::from(0.16), V::from(3)])), V::from(V::array(vec![V::from(120), V::from(0.32), V::from(0.14), V::from(0.34), V::from(0)])), V::from(V::array(vec![V::from(180), V::from(0.32), V::from(0.10), V::from(0.18), V::from(1)]))])), V::from(0.50), V::nil(), V::nil())))), (V::from(("bar_check")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.035), V::from(0.20), V::from(7)])), V::from(V::array(vec![V::from(1318), V::from(0.02), V::from(0.09), V::from(0.15), V::from(0)]))])), V::from(0.16), V::nil(), V::nil())))), (V::from(("bar_ratchet")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.022), V::from(0.30), V::from(7)])), V::from(V::array(vec![V::from(2400), V::from(0.0), V::from(0.03), V::from(0.10), V::from(0)]))])), V::from(0.05), V::nil(), V::nil())))), (V::from(("bar_all")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(880), V::from(0.0), V::from(0.12), V::from(0.16), V::from(0)])), V::from(V::array(vec![V::from(1318), V::from(0.12), V::from(0.22), V::from(0.16), V::from(0)]))])), V::from(0.40), V::nil(), V::nil())))), (V::from(("dispatch")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(659), V::from(0.0), V::from(0.34), V::from(0.20), V::from(4)])), V::from(V::array(vec![V::from(523), V::from(0.30), V::from(0.44), V::from(0.20), V::from(4)])), V::from(V::array(vec![V::from(740), V::from(0.82), V::from(0.18), V::from(0.13), V::from(2)])), V::from(V::array(vec![V::from(740), V::from(1.08), V::from(0.30), V::from(0.13), V::from(2)]))])), V::from(1.45), V::nil(), V::nil())))), (V::from(("coin")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(1568), V::from(0.0), V::from(0.07), V::from(0.15), V::from(0)])), V::from(V::array(vec![V::from(2093), V::from(0.07), V::from(0.34), V::from(0.15), V::from(4)]))])), V::from(0.46), V::nil(), V::nil())))), (V::from(("purchase")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(523), V::from(0.0), V::from(0.14), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(659), V::from(0.09), V::from(0.14), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(784), V::from(0.18), V::from(0.14), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(1046), V::from(0.27), V::from(0.34), V::from(0.17), V::from(4)]))])), V::from(0.66), V::nil(), V::nil())))), (V::from(("denied")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(220), V::from(0.0), V::from(0.14), V::from(0.13), V::from(2)])), V::from(V::array(vec![V::from(185), V::from(0.13), V::from(0.20), V::from(0.13), V::from(2)]))])), V::from(0.38), V::nil(), V::nil())))), (V::from(("complaint")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(988), V::from(0.0), V::from(0.16), V::from(0.13), V::from(0)])), V::from(V::array(vec![V::from(784), V::from(0.17), V::from(0.16), V::from(0.13), V::from(0)])), V::from(V::array(vec![V::from(988), V::from(0.36), V::from(0.16), V::from(0.13), V::from(0)])), V::from(V::array(vec![V::from(784), V::from(0.53), V::from(0.26), V::from(0.13), V::from(0)]))])), V::from(0.85), V::nil(), V::nil())))), (V::from(("cheer")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(520), V::from(0.0), V::from(1.05), V::from(0.055), V::from(6)])), V::from(V::array(vec![V::from(645), V::from(0.06), V::from(1.0), V::from(0.055), V::from(6)])), V::from(V::array(vec![V::from(775), V::from(0.03), V::from(1.08), V::from(0.05), V::from(6)])), V::from(V::array(vec![V::from(920), V::from(0.10), V::from(0.95), V::from(0.045), V::from(6)])), V::from(V::array(vec![V::from(0), V::from(0.0), V::from(1.15), V::from(0.05), V::from(3)]))])), V::from(1.25), V::nil(), V::nil())))), (V::from(("photo")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.04), V::from(0.30), V::from(7)])), V::from(V::array(vec![V::from(0), V::from(0.10), V::from(0.05), V::from(0.22), V::from(7)]))])), V::from(0.20), V::nil(), V::nil())))), (V::from(("levelup")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(523), V::from(0.0), V::from(0.16), V::from(0.17), V::from(1)])), V::from(V::array(vec![V::from(659), V::from(0.11), V::from(0.16), V::from(0.17), V::from(1)])), V::from(V::array(vec![V::from(784), V::from(0.22), V::from(0.16), V::from(0.17), V::from(1)])), V::from(V::array(vec![V::from(1046), V::from(0.33), V::from(0.20), V::from(0.18), V::from(1)])), V::from(V::array(vec![V::from(1318), V::from(0.46), V::from(0.55), V::from(0.16), V::from(4)]))])), V::from(1.10), V::nil(), V::nil())))), (V::from(("open_jingle")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(392), V::from(0.0), V::from(0.18), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(523), V::from(0.14), V::from(0.18), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(659), V::from(0.28), V::from(0.18), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(784), V::from(0.42), V::from(0.50), V::from(0.16), V::from(4)]))])), V::from(1.00), V::nil(), V::nil())))), (V::from(("day_end")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(784), V::from(0.0), V::from(0.24), V::from(0.15), V::from(4)])), V::from(V::array(vec![V::from(659), V::from(0.22), V::from(0.24), V::from(0.15), V::from(4)])), V::from(V::array(vec![V::from(523), V::from(0.44), V::from(0.60), V::from(0.15), V::from(4)]))])), V::from(1.15), V::nil(), V::nil())))), (V::from(("click")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.025), V::from(0.16), V::from(7)])), V::from(V::array(vec![V::from(920), V::from(0.0), V::from(0.045), V::from(0.08), V::from(0)]))])), V::from(0.08), V::nil(), V::nil())))), (V::from(("pedal")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.045), V::from(0.22), V::from(7)])), V::from(V::array(vec![V::from(290), V::from(0.0), V::from(0.05), V::from(0.14), V::from(0)]))])), V::from(0.09), V::nil(), V::nil())))), (V::from(("arrive")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.55), V::from(0.13), V::from(3)])), V::from(V::array(vec![V::from(130), V::from(0.52), V::from(0.16), V::from(0.30), V::from(0)])), V::from(V::array(vec![V::from(196), V::from(0.52), V::from(0.12), V::from(0.15), V::from(1)]))])), V::from(0.74), V::nil(), V::nil())))), (V::from(("signal_buzzer")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(196), V::from(0.0), V::from(0.55), V::from(0.22), V::from(2)])), V::from(V::array(vec![V::from(392), V::from(0.0), V::from(0.55), V::from(0.10), V::from(2)]))])), V::from(0.62), V::nil(), V::nil())))), (V::from(("announce")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(880), V::from(0.0), V::from(0.22), V::from(0.16), V::from(4)])), V::from(V::array(vec![V::from(659), V::from(0.24), V::from(0.34), V::from(0.16), V::from(4)]))])), V::from(0.66), V::nil(), V::nil())))), (V::from(("bar_rattle")), V::from(((unsafe { &mut *__sp })._synth_tones(V::from(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.05), V::from(0.26), V::from(7)])), V::from(V::array(vec![V::from(0), V::from(0.07), V::from(0.05), V::from(0.22), V::from(7)])), V::from(V::array(vec![V::from(0), V::from(0.14), V::from(0.07), V::from(0.18), V::from(7)])), V::from(V::array(vec![V::from(340), V::from(0.02), V::from(0.16), V::from(0.10), V::from(2)]))])), V::from(0.28), V::nil(), V::nil()))))]));
-	self.loop_streams = V::from(gd_dict(vec![(V::from(("run")), V::from(((unsafe { &mut *__sp })._synth_loop_noise(V::from("run"))))), (V::from(("lift")), V::from(((unsafe { &mut *__sp })._synth_loop_noise(V::from("lift"))))), (V::from(("motor")), V::from(((unsafe { &mut *__sp })._synth_loop_noise(V::from("motor")))))]));
-	let mut maj: V = V::from(V::array(vec![V::from(0), V::from(4), V::from(7)]));
-	let mut minr: V = V::from(V::array(vec![V::from(0), V::from(3), V::from(7)]));
-	self.bgm_streams = V::from(V::array(vec![V::from((unsafe { &mut *__sp })._synth_song(V::from(112.0), V::from(V::array(vec![V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(67), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(67), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())]))])), V::from(V::array(vec![V::from(V::array(vec![V::from(76), V::from(0), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(1), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(2), V::from(1.5)])), V::from(V::array(vec![V::from(83), V::from(3.5), V::from(0.5)])), V::from(V::array(vec![V::from(81), V::from(4), V::from(1.5)])), V::from(V::array(vec![V::from(79), V::from(5.5), V::from(0.5)])), V::from(V::array(vec![V::from(77), V::from(6), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(7), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(8), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(9), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(10), V::from(2)])), V::from(V::array(vec![V::from(81), V::from(12), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(13), V::from(1)])), V::from(V::array(vec![V::from(78), V::from(14), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(15), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(16), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(17), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(18), V::from(1.5)])), V::from(V::array(vec![V::from(83), V::from(19.5), V::from(0.5)])), V::from(V::array(vec![V::from(81), V::from(20), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(21), V::from(1)])), V::from(V::array(vec![V::from(83), V::from(22), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(23), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(24), V::from(1.5)])), V::from(V::array(vec![V::from(77), V::from(25.5), V::from(0.5)])), V::from(V::array(vec![V::from(76), V::from(26), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(27), V::from(1)])), V::from(V::array(vec![V::from(72), V::from(28), V::from(3.5)]))])), V::from(1))), V::from((unsafe { &mut *__sp })._synth_song(V::from(96.0), V::from(V::array(vec![V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(62), V::from((minr).clone())])), V::from(V::array(vec![V::from(58), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(62), V::from((minr).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())]))])), V::from(V::array(vec![V::from(V::array(vec![V::from(77), V::from(0), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(1), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(2), V::from(2)])), V::from(V::array(vec![V::from(86), V::from(4), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(5), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(6), V::from(2)])), V::from(V::array(vec![V::from(79), V::from(8), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(9), V::from(1)])), V::from(V::array(vec![V::from(82), V::from(10), V::from(2)])), V::from(V::array(vec![V::from(81), V::from(12), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(13), V::from(1)])), V::from(V::array(vec![V::from(77), V::from(14), V::from(2)])), V::from(V::array(vec![V::from(77), V::from(16), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(17), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(18), V::from(1)])), V::from(V::array(vec![V::from(86), V::from(19), V::from(1)])), V::from(V::array(vec![V::from(89), V::from(20), V::from(2)])), V::from(V::array(vec![V::from(86), V::from(22), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(23), V::from(1)])), V::from(V::array(vec![V::from(86), V::from(24), V::from(1.5)])), V::from(V::array(vec![V::from(84), V::from(25.5), V::from(0.5)])), V::from(V::array(vec![V::from(81), V::from(26), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(27), V::from(1)])), V::from(V::array(vec![V::from(77), V::from(28), V::from(3.5)]))])), V::from(4))), V::from((unsafe { &mut *__sp })._synth_song(V::from(84.0), V::from(V::array(vec![V::from(V::array(vec![V::from(57), V::from((minr).clone())])), V::from(V::array(vec![V::from(53), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(55), V::from((maj).clone())])), V::from(V::array(vec![V::from(57), V::from((minr).clone())])), V::from(V::array(vec![V::from(53), V::from((maj).clone())])), V::from(V::array(vec![V::from(52), V::from((maj).clone())])), V::from(V::array(vec![V::from(57), V::from((minr).clone())]))])), V::from(V::array(vec![V::from(V::array(vec![V::from(76), V::from(0), V::from(2)])), V::from(V::array(vec![V::from(72), V::from(2), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(3), V::from(1)])), V::from(V::array(vec![V::from(77), V::from(4), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(6), V::from(2)])), V::from(V::array(vec![V::from(79), V::from(8), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(10), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(11), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(12), V::from(2)])), V::from(V::array(vec![V::from(71), V::from(14), V::from(2)])), V::from(V::array(vec![V::from(72), V::from(16), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(18), V::from(2)])), V::from(V::array(vec![V::from(77), V::from(20), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(21), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(22), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(24), V::from(2)])), V::from(V::array(vec![V::from(71), V::from(26), V::from(1)])), V::from(V::array(vec![V::from(68), V::from(27), V::from(1)])), V::from(V::array(vec![V::from(69), V::from(28), V::from(3.5)]))])), V::from(1)))]));
+	self.sfx_streams = V::from(gd_dict(vec![(V::from(("gate_open")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.42), V::from(0.16), V::from(3)])), V::from(V::array(vec![V::from(150), V::from(0.40), V::from(0.12), V::from(0.30), V::from(0)])), V::from(V::array(vec![V::from(225), V::from(0.40), V::from(0.09), V::from(0.16), V::from(1)]))]), V::from(0.56), V::nil(), V::nil())))), (V::from(("gate_close")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.34), V::from(0.16), V::from(3)])), V::from(V::array(vec![V::from(120), V::from(0.32), V::from(0.14), V::from(0.34), V::from(0)])), V::from(V::array(vec![V::from(180), V::from(0.32), V::from(0.10), V::from(0.18), V::from(1)]))]), V::from(0.50), V::nil(), V::nil())))), (V::from(("bar_check")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.035), V::from(0.20), V::from(7)])), V::from(V::array(vec![V::from(1318), V::from(0.02), V::from(0.09), V::from(0.15), V::from(0)]))]), V::from(0.16), V::nil(), V::nil())))), (V::from(("bar_ratchet")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.022), V::from(0.30), V::from(7)])), V::from(V::array(vec![V::from(2400), V::from(0.0), V::from(0.03), V::from(0.10), V::from(0)]))]), V::from(0.05), V::nil(), V::nil())))), (V::from(("bar_all")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(880), V::from(0.0), V::from(0.12), V::from(0.16), V::from(0)])), V::from(V::array(vec![V::from(1318), V::from(0.12), V::from(0.22), V::from(0.16), V::from(0)]))]), V::from(0.40), V::nil(), V::nil())))), (V::from(("dispatch")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(659), V::from(0.0), V::from(0.34), V::from(0.20), V::from(4)])), V::from(V::array(vec![V::from(523), V::from(0.30), V::from(0.44), V::from(0.20), V::from(4)])), V::from(V::array(vec![V::from(740), V::from(0.82), V::from(0.18), V::from(0.13), V::from(2)])), V::from(V::array(vec![V::from(740), V::from(1.08), V::from(0.30), V::from(0.13), V::from(2)]))]), V::from(1.45), V::nil(), V::nil())))), (V::from(("coin")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(1568), V::from(0.0), V::from(0.07), V::from(0.15), V::from(0)])), V::from(V::array(vec![V::from(2093), V::from(0.07), V::from(0.34), V::from(0.15), V::from(4)]))]), V::from(0.46), V::nil(), V::nil())))), (V::from(("purchase")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(523), V::from(0.0), V::from(0.14), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(659), V::from(0.09), V::from(0.14), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(784), V::from(0.18), V::from(0.14), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(1046), V::from(0.27), V::from(0.34), V::from(0.17), V::from(4)]))]), V::from(0.66), V::nil(), V::nil())))), (V::from(("denied")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(220), V::from(0.0), V::from(0.14), V::from(0.13), V::from(2)])), V::from(V::array(vec![V::from(185), V::from(0.13), V::from(0.20), V::from(0.13), V::from(2)]))]), V::from(0.38), V::nil(), V::nil())))), (V::from(("complaint")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(988), V::from(0.0), V::from(0.16), V::from(0.13), V::from(0)])), V::from(V::array(vec![V::from(784), V::from(0.17), V::from(0.16), V::from(0.13), V::from(0)])), V::from(V::array(vec![V::from(988), V::from(0.36), V::from(0.16), V::from(0.13), V::from(0)])), V::from(V::array(vec![V::from(784), V::from(0.53), V::from(0.26), V::from(0.13), V::from(0)]))]), V::from(0.85), V::nil(), V::nil())))), (V::from(("cheer")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(520), V::from(0.0), V::from(1.05), V::from(0.055), V::from(6)])), V::from(V::array(vec![V::from(645), V::from(0.06), V::from(1.0), V::from(0.055), V::from(6)])), V::from(V::array(vec![V::from(775), V::from(0.03), V::from(1.08), V::from(0.05), V::from(6)])), V::from(V::array(vec![V::from(920), V::from(0.10), V::from(0.95), V::from(0.045), V::from(6)])), V::from(V::array(vec![V::from(0), V::from(0.0), V::from(1.15), V::from(0.05), V::from(3)]))]), V::from(1.25), V::nil(), V::nil())))), (V::from(("photo")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.04), V::from(0.30), V::from(7)])), V::from(V::array(vec![V::from(0), V::from(0.10), V::from(0.05), V::from(0.22), V::from(7)]))]), V::from(0.20), V::nil(), V::nil())))), (V::from(("levelup")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(523), V::from(0.0), V::from(0.16), V::from(0.17), V::from(1)])), V::from(V::array(vec![V::from(659), V::from(0.11), V::from(0.16), V::from(0.17), V::from(1)])), V::from(V::array(vec![V::from(784), V::from(0.22), V::from(0.16), V::from(0.17), V::from(1)])), V::from(V::array(vec![V::from(1046), V::from(0.33), V::from(0.20), V::from(0.18), V::from(1)])), V::from(V::array(vec![V::from(1318), V::from(0.46), V::from(0.55), V::from(0.16), V::from(4)]))]), V::from(1.10), V::nil(), V::nil())))), (V::from(("open_jingle")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(392), V::from(0.0), V::from(0.18), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(523), V::from(0.14), V::from(0.18), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(659), V::from(0.28), V::from(0.18), V::from(0.16), V::from(1)])), V::from(V::array(vec![V::from(784), V::from(0.42), V::from(0.50), V::from(0.16), V::from(4)]))]), V::from(1.00), V::nil(), V::nil())))), (V::from(("day_end")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(784), V::from(0.0), V::from(0.24), V::from(0.15), V::from(4)])), V::from(V::array(vec![V::from(659), V::from(0.22), V::from(0.24), V::from(0.15), V::from(4)])), V::from(V::array(vec![V::from(523), V::from(0.44), V::from(0.60), V::from(0.15), V::from(4)]))]), V::from(1.15), V::nil(), V::nil())))), (V::from(("click")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.025), V::from(0.16), V::from(7)])), V::from(V::array(vec![V::from(920), V::from(0.0), V::from(0.045), V::from(0.08), V::from(0)]))]), V::from(0.08), V::nil(), V::nil())))), (V::from(("pedal")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.045), V::from(0.22), V::from(7)])), V::from(V::array(vec![V::from(290), V::from(0.0), V::from(0.05), V::from(0.14), V::from(0)]))]), V::from(0.09), V::nil(), V::nil())))), (V::from(("arrive")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.55), V::from(0.13), V::from(3)])), V::from(V::array(vec![V::from(130), V::from(0.52), V::from(0.16), V::from(0.30), V::from(0)])), V::from(V::array(vec![V::from(196), V::from(0.52), V::from(0.12), V::from(0.15), V::from(1)]))]), V::from(0.74), V::nil(), V::nil())))), (V::from(("signal_buzzer")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(196), V::from(0.0), V::from(0.55), V::from(0.22), V::from(2)])), V::from(V::array(vec![V::from(392), V::from(0.0), V::from(0.55), V::from(0.10), V::from(2)]))]), V::from(0.62), V::nil(), V::nil())))), (V::from(("announce")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(880), V::from(0.0), V::from(0.22), V::from(0.16), V::from(4)])), V::from(V::array(vec![V::from(659), V::from(0.24), V::from(0.34), V::from(0.16), V::from(4)]))]), V::from(0.66), V::nil(), V::nil())))), (V::from(("bar_rattle")), V::from((self._synth_tones(V::array(vec![V::from(V::array(vec![V::from(0), V::from(0.0), V::from(0.05), V::from(0.26), V::from(7)])), V::from(V::array(vec![V::from(0), V::from(0.07), V::from(0.05), V::from(0.22), V::from(7)])), V::from(V::array(vec![V::from(0), V::from(0.14), V::from(0.07), V::from(0.18), V::from(7)])), V::from(V::array(vec![V::from(340), V::from(0.02), V::from(0.16), V::from(0.10), V::from(2)]))]), V::from(0.28), V::nil(), V::nil()))))]));
+	self._boot_mark(V::from("audio/sfx"));
+	self.loop_streams = V::from(gd_dict(vec![(V::from(("run")), V::from((self._synth_loop_noise(V::from("run"))))), (V::from(("lift")), V::from((self._synth_loop_noise(V::from("lift"))))), (V::from(("motor")), V::from((self._synth_loop_noise(V::from("motor")))))]));
+	self._boot_mark(V::from("audio/loops"));
+	let mut maj = V::array(vec![V::from(0), V::from(4), V::from(7)]);
+	let mut minr = V::array(vec![V::from(0), V::from(3), V::from(7)]);
+	self.bgm_specs = V::from(V::array(vec![V::from(V::array(vec![V::from(112.0), V::from(V::array(vec![V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(67), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(67), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())]))])), V::from(V::array(vec![V::from(V::array(vec![V::from(76), V::from(0), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(1), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(2), V::from(1.5)])), V::from(V::array(vec![V::from(83), V::from(3.5), V::from(0.5)])), V::from(V::array(vec![V::from(81), V::from(4), V::from(1.5)])), V::from(V::array(vec![V::from(79), V::from(5.5), V::from(0.5)])), V::from(V::array(vec![V::from(77), V::from(6), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(7), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(8), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(9), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(10), V::from(2)])), V::from(V::array(vec![V::from(81), V::from(12), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(13), V::from(1)])), V::from(V::array(vec![V::from(78), V::from(14), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(15), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(16), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(17), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(18), V::from(1.5)])), V::from(V::array(vec![V::from(83), V::from(19.5), V::from(0.5)])), V::from(V::array(vec![V::from(81), V::from(20), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(21), V::from(1)])), V::from(V::array(vec![V::from(83), V::from(22), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(23), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(24), V::from(1.5)])), V::from(V::array(vec![V::from(77), V::from(25.5), V::from(0.5)])), V::from(V::array(vec![V::from(76), V::from(26), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(27), V::from(1)])), V::from(V::array(vec![V::from(72), V::from(28), V::from(3.5)]))])), V::from(1)])), V::from(V::array(vec![V::from(96.0), V::from(V::array(vec![V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(62), V::from((minr).clone())])), V::from(V::array(vec![V::from(58), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())])), V::from(V::array(vec![V::from(62), V::from((minr).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(65), V::from((maj).clone())]))])), V::from(V::array(vec![V::from(V::array(vec![V::from(77), V::from(0), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(1), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(2), V::from(2)])), V::from(V::array(vec![V::from(86), V::from(4), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(5), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(6), V::from(2)])), V::from(V::array(vec![V::from(79), V::from(8), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(9), V::from(1)])), V::from(V::array(vec![V::from(82), V::from(10), V::from(2)])), V::from(V::array(vec![V::from(81), V::from(12), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(13), V::from(1)])), V::from(V::array(vec![V::from(77), V::from(14), V::from(2)])), V::from(V::array(vec![V::from(77), V::from(16), V::from(1)])), V::from(V::array(vec![V::from(81), V::from(17), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(18), V::from(1)])), V::from(V::array(vec![V::from(86), V::from(19), V::from(1)])), V::from(V::array(vec![V::from(89), V::from(20), V::from(2)])), V::from(V::array(vec![V::from(86), V::from(22), V::from(1)])), V::from(V::array(vec![V::from(84), V::from(23), V::from(1)])), V::from(V::array(vec![V::from(86), V::from(24), V::from(1.5)])), V::from(V::array(vec![V::from(84), V::from(25.5), V::from(0.5)])), V::from(V::array(vec![V::from(81), V::from(26), V::from(1)])), V::from(V::array(vec![V::from(79), V::from(27), V::from(1)])), V::from(V::array(vec![V::from(77), V::from(28), V::from(3.5)]))])), V::from(4)])), V::from(V::array(vec![V::from(84.0), V::from(V::array(vec![V::from(V::array(vec![V::from(57), V::from((minr).clone())])), V::from(V::array(vec![V::from(53), V::from((maj).clone())])), V::from(V::array(vec![V::from(60), V::from((maj).clone())])), V::from(V::array(vec![V::from(55), V::from((maj).clone())])), V::from(V::array(vec![V::from(57), V::from((minr).clone())])), V::from(V::array(vec![V::from(53), V::from((maj).clone())])), V::from(V::array(vec![V::from(52), V::from(maj)])), V::from(V::array(vec![V::from(57), V::from(minr)]))])), V::from(V::array(vec![V::from(V::array(vec![V::from(76), V::from(0), V::from(2)])), V::from(V::array(vec![V::from(72), V::from(2), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(3), V::from(1)])), V::from(V::array(vec![V::from(77), V::from(4), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(6), V::from(2)])), V::from(V::array(vec![V::from(79), V::from(8), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(10), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(11), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(12), V::from(2)])), V::from(V::array(vec![V::from(71), V::from(14), V::from(2)])), V::from(V::array(vec![V::from(72), V::from(16), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(18), V::from(2)])), V::from(V::array(vec![V::from(77), V::from(20), V::from(1)])), V::from(V::array(vec![V::from(76), V::from(21), V::from(1)])), V::from(V::array(vec![V::from(74), V::from(22), V::from(2)])), V::from(V::array(vec![V::from(76), V::from(24), V::from(2)])), V::from(V::array(vec![V::from(71), V::from(26), V::from(1)])), V::from(V::array(vec![V::from(68), V::from(27), V::from(1)])), V::from(V::array(vec![V::from(69), V::from(28), V::from(3.5)]))])), V::from(1)]))]));
+	self.bgm_streams = V::from(V::array(vec![V::from(V::nil()), V::from(V::nil()), V::from(V::nil())]));
+	self._boot_mark(V::from("audio/bgm"));
 	self.bgm_durations = V::from(V::array(vec![V::from(32.0 * 60.0 / 112.0), V::from(32.0 * 60.0 / 96.0), V::from(32.0 * 60.0 / 84.0)]));
 	for mut i in gd_iter((gd_i64(0)..gd_i64(10))) {
-		let mut p: V = V::from(V::new_class("AudioStreamPlayer"));
+		let mut p = V::new_class("AudioStreamPlayer");
 		V(self.base_mut().call("add_child", &[V::from((p).clone()).0]));
-		self.sfx_players.callm("append", vec![V::from((p).clone())]);
+		self.sfx_players.callm("append", vec![V::from(p)]);
 	}
 	self.bgm_player = V::from(V::new_class("AudioStreamPlayer"));
 	self.bgm_player = self.bgm_player.set_prop("volume_db", V::from(-15.0));
-	V((unsafe { &mut *__sp }).base_mut().call("add_child", &[V::from((self.bgm_player).clone()).0]));
+	{ let __c = (self.bgm_player).clone(); V(self.base_mut().call("add_child", &[V::from(__c).0])); }
 	self.run_player = V::from(V::new_class("AudioStreamPlayer"));
 	self.run_player = self.run_player.set_prop("stream", V::from(self.loop_streams.idx(V::from("run"))));
 	self.run_player = self.run_player.set_prop("volume_db", V::from(-60.0));
-	V((unsafe { &mut *__sp }).base_mut().call("add_child", &[V::from((self.run_player).clone()).0]));
+	{ let __c = (self.run_player).clone(); V(self.base_mut().call("add_child", &[V::from(__c).0])); }
 	self.lift_player = V::from(V::new_class("AudioStreamPlayer"));
 	self.lift_player = self.lift_player.set_prop("stream", V::from(self.loop_streams.idx(V::from("lift"))));
 	self.lift_player = self.lift_player.set_prop("volume_db", V::from(-60.0));
-	V((unsafe { &mut *__sp }).base_mut().call("add_child", &[V::from((self.lift_player).clone()).0]));
-	self.audio_ready = V::from((true).clone());
+	{ let __c = (self.lift_player).clone(); V(self.base_mut().call("add_child", &[V::from(__c).0])); }
+	self.audio_ready = V::from(true);
 	self.audio_init_ms = V::from(V::singleton("Time").callm("get_ticks_msec", vec![]) - t0);
 	self._apply_volume();
-	if (self.shot_mode).clone() == 0 && ((((((((!(self.movie_mode).clone())))))))).clone() {
+	if self.shot_mode == 0 && !(self.movie_mode).clone() {
 		self._start_bgm(V::from(0));
 	}
 	print(vec![V::from(gd_format(V::from("[audio] ready in %d ms (sfx=%d bgm=%d)"), V::array(vec![V::from((self.audio_init_ms).clone()), V::from(self.sfx_streams.callm("size", vec![])), V::from(self.bgm_streams.callm("size", vec![]))])))]);
@@ -519,15 +543,31 @@ impl Main {
 	pub fn _quality_settings(&mut self, mut tier: V) -> V {
 	let __sp = self as *mut Self;
 	if tier.0.get_type() != VariantType::STRING { tier = V::from(""); } // gd-default
-	{ let __m: V = V::from((if tier != "" { V::from((tier).clone()) } else { V::from((self.quality_tier).clone()) })); if __m == V::from("low") { 
-			return V::from(gd_dict(vec![(V::from(("scale")), V::from((0.65))), (V::from(("fps")), V::from((30))), (V::from(("camera_far")), V::from((300.0))), (V::from(("fog_begin")), V::from((34.0))), (V::from(("fog_end")), V::from((175.0))), (V::from(("shadow_distance")), V::from((95.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_ORTHOGONAL")))), (V::from(("shadow_blur")), V::from((0.7))), (V::from(("shadow_angular")), V::from((0.8))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((0.35))), (V::from(("texture_size")), V::from((256))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_DISABLED")))), (V::from(("glow")), V::from((false))), (V::from(("ssao")), V::from((false))), (V::from(("ssao_intensity")), V::from((0.0))), (V::from(("ssil")), V::from((false))), (V::from(("volumetric_fog")), V::from((false))), (V::from(("mipmap_bias")), V::from((0.25)))]));
+	let mut q = V::nil();
+	{ let __m: V = V::from((if tier != "" { V::from(tier) } else { V::from((self.quality_tier).clone()) })); if __m == V::from("low") { 
+			q = V::from(gd_dict(vec![(V::from(("scale")), V::from((0.65))), (V::from(("fps")), V::from((30))), (V::from(("camera_far")), V::from((300.0))), (V::from(("fog_begin")), V::from((34.0))), (V::from(("fog_end")), V::from((175.0))), (V::from(("shadow_distance")), V::from((95.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_ORTHOGONAL")))), (V::from(("shadow_blur")), V::from((0.7))), (V::from(("shadow_angular")), V::from((0.8))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((0.35))), (V::from(("texture_size")), V::from((256))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_DISABLED")))), (V::from(("glow")), V::from((false))), (V::from(("ssao")), V::from((false))), (V::from(("ssao_intensity")), V::from((0.0))), (V::from(("ssil")), V::from((false))), (V::from(("volumetric_fog")), V::from((false))), (V::from(("mipmap_bias")), V::from((0.25)))]));
  } else if __m == V::from("high") { 
-			return V::from(gd_dict(vec![(V::from(("scale")), V::from((1.0))), (V::from(("fps")), V::from((120))), (V::from(("camera_far")), V::from((700.0))), (V::from(("fog_begin")), V::from((55.0))), (V::from(("fog_end")), V::from((310.0))), (V::from(("shadow_distance")), V::from((220.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_PARALLEL_4_SPLITS")))), (V::from(("shadow_blur")), V::from((1.15))), (V::from(("shadow_angular")), V::from((0.45))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((1.0))), (V::from(("texture_size")), V::from((512))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_4X")))), (V::from(("glow")), V::from((true))), (V::from(("ssao")), V::from((true))), (V::from(("ssao_intensity")), V::from((1.15))), (V::from(("ssil")), V::from((true))), (V::from(("volumetric_fog")), V::from((true))), (V::from(("mipmap_bias")), V::from((-0.35)))]));
+			q = V::from(gd_dict(vec![(V::from(("scale")), V::from((1.0))), (V::from(("fps")), V::from((120))), (V::from(("camera_far")), V::from((700.0))), (V::from(("fog_begin")), V::from((55.0))), (V::from(("fog_end")), V::from((310.0))), (V::from(("shadow_distance")), V::from((220.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_PARALLEL_4_SPLITS")))), (V::from(("shadow_blur")), V::from((1.15))), (V::from(("shadow_angular")), V::from((0.45))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((1.0))), (V::from(("texture_size")), V::from((512))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_4X")))), (V::from(("glow")), V::from((true))), (V::from(("ssao")), V::from((true))), (V::from(("ssao_intensity")), V::from((1.15))), (V::from(("ssil")), V::from((true))), (V::from(("volumetric_fog")), V::from((true))), (V::from(("mipmap_bias")), V::from((-0.35)))]));
  } else if __m == V::from("ultra") { 
-			return V::from(gd_dict(vec![(V::from(("scale")), V::from((1.25))), (V::from(("fps")), V::from((0))), (V::from(("camera_far")), V::from((900.0))), (V::from(("fog_begin")), V::from((68.0))), (V::from(("fog_end")), V::from((400.0))), (V::from(("shadow_distance")), V::from((300.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_PARALLEL_4_SPLITS")))), (V::from(("shadow_blur")), V::from((1.35))), (V::from(("shadow_angular")), V::from((0.35))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((1.35))), (V::from(("texture_size")), V::from((512))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_4X")))), (V::from(("glow")), V::from((true))), (V::from(("ssao")), V::from((true))), (V::from(("ssao_intensity")), V::from((1.45))), (V::from(("ssil")), V::from((true))), (V::from(("volumetric_fog")), V::from((true))), (V::from(("mipmap_bias")), V::from((-0.55)))]));
+			q = V::from(gd_dict(vec![(V::from(("scale")), V::from((1.25))), (V::from(("fps")), V::from((0))), (V::from(("camera_far")), V::from((900.0))), (V::from(("fog_begin")), V::from((68.0))), (V::from(("fog_end")), V::from((400.0))), (V::from(("shadow_distance")), V::from((300.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_PARALLEL_4_SPLITS")))), (V::from(("shadow_blur")), V::from((1.35))), (V::from(("shadow_angular")), V::from((0.35))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((1.35))), (V::from(("texture_size")), V::from((512))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_4X")))), (V::from(("glow")), V::from((true))), (V::from(("ssao")), V::from((true))), (V::from(("ssao_intensity")), V::from((1.45))), (V::from(("ssil")), V::from((true))), (V::from(("volumetric_fog")), V::from((true))), (V::from(("mipmap_bias")), V::from((-0.55)))]));
  } else { 
-			return V::from(gd_dict(vec![(V::from(("scale")), V::from((0.82))), (V::from(("fps")), V::from((60))), (V::from(("camera_far")), V::from((480.0))), (V::from(("fog_begin")), V::from((46.0))), (V::from(("fog_end")), V::from((245.0))), (V::from(("shadow_distance")), V::from((155.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_PARALLEL_2_SPLITS")))), (V::from(("shadow_blur")), V::from((0.95))), (V::from(("shadow_angular")), V::from((0.6))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((0.65))), (V::from(("texture_size")), V::from((384))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_2X")))), (V::from(("glow")), V::from((true))), (V::from(("ssao")), V::from((true))), (V::from(("ssao_intensity")), V::from((0.85))), (V::from(("ssil")), V::from((false))), (V::from(("volumetric_fog")), V::from((false))), (V::from(("mipmap_bias")), V::from((-0.1)))])); // gd-restore: medium dict was truncated to first entry
+			q = V::from(gd_dict(vec![(V::from(("scale")), V::from((0.82))), (V::from(("fps")), V::from((60))), (V::from(("camera_far")), V::from((480.0))), (V::from(("fog_begin")), V::from((46.0))), (V::from(("fog_end")), V::from((245.0))), (V::from(("shadow_distance")), V::from((155.0))), (V::from(("shadow_mode")), V::from((V::class_const("DirectionalLight3D", "SHADOW_PARALLEL_2_SPLITS")))), (V::from(("shadow_blur")), V::from((0.95))), (V::from(("shadow_angular")), V::from((0.6))), (V::from(("shadows")), V::from((true))), (V::from(("detail_density")), V::from((0.65))), (V::from(("texture_size")), V::from((384))), (V::from(("msaa")), V::from((V::class_const("Viewport", "MSAA_2X")))), (V::from(("glow")), V::from((true))), (V::from(("ssao")), V::from((true))), (V::from(("ssao_intensity")), V::from((0.85))), (V::from(("ssil")), V::from((false))), (V::from(("volumetric_fog")), V::from((false))), (V::from(("mipmap_bias")), V::from((-0.1)))]));
  } }
+	// Web tier (stage 0, 2026-12-24): the Compatibility renderer pays
+	// full price for MSAA, glow and multi-split shadows, and the web
+	// auto cap is medium, so cap those three on web whatever tier was
+	// picked. Density/texture/scale stay as the tier says; desktop
+	// (native) settings are untouched.
+	if gd_truthy(V::singleton("OS").callm("has_feature", vec![V::from("web")])) || gd_truthy((self.web_quality_forced).clone()) {
+		q = q.set_idx(V::from("msaa"), V::from(V::class_const("Viewport", "MSAA_DISABLED")));
+		q = q.set_idx(V::from("glow"), V::from(false));
+		q = q.set_idx(V::from("shadow_mode"), V::from(V::class_const("DirectionalLight3D", "SHADOW_ORTHOGONAL")));
+		q = q.set_idx(V::from("shadow_distance"), V::from(minf(V::from(float(q.idx(V::from("shadow_distance")))), V::from(120.0))));
+		q = q.set_idx(V::from("ssao"), V::from(false));
+		q = q.set_idx(V::from("ssil"), V::from(false));
+		q = q.set_idx(V::from("volumetric_fog"), V::from(false));
+	}
+	return q;
 		V::nil()
 	
 ;V::nil()
@@ -844,22 +884,32 @@ impl Main {
 }
 	pub fn _start_bgm(&mut self, mut idx: V) -> V {
 	let __sp = self as *mut Self;
-	if ((((((((!(self.audio_ready).clone())))))))).clone() || gd_truthy(self.bgm_streams.callm("is_empty", vec![])) {
-		return V::nil();
+	if !(self.audio_ready).clone() || gd_truthy(self.bgm_streams.callm("is_empty", vec![])) {
+		return V::nil();;
 	}
 	self.bgm_index = V::from(idx % self.bgm_streams.callm("size", vec![]));
+	if self.bgm_streams.idx(V::from((self.bgm_index).clone())) == V::nil() {
+		self.bgm_want = V::from((self.bgm_index).clone());
+		return V::nil();;
+	}
 	self.bgm_player = self.bgm_player.set_prop("stream", V::from(self.bgm_streams.idx(V::from((self.bgm_index).clone()))));
 	self.bgm_player = self.bgm_player.set_prop("volume_db", V::from(-15.0));
 	self.bgm_fading = V::from(0);
 	self.bgm_timer = V::from(self.bgm_durations.idx(V::from((self.bgm_index).clone())) * 2.0 + randf_range(V::from(0.0), V::from(8.0)));
 	self.bgm_player.callm("play", vec![]);
+	print(vec![V::from(gd_format(V::from("[audio] bgm %d playing"), V::array(vec![V::from((self.bgm_index).clone())])))]);
 	
 ;V::nil()
 }
 	pub fn _next_bgm(&mut self) -> V {
 	let __sp = self as *mut Self;
-	if ((((((((!(self.audio_ready).clone())))))))).clone() {
-		return V::nil();
+	if !(self.audio_ready).clone() {
+		return V::nil();;
+	}
+	let mut target: V = V::from(((self.bgm_index).clone() + 1) % maxi(V::from(1), V::from(self.bgm_streams.callm("size", vec![]))));
+	if self.bgm_streams.idx(V::from((target).clone())) == V::nil() {
+		self.bgm_want = V::from((target).clone());
+		return V::nil();;
 	}
 	self.bgm_fading = V::from(-1);
 	
@@ -1009,43 +1059,40 @@ impl Main {
 	pub fn _tutorial_body(&mut self) -> V {
 	let __sp = self as *mut Self;
 	{ let __m: V = V::from((self.tutorial_step).clone()); if __m == V::from(0) { 
-			return V::from(self._t(V::from("まずは開園前のテスト走行です。操作盤（先頭車両の前方）の発車ボタンに照準を合わせてクリック、またはTキーで空車を1周させましょう。坂では自転車に乗るので、Space連打で漕いでください。クリックで視点、WASDで移動できます。"), V::from("First, the pre-open test run. Walk to the control panel (ahead of the front car), aim the crosshair at the dispatch button and click, or press T. On the slope you will ride the winch bicycle: mash Space to pedal. Click for mouse look, WASD to move.")));
+			return self._t(V::from("まずは開園前のテスト走行です。操作盤（先頭車両の前方）の発車ボタンに照準を合わせてクリック、またはTキーで空車を1周させましょう。坂では自転車に乗るので、Space連打で漕いでください。クリックで視点、WASDで移動できます。"), V::from("First, the pre-open test run. Walk to the control panel (ahead of the front car), aim the crosshair at the dispatch button and click, or press T. On the slope you will ride the winch bicycle: mash Space to pedal. Click for mouse look, WASD to move."));
  } else if __m == V::from(1) { 
-			return V::from(self._t(V::from("テスト走行OK。料金はZ/Xキーや右のボタンで変えられます（営業中は変更できません）。準備ができたらEnterキー（または「開園する」ボタン）で開園しましょう。園内はWASDで歩いて回れます。情報メニューはTabキーです。"), V::from("Test run done. Adjust the fare with Z/X or the buttons (not during opening hours), then open with Enter (or the Open button). WASD walks around the park; Tab opens the info menu.")));
+			return self._t(V::from("テスト走行OK。料金はZ/Xキーや右のボタンで変えられます（営業中は変更できません）。準備ができたらEnterキー（または「開園する」ボタン）で開園しましょう。園内はWASDで歩いて回れます。情報メニューはTabキーです。"), V::from("Test run done. Adjust the fare with Z/X or the buttons (not during opening hours), then open with Enter (or the Open button). WASD walks around the park; Tab opens the info menu."));
  } else if __m == V::from(2) { 
-			return V::from(self._t(V::from("開園しました。まず待ち列のグループに照準を合わせてEキー（タッチはタップ）で、何号車のゲート前に入れるか案内しましょう。案内が済んだら操作盤の「ゲート開」で乗車案内です。"), V::from("We are open. First aim at a waiting group and press E (or tap it) to guide them to a car's gate lane. Then open the gate from the panel to board them.")));
+			return self._t(V::from("開園しました。まず待ち列のグループに照準を合わせてEキー（タッチはタップ）で、何号車のゲート前に入れるか案内しましょう。案内が済んだら操作盤の「ゲート開」で乗車案内です。"), V::from("We are open. First aim at a waiting group and press E (or tap it) to guide them to a car's gate lane. Then open the gate from the panel to board them."));
  } else if __m == V::from(3) { 
-			return V::from(self._t(V::from("乗車中です。お客さんは座ったら自分で安全バーを降ろします。全員が座るまで待ちましょう。"), V::from("Boarding in progress. Guests pull their own lap bars down once seated. Wait until everyone is seated.")));
+			return self._t(V::from("乗車中です。お客さんは座ったら自分で安全バーを降ろします。全員が座るまで待ちましょう。"), V::from("Boarding in progress. Guests pull their own lap bars down once seated. Wait until everyone is seated."));
  } else if __m == V::from(4) { 
-			return V::from(self._t(V::from("全員乗車しました。操作盤で「ゲート閉」ボタンを押しましょう。"), V::from("Everyone is aboard. Press Gate Close on the panel.")));
+			return self._t(V::from("全員乗車しました。操作盤で「ゲート閉」ボタンを押しましょう。"), V::from("Everyone is aboard. Press Gate Close on the panel."));
  } else if __m == V::from(5) { 
-			return V::from(self._t(V::from(gd_format(V::from("お客さんがバーを降ろしたら、列車の横を歩いて各席に近づき、Eキーで引っ張って確認しましょう（%d / %d）。ランプが緑になればOK。バーが浮いて橙ランプの席は未施錠です。もう一度Eキーで押し込んで施錠しましょう。見逃して発車すると一時停止＋評判ダウンです。"), V::array(vec![V::from((unsafe { &mut *__sp })._bars_done((self.bars).clone())), V::from((unsafe { &mut *__sp })._capacity())]))), V::from(gd_format(V::from("Once guests have lowered their bars, walk alongside the train and press E at each seat to pull-test it (%d / %d). Green lamp means OK. A raised bar with an amber lamp is unlatched: press E again to push it home. Dispatching past it stops the train and costs reputation."), V::array(vec![V::from((unsafe { &mut *__sp })._bars_done((self.bars).clone())), V::from((unsafe { &mut *__sp })._capacity())])))));
+			return self._t(V::from(gd_format(V::from("お客さんがバーを降ろしたら、列車の横を歩いて各席に近づき、Eキーで引っ張って確認しましょう（%d / %d）。ランプが緑になればOK。バーが浮いて橙ランプの席は未施錠です。もう一度Eキーで押し込んで施錠しましょう。見逃して発車すると一時停止＋評判ダウンです。"), V::array(vec![V::from((unsafe { &mut *__sp })._bars_done((self.bars).clone())), V::from((unsafe { &mut *__sp })._capacity())]))), V::from(gd_format(V::from("Once guests have lowered their bars, walk alongside the train and press E at each seat to pull-test it (%d / %d). Green lamp means OK. A raised bar with an amber lamp is unlatched: press E again to push it home. Dispatching past it stops the train and costs reputation."), V::array(vec![V::from((unsafe { &mut *__sp })._bars_done((self.bars).clone())), V::from((unsafe { &mut *__sp })._capacity())]))));
  } else if __m == V::from(6) { 
-			return V::from(self._t(V::from("全席確認OK。まず操作盤の「合図」ボタンでブザーとアナウンスを流し、それから「発車」ボタンを押しましょう。合図なしでは発車できません。"), V::from("All bars checked. First press Signal on the panel for the buzzer and announcement, then press Dispatch. The train cannot leave without the signal.")));
+			return self._t(V::from("全席確認OK。まず操作盤の「合図」ボタンでブザーとアナウンスを流し、それから「発車」ボタンを押しましょう。合図なしでは発車できません。"), V::from("All bars checked. First press Signal on the panel for the buzzer and announcement, then press Dispatch. The train cannot leave without the signal."));
  } else if __m == V::from(7) { 
 			if gd_truthy((self.pedal_active).clone()) {
-				return V::from(self._t(V::from("坂に来ました。Spaceキーを連打してペダルを漕ぎ、列車を巻き上げましょう。連打をやめると止まってしまい、評判の伸びが小さくなります。"), V::from("Here is the slope. Mash Space to pedal the train up. Stopping shrinks the reputation gain from this ride.")));
+				return self._t(V::from("坂に来ました。Spaceキーを連打してペダルを漕ぎ、列車を巻き上げましょう。連打をやめると止まってしまい、評判の伸びが小さくなります。"), V::from("Here is the slope. Mash Space to pedal the train up. Stopping shrinks the reputation gain from this ride."));
 			}
 			if gd_truthy((self.in_lift).clone()) {
-				return V::from(self._t(V::from("巻き上げ中です。登り切るまで漕ぎ続けましょう。"), V::from("Hauling up the lift. Keep pedalling to the top.")));
+				return self._t(V::from("巻き上げ中です。登り切るまで漕ぎ続けましょう。"), V::from("Hauling up the lift. Keep pedalling to the top."));
 			}
-			return V::from(self._t(V::from("発車しました。坂に差し掛かると自転車に自動で乗ります。登り切ったらあとは自動で1周します。走行中はCキー（タッチは「先頭視点」ボタン）で先頭車両視点にもできます。"), V::from("Dispatched. You will mount the bicycle at the slope; after the crest the train completes the circuit on its own. While running, press C (or the Front view button) for a front-car view.")));
+			return self._t(V::from("発車しました。坂に差し掛かると自転車に自動で乗ります。登り切ったらあとは自動で1周します。走行中はCキー（タッチは「先頭視点」ボタン）で先頭車両視点にもできます。"), V::from("Dispatched. You will mount the bicycle at the slope; after the crest the train completes the circuit on its own. While running, press C (or the Front view button) for a front-car view."));
  } else if __m == V::from(8) { 
-			if (self.phase).clone() == V::from((1i64).clone()) && (self.state).clone() == V::from((0i64).clone()) {
-				return V::from(self._t(V::from("到着しました。操作盤でゲートを開けて降車案内しましょう。降りたお客さまは出口の探検用品店を通ります。"), V::from("Arrived. Open the gate from the panel; guests leave past the expedition shop.")));
+			if self.phase == V::from(1i64) && self.state == V::from(0i64) {
+				return self._t(V::from("到着しました。操作盤で乗車ゲートを開けましょう。安全バーが上がって、そのまま降車します。降りたお客さまは出口の探検用品店を通ります。"), V::from("Arrived. Open the boarding gate from the panel; the bars rise and guests step straight out, past the expedition shop."));
 			}
-			if (self.phase).clone() == V::from((1i64).clone()) && (self.state).clone() == V::from((8i64).clone()) {
-				return V::from(self._t(V::from("降車中です。お土産やライド写真が売れると物販収入になります。"), V::from("Guests are alighting. Souvenirs and ride photos add shop income.")));
+			if self.phase == V::from(1i64) && self.state == V::from(8i64) {
+				return self._t(V::from("降車中です。お土産やライド写真が売れると物販収入になります。"), V::from("Guests are alighting. Souvenirs and ride photos add shop income."));
 			}
-			if (self.phase).clone() == V::from((1i64).clone()) && (self.state).clone() == V::from((3i64).clone()) {
-				return V::from(self._t(V::from("降車完了。操作盤でゲートを閉めましょう。"), V::from("Alighting done. Close the gate from the panel.")));
-			}
-			return V::from(self._t(V::from("1サイクル完了です。閉園時刻まで同じ流れを繰り返しましょう。満足したお客さまの分だけ評判ptが積み上がっていきます。"), V::from("One cycle complete. Repeat until closing time; happy guests build up reputation points.")));
+			return self._t(V::from("1サイクル完了です。閉園時刻まで同じ流れを繰り返しましょう。満足したお客さまの分だけ評判ptが積み上がっていきます。"), V::from("One cycle complete. Repeat until closing time; happy guests build up reputation points."));
  } else if __m == V::from(9) { 
-			if (self.phase).clone() == V::from((3i64).clone()) {
-				return V::from(self._t(V::from("閉園しました。売上・来客・評判の変化と客の声を確認して、Enterキーで管理フェーズへ進みましょう。"), V::from("Closed for the day. Check sales, guests, reputation and reviews, then press Enter for management.")));
+			if self.phase == V::from(3i64) {
+				return self._t(V::from("閉園しました。売上・来客・評判の変化と客の声を確認して、Enterキーで管理フェーズへ進みましょう。"), V::from("Closed for the day. Check sales, guests, reputation and reviews, then press Enter for management."));
 			}
-			return V::from(self._t(V::from("管理フェーズでは料金・物販、強化、スタッフ、装飾配置、コースター、統計を設定できます。終わったらEnterキーで次の日へ。チュートリアルはここまでです。お疲れさまでした！"), V::from("In management you can set prices, buy upgrades, hire staff, place decorations, rebuild coasters and view statistics. Press Enter for the next day. That ends the tutorial - well done!")));
+			return self._t(V::from("管理フェーズでは料金・物販、強化、スタッフ、装飾配置、コースター、統計を設定できます。終わったらEnterキーで次の日へ。チュートリアルはここまでです。お疲れさまでした！"), V::from("In management you can set prices, buy upgrades, hire staff, place decorations, rebuild coasters and view statistics. Press Enter for the next day. That ends the tutorial - well done!"));
  } }
 	return V::from("");
 		V::nil()
@@ -1154,98 +1201,104 @@ impl Main {
 }
 	pub fn _ov_mgmt_stats(&mut self) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("統計・記録"), V::from("Statistics"))), V::from(18), V::nil(), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("営業日数 %d日　累計売上 %d コイン"), V::array(vec![V::from((self.total_days).clone()), V::from((self.total_income).clone())])), gd_format(V::from("Days open %d   Lifetime sales %d coins"), V::array(vec![V::from((self.total_days).clone()), V::from((self.total_income).clone())])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("累計来客 %d人　累計乗車 %d人"), V::array(vec![V::from((self.total_visitors).clone()), V::from((self.total_riders).clone())])), gd_format(V::from("Lifetime guests %d   Lifetime riders %d"), V::array(vec![V::from((self.total_visitors).clone()), V::from((self.total_riders).clone())])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("統計・記録"), V::from("Statistics"))), V::from(18), V::nil(), V::nil());
+	let mut srow = V::new_class("HBoxContainer");
+	srow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
+	self.overlay_box.callm("add_child", vec![V::from((srow).clone())]);
+	self._ov_big_stat(V::from((srow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("累計売上"), V::from("Lifetime sales"))), V::from(str_(V::from((self.total_income).clone()))), V::from((unsafe { &mut *__sp })._t(V::from("%d日営業"), V::from("%d days open")) % (self.total_days).clone()));
+	self._ov_big_stat(V::from(srow), V::from((unsafe { &mut *__sp })._t(V::from("累計来客"), V::from("Lifetime guests"))), V::from(str_(V::from((self.total_visitors).clone()))), V::from((unsafe { &mut *__sp })._t(V::from("乗車 %d人"), V::from("%d riders")) % (self.total_riders).clone()));
 	let mut best: V = V::from(0);
 	for mut e in gd_iter(V::from((self.stats_history).clone())) {
-		best = V::from(maxi(V::from((best).clone()), V::from(int(e.callm("get", vec![V::from("income"), V::from(0)])))));
+		best = V::from(maxi(V::from(best), V::from(int(e.callm("get", vec![V::from("income"), V::from(0)])))));
 	}
-	if (self.total_days).clone() > 0 {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("1日平均 売上 %d コイン／来客 %0.1f人　最高売上 %d コイン"), V::array(vec![V::from((self.total_income).clone() / maxi(V::from(1), V::from((self.total_days).clone()))), V::from(float(V::from((self.total_visitors).clone())) / float(V::from(maxi(V::from(1), (self.total_days).clone())))), V::from((best).clone())])), gd_format(V::from("Daily average %d coins / %0.1f guests   Best day %d coins"), V::array(vec![V::from((self.total_income).clone() / maxi(V::from(1), V::from((self.total_days).clone()))), V::from(float(V::from((self.total_visitors).clone())) / float(V::from(maxi(V::from(1), (self.total_days).clone())))), V::from((best).clone())])))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	if self.total_days > 0 {
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("1日平均 売上 %d コイン／来客 %0.1f人　最高売上 %d コイン"), V::array(vec![V::from((self.total_income).clone() / maxi(V::from(1), V::from((self.total_days).clone()))), V::from(float(V::from((self.total_visitors).clone())) / float(V::from(maxi(V::from(1), (self.total_days).clone())))), V::from((best).clone())])), gd_format(V::from("Daily average %d coins / %0.1f guests   Best day %d coins"), V::array(vec![V::from((self.total_income).clone() / maxi(V::from(1), V::from((self.total_days).clone()))), V::from(float(V::from((self.total_visitors).clone())) / float(V::from(maxi(V::from(1), (self.total_days).clone())))), V::from((best).clone())])))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	}
 	if gd_truthy(self.stats_history.callm("is_empty", vec![])) {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("まだ記録がありません。1日営業するとここに残ります。"), V::from("No records yet. Finish a day and it will appear here."))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-		return V::nil();
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("まだ記録がありません。1日営業するとここに残ります。"), V::from("No records yet. Finish a day and it will appear here."))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+		return V::nil();;
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("日ごとの履歴（新しい順）"), V::from("Daily history (newest first)"))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-	let mut shown: V = V::from(0);
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("日ごとの履歴（新しい順）"), V::from("Daily history (newest first)"))), V::from(16), V::nil(), V::nil());
+	let mut shown = 0;
 	for mut i in gd_range(vec![V::from(self.stats_history.callm("size", vec![]) - 1), V::from(-1), V::from(-1)]) {
 		if shown >= 14 {
 			break;
 		}
 		shown += 1;
-		let mut e: V = V::from(self.stats_history.idx(V::from((i).clone())));
-		let mut row: V = V::from(V::new_class("HBoxContainer"));
+		let mut e = self.stats_history.idx(V::from(i));
+		let mut row = V::new_class("HBoxContainer");
 		row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 		self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
-		let mut txt: V = V::from(self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d日目 売上 %d／来客 %d人／乗車 %d人／評判 +%d pt（Lv%d）"), V::array(vec![V::from(int(V::from(e.callm("get", vec![V::from("day"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("income"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("visitors"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("riders"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("rep"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("lv"), V::from(1)]))))])), gd_format(V::from("Day %d  %d coins / %d guests / %d riders / rep +%d pt (Lv%d)"), V::array(vec![V::from(int(V::from(e.callm("get", vec![V::from("day"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("income"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("visitors"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("riders"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("rep"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("lv"), V::from(1)]))))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((row).clone()), V::nil(), V::nil()));
+		let mut txt = self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d日目 売上 %d／来客 %d人／乗車 %d人／評判 +%d pt（Lv%d）"), V::array(vec![V::from(int(V::from(e.callm("get", vec![V::from("day"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("income"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("visitors"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("riders"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("rep"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("lv"), V::from(1)]))))])), gd_format(V::from("Day %d  %d coins / %d guests / %d riders / rep +%d pt (Lv%d)"), V::array(vec![V::from(int(V::from(e.callm("get", vec![V::from("day"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("income"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("visitors"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("riders"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("rep"), V::from(0)])))), V::from(int(V::from(e.callm("get", vec![V::from("lv"), V::from(1)]))))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((row).clone()));
 		txt = txt.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
-		let mut bar_bg: V = V::from(V::new_class("ColorRect"));
+		let mut bar_bg = V::new_class("ColorRect");
 		bar_bg = bar_bg.set_prop("color", V::from(V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.84), gd_f32(0.76)))));
-		bar_bg = bar_bg.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(92), gd_f32(12)))));
+		bar_bg = bar_bg.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(92), gd_f32(18)))));
 		bar_bg = bar_bg.set_prop("size_flags_vertical", V::from(V::class_const("Control", "SIZE_SHRINK_CENTER")));
 		row.callm("add_child", vec![V::from((bar_bg).clone())]);
-		let mut bar_fill: V = V::from(V::new_class("ColorRect"));
-		bar_fill = bar_fill.set_prop("color", V::from(V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.42), gd_f32(0.22)))));
-		let mut frac: V = V::from(float(V::from(int(e.callm("get", vec![V::from("income"), V::from(0)])))) / float(V::from(maxi(V::from(1), (best).clone()))));
-		bar_fill = bar_fill.set_prop("size", V::from(V::from(Vector2::new(gd_f32(maxf(V::from(2.0), V::from(92.0 * frac))), gd_f32(12)))));
-		bar_bg.callm("add_child", vec![V::from((bar_fill).clone())]);
+		let mut bar_fill = V::new_class("ColorRect");
+		bar_fill = bar_fill.set_prop("color", V::from(V::from(Color::from_rgb(gd_f32(0.62), gd_f32(0.45), gd_f32(0.20)))));
+		let mut frac: V = V::from(float(V::from(int(e.callm("get", vec![V::from("income"), V::from(0)])))) / float(V::from(maxi(V::from(1), V::from(best.clone())))));
+		bar_fill = bar_fill.set_prop("size", V::from(V::from(Vector2::new(gd_f32(maxf(V::from(2.0), V::from(92.0 * frac))), gd_f32(18)))));
+		bar_bg.callm("add_child", vec![V::from(bar_fill)]);
 	}
 	if self.stats_history.callm("size", vec![]) > shown {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ほか %d日分の記録（直近60日まで保存）"), V::array(vec![V::from((self.stats_history.callm("size", vec![]) - (shown).clone()))])), gd_format(V::from("Plus %d more days (last 60 kept)"), V::array(vec![V::from((self.stats_history.callm("size", vec![]) - shown))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ほか %d日分の記録（直近60日まで保存）"), V::array(vec![V::from((self.stats_history.callm("size", vec![]) - shown))])), gd_format(V::from("Plus %d more days (last 60 kept)"), V::array(vec![V::from((self.stats_history.callm("size", vec![]) - shown))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	}
 	
 ;V::nil()
 }
 	pub fn _ov_settings(&mut self) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("設定（音・言語）"), V::from("Settings (sound / language)"))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-	let mut row: V = V::from(V::new_class("HBoxContainer"));
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("設定（音・言語）"), V::from("Settings (sound / language)"))), V::from(16), V::nil(), V::nil());
+	let mut row = V::new_class("HBoxContainer");
 	row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 	self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
-	self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("音量 -"), V::from("Vol -"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._set_volume((((__main.volume_pct).clone() - 10)));  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-	let mut vol_label: V = V::from(self._ov_label(V::from(gd_format(V::from("%d%%"), V::array(vec![V::from((self.volume_pct).clone())]))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((row).clone()), V::nil(), V::nil()));
+	self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("音量 -"), V::from("Vol -"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_volume((__main.volume_pct).clone() - 10).0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+	let mut vol_label = self._ov_label(V::from(gd_format(V::from("%d%%"), V::array(vec![V::from((self.volume_pct).clone())]))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((row).clone()));
 	vol_label = vol_label.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(52), gd_f32(0)))));
 	vol_label = vol_label.set_prop("horizontal_alignment", V::from(V::class_const("@GlobalScope", "HORIZONTAL_ALIGNMENT_CENTER")));
-	self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("音量 +"), V::from("Vol +"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._set_volume((((__main.volume_pct).clone() + 10)));  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-	self._make_button(V::from((row).clone()), V::from((if gd_truthy((self.muted).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("ミュート中（M）"), V::from("Muted (M)"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("ミュート（M）"), V::from("Mute (M)"))) })), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._toggle_mute();  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-	self._make_button(V::from((row).clone()), V::from((if (self.lang).clone() == "ja" { V::from("English") } else { V::from("日本語") })), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._toggle_lang();  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-	self._make_button(V::from((row).clone()), V::from((if gd_truthy((self.review_overlay_enabled).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("口コミ表示：ON"), V::from("Reviews: ON"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("口コミ表示：OFF"), V::from("Reviews: OFF"))) })), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._toggle_review_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-	let mut row2: V = V::from(V::new_class("HBoxContainer"));
+	self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("音量 +"), V::from("Vol +"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_volume((__main.volume_pct).clone() + 10).0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+	self._make_button(V::from(row), V::from((if gd_truthy((self.muted).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("ミュート中（M）"), V::from("Muted (M)"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("ミュート（M）"), V::from("Mute (M)"))) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._toggle_mute().0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+	let mut row1b = V::new_class("HBoxContainer");
+	row1b.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
+	self.overlay_box.callm("add_child", vec![V::from((row1b).clone())]);
+	self._make_button(V::from((row1b).clone()), V::from((if self.lang == "ja" { V::from("English") } else { V::from("日本語") })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._toggle_lang().0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+	self._make_button(V::from(row1b), V::from((if gd_truthy((self.review_overlay_enabled).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("口コミ表示：ON"), V::from("Reviews: ON"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("口コミ表示：OFF"), V::from("Reviews: OFF"))) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._toggle_review_overlay().0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+	let mut row2 = V::new_class("HBoxContainer");
 	row2.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 	self.overlay_box.callm("add_child", vec![V::from((row2).clone())]);
-	let mut bgm_label: V = V::from(self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("BGM：%s（3曲ローテーション）"), V::array(vec![V::from((unsafe { &mut *__sp })._bgm_name())])), gd_format(V::from("BGM: %s (3-track rotation)"), V::array(vec![V::from((unsafe { &mut *__sp })._bgm_name())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((row2).clone()), V::nil(), V::nil()));
+	let mut bgm_label = self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("BGM：%s（3曲ローテーション）"), V::array(vec![V::from((unsafe { &mut *__sp })._bgm_name())])), gd_format(V::from("BGM: %s (3-track rotation)"), V::array(vec![V::from((unsafe { &mut *__sp })._bgm_name())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((row2).clone()));
 	bgm_label = bgm_label.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
-	self._make_button(V::from((row2).clone()), V::from((unsafe { &mut *__sp })._t(V::from("次の曲"), V::from("Next track"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._next_bgm(); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(34), V::from(13));
-	let mut row3: V = V::from(V::new_class("HBoxContainer"));
+	self._make_button(V::from(row2), V::from((unsafe { &mut *__sp })._t(V::from("次の曲"), V::from("Next track"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._next_bgm(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(34), V::from(13));
+	let mut row3 = V::new_class("HBoxContainer");
 	row3.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 	self.overlay_box.callm("add_child", vec![V::from((row3).clone())]);
 	if gd_truthy(self._renderer_switchable()) {
-		let mut rlabel: V = V::from(self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("レンダラー"), V::from("Renderer"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((row3).clone()), V::nil(), V::nil()));
+		let mut rlabel = self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("レンダラー"), V::from("Renderer"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((row3).clone()));
 		rlabel = rlabel.set_prop("autowrap_mode", V::from(V::class_const("TextServer", "AUTOWRAP_OFF")));
 		rlabel = rlabel.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(96), gd_f32(0)))));
 		rlabel = rlabel.set_prop("size_flags_vertical", V::from(V::class_const("Control", "SIZE_SHRINK_CENTER")));
-		self._make_button(V::from((row3).clone()), V::from(((if (self.renderer_pref).clone() == "opengl" { V::from("● ") } else { V::from("") })) + "OpenGL"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._set_renderer(V::from("opengl"));  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-		self._make_button(V::from((row3).clone()), V::from(((if (self.renderer_pref).clone() == "vulkan" { V::from("● ") } else { V::from("") })) + "Vulkan"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._set_renderer(V::from("vulkan"));  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(14));
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("再起動で反映（今は %s）"), V::array(vec![V::from(((if (self.renderer_current).clone() == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])),  gd_format(V::from("Applies on restart (now %s)"), V::array(vec![V::from(((if (self.renderer_current).clone() == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._make_button(V::from((row3).clone()), V::from(((if self.renderer_pref == "opengl" { V::from("● ") } else { V::from("") })) + "OpenGL"), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_renderer(V::from("opengl")).0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+		self._make_button(V::from(row3), V::from(((if self.renderer_pref == "vulkan" { V::from("● ") } else { V::from("") })) + "Vulkan"), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_renderer(V::from("vulkan")).0;  V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("再起動で反映（今は %s）"), V::array(vec![V::from(((if self.renderer_current == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])),  gd_format(V::from("Applies on restart (now %s)"), V::array(vec![V::from(((if self.renderer_current == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 		if gd_truthy((self.renderer_fallback).clone()) {
-			self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("※Vulkanで起動できなかったためOpenGLで動いています。Vulkan 1.1でもGPU/ドライバが必須機能を満たさない場合があります。ドライバ更新後にVulkanを選び直すと再試行できます"), V::from("Vulkan failed to start, so OpenGL is in use. Even with Vulkan 1.1, the GPU/driver may lack required features. Update drivers, then reselect Vulkan to retry"))), V::from(12), V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.18))), V::nil(), V::nil(), V::nil());
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("※Vulkanで起動できなかったためOpenGLで動いています。Vulkan 1.1でもGPU/ドライバが必須機能を満たさない場合があります。ドライバ更新後にVulkanを選び直すと再試行できます"), V::from("Vulkan failed to start, so OpenGL is in use. Even with Vulkan 1.1, the GPU/driver may lack required features. Update drivers, then reselect Vulkan to retry"))), V::from(12), V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.18))), V::nil());
 		} else {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("レンダラー：%s（この環境では固定）"), V::array(vec![V::from(((if (self.renderer_current).clone() == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])),  gd_format(V::from("Renderer: %s (fixed on this platform)"), V::array(vec![V::from(((if (self.renderer_current).clone() == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("レンダラー：%s（この環境では固定）"), V::array(vec![V::from(((if self.renderer_current == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])),  gd_format(V::from("Renderer: %s (fixed on this platform)"), V::array(vec![V::from(((if self.renderer_current == "vulkan" { V::from("Vulkan") } else { V::from("OpenGL") })))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+		}
 	}
-	}
-	let mut qrow: V = V::from(V::new_class("HBoxContainer"));
+	let mut qrow = V::new_class("HBoxContainer");
 	qrow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 	self.overlay_box.callm("add_child", vec![V::from((qrow).clone())]);
-	let mut qlabel: V = V::from(self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("画質"), V::from("Quality"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((qrow).clone()), V::nil(), V::nil()));
+	let mut qlabel = self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("画質"), V::from("Quality"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((qrow).clone()));
 	qlabel = qlabel.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(52), gd_f32(0)))));
 	qlabel = qlabel.set_prop("size_flags_vertical", V::from(V::class_const("Control", "SIZE_SHRINK_CENTER")));
 	for mut spec in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from("auto"), V::from(self._t(V::from("自動"), V::from("Auto")))])), V::from(V::array(vec![V::from("low"), V::from(self._t(V::from("低"), V::from("Low")))])), V::from(V::array(vec![V::from("medium"), V::from(self._t(V::from("中"), V::from("Med")))])), V::from(V::array(vec![V::from("high"), V::from(self._t(V::from("高"), V::from("High")))])), V::from(V::array(vec![V::from("ultra"), V::from(self._t(V::from("最高"), V::from("Ultra")))]))]))) {
-	let mut tier_id: V = V::from(spec.idx(V::from(0)));
-	self._make_button(V::from((qrow).clone()), V::from(((if (self.quality_pref).clone() == tier_id { V::from("● ") } else { V::from("") })) + str_(V::from(spec.idx(V::from(1))))), V::from(V::callable({ let __self_ptr = __sp as usize; let tier_id = tier_id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._set_quality_pref((tier_id).clone());  V::nil().0 } })), V::from((false).clone()), V::from(38), V::from(13));
+		let mut tier_id = spec.idx(V::from(0));
+		self._make_button(V::from((qrow).clone()), V::from(((if self.quality_pref == tier_id { V::from("● ") } else { V::from("") })) + str_(V::from(spec.idx(V::from(1))))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let tier_id = tier_id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_quality_pref((tier_id).clone()).0;  V::nil().0 } })), V::from(false), V::from(38), V::from(13));
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._quality_summary_text()), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._quality_summary_text()), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	
 ;V::nil()
 }
@@ -1266,23 +1319,23 @@ impl Main {
 }
 	pub fn _build_hud(&mut self) -> V {
 	let __sp = self as *mut Self;
-	let mut layer: V = V::from(V::new_class("CanvasLayer"));
+	let mut layer = V::new_class("CanvasLayer");
 	self.hud_layer = V::from((layer).clone());
 	V(self.base_mut().call("add_child", &[V::from((layer).clone()).0]));
 	self.tutorial_dim = V::from(V::new_class("ColorRect"));
 	self.tutorial_dim.callm("set_anchors_preset", vec![V::from(V::class_const("Control", "PRESET_FULL_RECT"))]);
 	self.tutorial_dim = self.tutorial_dim.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
 	self.tutorial_dim = self.tutorial_dim.set_prop("color", V::from(V::from(Color::from_rgba(gd_f32(0), gd_f32(0), gd_f32(0), gd_f32(0)))));
-	let mut dim_shader: V = V::from(V::new_class("Shader"));
+	let mut dim_shader = V::new_class("Shader");
 	dim_shader = dim_shader.set_prop("code", V::from("shader_type canvas_item;\nuniform vec2 center = vec2(0.5, 0.5);\nuniform float radius = 0.22;\nuniform float aspect = 1.78;\nuniform float strength = 0.0;\nvoid fragment() { vec2 d = UV - center; d.x *= aspect; float dist = length(d); float hole = smoothstep(radius, radius * 1.9, dist); COLOR = vec4(0.02, 0.02, 0.03, strength * hole); }"));
-	let mut dim_mat: V = V::from(V::new_class("ShaderMaterial"));
-	dim_mat = dim_mat.set_prop("shader", V::from((dim_shader).clone()));
-	self.tutorial_dim = self.tutorial_dim.set_prop("material", V::from((dim_mat).clone()));
-	self.tutorial_dim = self.tutorial_dim.set_prop("visible", V::from((false).clone()));
+	let mut dim_mat = V::new_class("ShaderMaterial");
+	dim_mat = dim_mat.set_prop("shader", V::from(dim_shader));
+	self.tutorial_dim = self.tutorial_dim.set_prop("material", V::from(dim_mat));
+	self.tutorial_dim = self.tutorial_dim.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.tutorial_dim).clone())]);
 	// No always-on status bar: the view stays clear. A one-line objective
 	// sits at the bottom left; full status is a callable menu (Tab / I).
-	self.hud_objective = V::from((unsafe { &mut *__sp })._hud_label(V::from((layer).clone()), V::from(""), V::from(15)));
+	self.hud_objective = V::from(self._hud_label(V::from((layer).clone()), V::from(""), V::from(15)));
 	self.hud_objective = self.hud_objective.set_prop("anchor_top", V::from(1.0));
 	self.hud_objective = self.hud_objective.set_prop("anchor_bottom", V::from(1.0));
 	self.hud_objective = self.hud_objective.set_prop("offset_left", V::from(16));
@@ -1297,7 +1350,7 @@ impl Main {
 	self.info_panel = self.info_panel.set_prop("offset_left", V::from(16));
 	self.info_panel = self.info_panel.set_prop("offset_top", V::from(16));
 	self.info_panel = self.info_panel.set_prop("offset_right", V::from(430));
-	let mut isb: V = V::from(V::new_class("StyleBoxFlat"));
+	let mut isb = V::new_class("StyleBoxFlat");
 	isb = isb.set_prop("bg_color", V::from(V::from(Color::from_rgba(gd_f32(0.98), gd_f32(0.96), gd_f32(0.91), gd_f32(0.96)))));
 	isb = isb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.34), gd_f32(0.20)))));
 	isb.callm("set_border_width_all", vec![V::from(2)]);
@@ -1306,13 +1359,13 @@ impl Main {
 	isb = isb.set_prop("content_margin_right", V::from(16));
 	isb = isb.set_prop("content_margin_top", V::from(12));
 	isb = isb.set_prop("content_margin_bottom", V::from(12));
-	self.info_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((isb).clone())]);
-	self.info_panel = self.info_panel.set_prop("visible", V::from((false).clone()));
+	self.info_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(isb)]);
+	self.info_panel = self.info_panel.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.info_panel).clone())]);
-	self.info_label = V::from((unsafe { &mut *__sp })._hud_label(V::from((self.info_panel).clone()), V::from(""), V::from(15)));
+	self.info_label = V::from(self._hud_label(V::from((self.info_panel).clone()), V::from(""), V::from(15)));
 	self.info_label.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))))]);
 	self.info_label = self.info_label.set_prop("autowrap_mode", V::from(V::class_const("TextServer", "AUTOWRAP_WORD_SMART")));
-	self.hud_prompt = V::from((unsafe { &mut *__sp })._hud_label(V::from((layer).clone()), V::from(""), V::from(21)));
+	self.hud_prompt = V::from(self._hud_label(V::from((layer).clone()), V::from(""), V::from(21)));
 	self.hud_prompt = self.hud_prompt.set_prop("anchor_left", V::from(0.5));
 	self.hud_prompt = self.hud_prompt.set_prop("anchor_right", V::from(0.5));
 	self.hud_prompt = self.hud_prompt.set_prop("anchor_top", V::from(1.0));
@@ -1325,7 +1378,7 @@ impl Main {
 	self.hud_prompt.callm("add_theme_color_override", vec![V::from("font_shadow_color"), V::from(V::from(Color::from_rgba(gd_f32(0), gd_f32(0), gd_f32(0), gd_f32(0.85))))]);
 	self.hud_prompt.callm("add_theme_constant_override", vec![V::from("shadow_offset_x"), V::from(2)]);
 	self.hud_prompt.callm("add_theme_constant_override", vec![V::from("shadow_offset_y"), V::from(2)]);
-	self.hud_message = V::from((unsafe { &mut *__sp })._hud_label(V::from((layer).clone()), V::from(""), V::from(23)));
+	self.hud_message = V::from(self._hud_label(V::from((layer).clone()), V::from(""), V::from(23)));
 	self.hud_message = self.hud_message.set_prop("anchor_left", V::from(0.5));
 	self.hud_message = self.hud_message.set_prop("anchor_right", V::from(0.5));
 	self.hud_message = self.hud_message.set_prop("offset_left", V::from(-420));
@@ -1339,7 +1392,7 @@ impl Main {
 	// Minecraft-style centre crosshair: white plus with a dark outline,
 	// always on in first person so the aim point is never lost. It turns
 	// green when an operable target is under it.
-	let mut cross: V = V::from(V::new_class("Control"));
+	let mut cross = V::new_class("Control");
 	self.hud_cross = V::from((cross).clone());
 	cross = cross.set_prop("anchor_left", V::from(0.5));
 	cross = cross.set_prop("anchor_right", V::from(0.5));
@@ -1348,12 +1401,12 @@ impl Main {
 	cross = cross.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
 	layer.callm("add_child", vec![V::from((cross).clone())]);
 	for mut spec in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from(V::from(Vector2::new(gd_f32(-11), gd_f32(-3)))), V::from(V::from(Vector2::new(gd_f32(22), gd_f32(6)))), V::from(V::from(Color::from_rgba(gd_f32(0), gd_f32(0), gd_f32(0), gd_f32(0.72))))])), V::from(V::array(vec![V::from(V::from(Vector2::new(gd_f32(-3), gd_f32(-11)))), V::from(V::from(Vector2::new(gd_f32(6), gd_f32(22)))), V::from(V::from(Color::from_rgba(gd_f32(0), gd_f32(0), gd_f32(0), gd_f32(0.72))))])), V::from(V::array(vec![V::from(V::from(Vector2::new(gd_f32(-9), gd_f32(-1)))), V::from(V::from(Vector2::new(gd_f32(18), gd_f32(2)))), V::from(V::from(Color::from_rgba(gd_f32(1), gd_f32(1), gd_f32(1), gd_f32(0.95))))])), V::from(V::array(vec![V::from(V::from(Vector2::new(gd_f32(-1), gd_f32(-9)))), V::from(V::from(Vector2::new(gd_f32(2), gd_f32(18)))), V::from(V::from(Color::from_rgba(gd_f32(1), gd_f32(1), gd_f32(1), gd_f32(0.95))))]))]))) {
-	let mut cross_bar: V = V::from(V::new_class("ColorRect"));
-	cross_bar = cross_bar.set_prop("position", V::from(spec.idx(V::from(0))));
-	cross_bar = cross_bar.set_prop("size", V::from(spec.idx(V::from(1))));
-	cross_bar = cross_bar.set_prop("color", V::from(spec.idx(V::from(2))));
-	cross_bar = cross_bar.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
-	cross.callm("add_child", vec![V::from((cross_bar).clone())]);
+		let mut cross_bar = V::new_class("ColorRect");
+		cross_bar = cross_bar.set_prop("position", V::from(spec.idx(V::from(0))));
+		cross_bar = cross_bar.set_prop("size", V::from(spec.idx(V::from(1))));
+		cross_bar = cross_bar.set_prop("color", V::from(spec.idx(V::from(2))));
+		cross_bar = cross_bar.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
+		cross.callm("add_child", vec![V::from(cross_bar)]);
 	}
 	self.hud_pedal_bg = V::from(V::new_class("ColorRect"));
 	self.hud_pedal_bg = self.hud_pedal_bg.set_prop("color", V::from(V::from(Color::from_rgba(gd_f32(0.05), gd_f32(0.06), gd_f32(0.08), gd_f32(0.75)))));
@@ -1365,7 +1418,7 @@ impl Main {
 	self.hud_pedal_bg = self.hud_pedal_bg.set_prop("offset_top", V::from(-108));
 	self.hud_pedal_bg = self.hud_pedal_bg.set_prop("offset_right", V::from(170));
 	self.hud_pedal_bg = self.hud_pedal_bg.set_prop("offset_bottom", V::from(-88));
-	self.hud_pedal_bg = self.hud_pedal_bg.set_prop("visible", V::from((false).clone()));
+	self.hud_pedal_bg = self.hud_pedal_bg.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.hud_pedal_bg).clone())]);
 	self.hud_pedal_fill = V::from(V::new_class("ColorRect"));
 	self.hud_pedal_fill = self.hud_pedal_fill.set_prop("color", V::from(V::from(Color::from_rgb(gd_f32(0.95), gd_f32(0.62), gd_f32(0.18)))));
@@ -1381,7 +1434,7 @@ impl Main {
 	self.overlay_panel = self.overlay_panel.set_prop("offset_right", V::from(-18));
 	self.overlay_panel = self.overlay_panel.set_prop("offset_top", V::from(16));
 	self.overlay_panel = self.overlay_panel.set_prop("offset_bottom", V::from(-18));
-	let mut osb: V = V::from(V::new_class("StyleBoxFlat"));
+	let mut osb = V::new_class("StyleBoxFlat");
 	osb = osb.set_prop("bg_color", V::from(V::from(Color::from_rgba(gd_f32(0.98), gd_f32(0.96), gd_f32(0.91), gd_f32(0.97)))));
 	osb = osb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.34), gd_f32(0.20)))));
 	osb.callm("set_border_width_all", vec![V::from(2)]);
@@ -1390,9 +1443,9 @@ impl Main {
 	osb = osb.set_prop("content_margin_right", V::from(20));
 	osb = osb.set_prop("content_margin_top", V::from(16));
 	osb = osb.set_prop("content_margin_bottom", V::from(16));
-	self.overlay_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((osb).clone())]);
+	self.overlay_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(osb)]);
 	layer.callm("add_child", vec![V::from((self.overlay_panel).clone())]);
-	let mut scroll: V = V::from(V::new_class("ScrollContainer"));
+	let mut scroll = V::new_class("ScrollContainer");
 	scroll = scroll.set_prop("horizontal_scroll_mode", V::from(V::class_const("ScrollContainer", "SCROLL_MODE_DISABLED")));
 	self.overlay_panel.callm("add_child", vec![V::from((scroll).clone())]);
 	self.overlay_box = V::from(V::new_class("VBoxContainer"));
@@ -1408,7 +1461,7 @@ impl Main {
 	self.review_overlay_box = self.review_overlay_box.set_prop("offset_top", V::from(14));
 	self.review_overlay_box.callm("add_theme_constant_override", vec![V::from("separation"), V::from(5)]);
 	self.review_overlay_box = self.review_overlay_box.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
-	self.review_overlay_box = self.review_overlay_box.set_prop("visible", V::from((false).clone()));
+	self.review_overlay_box = self.review_overlay_box.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.review_overlay_box).clone())]);
 	// complaint card (event UI during opening hours, right side)
 	self.complaint_panel = V::from(V::new_class("PanelContainer"));
@@ -1417,7 +1470,7 @@ impl Main {
 	self.complaint_panel = self.complaint_panel.set_prop("offset_left", V::from(-452));
 	self.complaint_panel = self.complaint_panel.set_prop("offset_right", V::from(-18));
 	self.complaint_panel = self.complaint_panel.set_prop("offset_top", V::from(16));
-	let mut csb: V = V::from(V::new_class("StyleBoxFlat"));
+	let mut csb = V::new_class("StyleBoxFlat");
 	csb = csb.set_prop("bg_color", V::from(V::from(Color::from_rgba(gd_f32(0.99), gd_f32(0.96), gd_f32(0.90), gd_f32(0.98)))));
 	csb = csb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.34), gd_f32(0.22)))));
 	csb.callm("set_border_width_all", vec![V::from(2)]);
@@ -1426,8 +1479,8 @@ impl Main {
 	csb = csb.set_prop("content_margin_right", V::from(18));
 	csb = csb.set_prop("content_margin_top", V::from(14));
 	csb = csb.set_prop("content_margin_bottom", V::from(14));
-	self.complaint_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((csb).clone())]);
-	self.complaint_panel = self.complaint_panel.set_prop("visible", V::from((false).clone()));
+	self.complaint_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(csb)]);
+	self.complaint_panel = self.complaint_panel.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.complaint_panel).clone())]);
 	self.complaint_box = V::from(V::new_class("VBoxContainer"));
 	self.complaint_box.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
@@ -1439,7 +1492,7 @@ impl Main {
 	self.guide_panel = self.guide_panel.set_prop("offset_left", V::from(-392));
 	self.guide_panel = self.guide_panel.set_prop("offset_right", V::from(-18));
 	self.guide_panel = self.guide_panel.set_prop("offset_top", V::from(84));
-	let mut gsb: V = V::from(V::new_class("StyleBoxFlat"));
+	let mut gsb = V::new_class("StyleBoxFlat");
 	gsb = gsb.set_prop("bg_color", V::from(V::from(Color::from_rgba(gd_f32(0.98), gd_f32(0.96), gd_f32(0.90), gd_f32(0.97)))));
 	gsb = gsb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.34), gd_f32(0.20)))));
 	gsb.callm("set_border_width_all", vec![V::from(2)]);
@@ -1448,8 +1501,8 @@ impl Main {
 	gsb = gsb.set_prop("content_margin_right", V::from(18));
 	gsb = gsb.set_prop("content_margin_top", V::from(14));
 	gsb = gsb.set_prop("content_margin_bottom", V::from(14));
-	self.guide_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((gsb).clone())]);
-	self.guide_panel = self.guide_panel.set_prop("visible", V::from((false).clone()));
+	self.guide_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(gsb)]);
+	self.guide_panel = self.guide_panel.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.guide_panel).clone())]);
 	self.guide_box = V::from(V::new_class("VBoxContainer"));
 	self.guide_box.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
@@ -1466,7 +1519,7 @@ impl Main {
 	self.photo_panel = self.photo_panel.set_prop("offset_top", V::from(-292));
 	self.photo_panel = self.photo_panel.set_prop("offset_bottom", V::from(-18));
 	self.photo_panel = self.photo_panel.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
-	let mut psb: V = V::from(V::new_class("StyleBoxFlat"));
+	let mut psb = V::new_class("StyleBoxFlat");
 	psb = psb.set_prop("bg_color", V::from(V::from(Color::from_rgba(gd_f32(0.99), gd_f32(0.97), gd_f32(0.92), gd_f32(0.97)))));
 	psb = psb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.34), gd_f32(0.20)))));
 	psb.callm("set_border_width_all", vec![V::from(2)]);
@@ -1475,10 +1528,10 @@ impl Main {
 	psb = psb.set_prop("content_margin_right", V::from(12));
 	psb = psb.set_prop("content_margin_top", V::from(10));
 	psb = psb.set_prop("content_margin_bottom", V::from(10));
-	self.photo_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((psb).clone())]);
-	self.photo_panel = self.photo_panel.set_prop("visible", V::from((false).clone()));
+	self.photo_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(psb)]);
+	self.photo_panel = self.photo_panel.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.photo_panel).clone())]);
-	let mut photo_box: V = V::from(V::new_class("VBoxContainer"));
+	let mut photo_box = V::new_class("VBoxContainer");
 	photo_box.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 	photo_box = photo_box.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
 	self.photo_panel.callm("add_child", vec![V::from((photo_box).clone())]);
@@ -1488,7 +1541,7 @@ impl Main {
 	self.photo_rect = self.photo_rect.set_prop("stretch_mode", V::from(V::class_const("TextureRect", "STRETCH_KEEP_ASPECT_COVERED")));
 	self.photo_rect = self.photo_rect.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
 	photo_box.callm("add_child", vec![V::from((self.photo_rect).clone())]);
-	self.photo_label = V::from((unsafe { &mut *__sp })._hud_label(V::from((photo_box).clone()), V::from(""), V::from(14)));
+	self.photo_label = V::from(self._hud_label(V::from(photo_box), V::from(""), V::from(14)));
 	self.photo_label = self.photo_label.set_prop("autowrap_mode", V::from(V::class_const("TextServer", "AUTOWRAP_WORD_SMART")));
 	self.photo_label.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))))]);
 	self.photo_label = self.photo_label.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
@@ -1498,7 +1551,7 @@ impl Main {
 	self.tutorial_panel = self.tutorial_panel.set_prop("offset_top", V::from(14));
 	self.tutorial_panel = self.tutorial_panel.set_prop("offset_right", V::from(404));
 	self.tutorial_panel = self.tutorial_panel.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
-	let mut tsb: V = V::from(V::new_class("StyleBoxFlat"));
+	let mut tsb = V::new_class("StyleBoxFlat");
 	tsb = tsb.set_prop("bg_color", V::from(V::from(Color::from_rgba(gd_f32(0.98), gd_f32(0.96), gd_f32(0.90), gd_f32(0.94)))));
 	tsb = tsb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.36), gd_f32(0.48), gd_f32(0.28)))));
 	tsb.callm("set_border_width_all", vec![V::from(2)]);
@@ -1507,22 +1560,24 @@ impl Main {
 	tsb = tsb.set_prop("content_margin_right", V::from(16));
 	tsb = tsb.set_prop("content_margin_top", V::from(12));
 	tsb = tsb.set_prop("content_margin_bottom", V::from(12));
-	self.tutorial_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((tsb).clone())]);
-	self.tutorial_panel = self.tutorial_panel.set_prop("visible", V::from((false).clone()));
+	self.tutorial_panel.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(tsb)]);
+	self.tutorial_panel = self.tutorial_panel.set_prop("visible", V::from(false));
 	layer.callm("add_child", vec![V::from((self.tutorial_panel).clone())]);
-	let mut tbox: V = V::from(V::new_class("VBoxContainer"));
+	let mut tbox = V::new_class("VBoxContainer");
 	tbox.callm("add_theme_constant_override", vec![V::from("separation"), V::from(7)]);
 	tbox = tbox.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
 	self.tutorial_panel.callm("add_child", vec![V::from((tbox).clone())]);
-	self.tutorial_title = V::from((unsafe { &mut *__sp })._hud_label(V::from((tbox).clone()), V::from(""), V::from(17)));
+	self.tutorial_title = V::from(self._hud_label(V::from((tbox).clone()), V::from(""), V::from(17)));
 	self.tutorial_title.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.42), gd_f32(0.22))))]);
 	self.tutorial_title = self.tutorial_title.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
-	self.tutorial_label = V::from((unsafe { &mut *__sp })._hud_label(V::from((tbox).clone()), V::from(""), V::from(15)));
+	self.tutorial_label = V::from(self._hud_label(V::from((tbox).clone()), V::from(""), V::from(15)));
 	self.tutorial_label.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))))]);
 	self.tutorial_label = self.tutorial_label.set_prop("autowrap_mode", V::from(V::class_const("TextServer", "AUTOWRAP_WORD_SMART")));
 	self.tutorial_label = self.tutorial_label.set_prop("mouse_filter", V::from(V::class_const("Control", "MOUSE_FILTER_IGNORE")));
-	self.tutorial_skip_button = V::from((unsafe { &mut *__sp })._make_button(V::from((tbox).clone()), V::from(""), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._skip_tutorial();  V::nil().0 } })), V::from((false).clone()), V::from(34), V::from(13)));
+	self.tutorial_skip_button = V::from(self._make_button(V::from(tbox), V::from(""), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._skip_tutorial().0;  V::nil().0 } })), V::from(false), V::from(34), V::from(13)));
+	self._build_context_panel(V::from(layer));
 	self._build_touch_ui();
+	self._build_radial();
 	
 ;V::nil()
 }
@@ -1617,11 +1672,12 @@ impl Main {
 	self._touch_button(V::from("mute"), V::from((unsafe { &mut *__sp })._t(V::from("ミュート"), V::from("Mute"))), V::from(Vector2::new(gd_f32(1), gd_f32(0))), V::from(Vector4::new(gd_f32(-98), gd_f32(14), gd_f32(-14), gd_f32(70))), V::from((brown).clone()), V::from(15), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._toggle_mute();  V::nil().0 } })));
 	// decoration build mode: tap sets the ghost, buttons do the rest
 	// (place / remove / rotate item / rotate camera / zoom / exit)
-	let mut build_defs: V = V::from(V::array(vec![V::from(V::array(vec![V::from("b_place"), V::from(self._t(V::from("配置"), V::from("Place"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._place_decor(V::from(((unsafe { &mut *__mp }).decor_selected).clone()), V::from(((unsafe { &mut *__mp }).build_hover).clone()), V::from(((unsafe { &mut *__mp }).decor_rot).clone()), V::nil());  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_remove"), V::from(self._t(V::from("撤去"), V::from("Remove"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._remove_decor_at(V::from(((unsafe { &mut *__mp }).build_hover).clone()));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_rot"), V::from(self._t(V::from("向き"), V::from("Rotate"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).decor_rot = fmod(V::from(((((unsafe { &mut *__mp }).decor_rot).clone() + std::f64::consts::PI / 4.0))), V::from(std::f64::consts::TAU));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_yaw_l"), V::from("◀"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_yaw -= std::f64::consts::PI / 8.0;  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_yaw_r"), V::from("▶"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_yaw += std::f64::consts::PI / 8.0;  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_zoom_in"), V::from(self._t(V::from("拡大"), V::from("Zoom+"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_height = clampf(V::from((((unsafe { &mut *__mp }).build_height).clone() * 0.82)), V::from(14.0), V::from(70.0));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_zoom_out"), V::from(self._t(V::from("縮小"), V::from("Zoom-"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_height = clampf(V::from((((unsafe { &mut *__mp }).build_height).clone() * 1.22)), V::from(14.0), V::from(70.0));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_exit"), V::from(self._t(V::from("終了"), V::from("Done"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._touch_build_exit();  V::nil().0 } }))]))]));
+	let mut build_defs: V = V::from(V::array(vec![V::from(V::array(vec![V::from("b_place"), V::from(self._t(V::from("配置"), V::from("Place"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._decor_tool_click(V::from(((unsafe { &mut *__mp }).build_hover).clone()));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_remove"), V::from(self._t(V::from("撤去"), V::from("Remove"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._remove_decor_at(V::from(((unsafe { &mut *__mp }).build_hover).clone()));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_rot"), V::from(self._t(V::from("向き"), V::from("Rotate"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).decor_rot = fmod(V::from(((unsafe { &mut *__mp }).decor_rot).clone() + (if gd_truthy(((unsafe { &mut *__mp }).decor_snap).clone()) { V::from(std::f64::consts::PI / 12.0) } else { V::from(std::f64::consts::PI / 36.0) })), V::from(std::f64::consts::TAU));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_yaw_l"), V::from("◀"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_yaw -= std::f64::consts::PI / 8.0;  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_yaw_r"), V::from("▶"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_yaw += std::f64::consts::PI / 8.0;  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_zoom_in"), V::from(self._t(V::from("拡大"), V::from("Zoom+"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_height = clampf(V::from((((unsafe { &mut *__mp }).build_height).clone() * 0.82)), V::from(14.0), V::from(70.0));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_zoom_out"), V::from(self._t(V::from("縮小"), V::from("Zoom-"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp }).build_height = clampf(V::from((((unsafe { &mut *__mp }).build_height).clone() * 1.22)), V::from(14.0), V::from(70.0));  V::nil().0 } }))])), V::from(V::array(vec![V::from("b_exit"), V::from(self._t(V::from("終了"), V::from("Done"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._touch_build_exit();  V::nil().0 } }))]))]));
 	for mut i in gd_iter(V::from(build_defs.callm("size", vec![]))) {
 		let mut d: V = V::from(build_defs.idx(V::from((i).clone())));
 		self._touch_button(V::from(d.idx(V::from(0))), V::from(d.idx(V::from(1))), V::from(Vector2::new(gd_f32(0), gd_f32(1))), V::from(Vector4::new(gd_f32(16 + (i).clone() * 94), gd_f32(-84), gd_f32(16 + i * 94 + 86), gd_f32(-20))), V::from((brown).clone()), V::from(18), V::from(d.idx(V::from(2))));
 	}
+	self._touch_button(V::from("radial"), V::from((unsafe { &mut *__sp })._t(V::from("操作"), V::from("Menu"))), V::from(Vector2::new(gd_f32(1), gd_f32(1))), V::from(Vector4::new(gd_f32(-226), gd_f32(-238), gd_f32(-150), gd_f32(-162))), V::from((brown).clone()), V::from(18), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._toggle_radial(); V::nil().0 } })));
 	self.touch_layer = self.touch_layer.set_prop("visible", V::from((self.touch_mode).clone()));
 	self._update_touch_ui();
 	
@@ -1694,6 +1750,11 @@ impl Main {
 	self.stick_knob = self.stick_knob.set_prop("position", V::from((center).clone() + (self.stick_vec).clone() * STICK_KNOB_TRAVEL() - V::from(Vector2::new(gd_f32(37), gd_f32(37)))));
 	self.stick_caption = self.stick_caption.set_prop("position", V::from(center + V::from(Vector2::new(gd_f32(-60), gd_f32(STICK_RADIUS() + 2)))));
 	self.stick_caption = self.stick_caption.set_prop("size", V::from(V::from(Vector2::new(gd_f32(120), gd_f32(24)))));
+	self.touch_buttons = self.touch_buttons.set_idx(V::from("radial"), V::from(self.touch_buttons.idx(V::from("radial")).set_prop("visible", V::from(!gd_truthy(self.build_mode.clone()) && !gd_truthy(self.pedal_active.clone())))));
+	if gd_truthy(self.radial_layer.clone()) && !gd_truthy(self.touch_mode.clone()) {
+		self.radial_layer = self.radial_layer.set_prop("visible", V::from(false));
+		self.radial_open = V::from(false);
+	}
 	self.touch_buttons = self.touch_buttons.set_idx(V::from("pedal"), V::from(self.touch_buttons.idx(V::from("pedal")).set_prop("visible", V::from((self.pedal_active).clone()))));
 	self.touch_buttons = self.touch_buttons.set_idx(V::from("ride_cam"), V::from(self.touch_buttons.idx(V::from("ride_cam")).set_prop("visible", V::from((self.state).clone() == V::from((7i64).clone()) && ((((((((!(self.pedal_active).clone())))))))).clone()))));
 	self.touch_buttons = self.touch_buttons.set_idx(V::from("ride_cam"), V::from(self.touch_buttons.idx(V::from("ride_cam")).set_prop("text", V::from((if gd_truthy((self.ride_cam).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("通常視点に戻る"), V::from("Back to normal"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("先頭視点"), V::from("Front view"))) })))));
@@ -1736,6 +1797,13 @@ impl Main {
 		let mut b: V = V::from(self.touch_buttons.idx(V::from((n).clone())));
 		if gd_truthy(b.prop("visible")) && gd_truthy(b.callm("get_global_rect", vec![]).callm("has_point", vec![V::from((pos).clone())])) {
 			return V::from((true).clone());
+		}
+	}
+	if gd_truthy(self.radial_layer.clone()) && gd_truthy(self.radial_layer.prop("visible")) {
+		for mut c in gd_iter(V::from(self.radial_layer.callm("get_children", vec![]))) {
+			if gd_truthy(is_type(&c, "Button")) && gd_truthy(c.callm("get_global_rect", vec![]).callm("has_point", vec![V::from(pos.clone())])) {
+				return V::from(true);
+			}
 		}
 	}
 	return V::from((false).clone());
@@ -1931,19 +1999,21 @@ impl Main {
 	
 ;V::nil()
 }
-	pub fn _ov_label(&mut self, mut text: V, mut size: V, mut bold_color: V, mut _def_a: V, mut _def_b: V, mut parent: V) -> V {
+	pub fn _ov_label(&mut self, mut text: V, mut size: V, mut bold_color: V, mut parent: V) -> V {
 	let __sp = self as *mut Self;
 	if bold_color.0.get_type() != VariantType::COLOR { bold_color = V::from(Color::from_rgb(0.16f32, 0.13f32, 0.10f32)); } // gd-default
-	let mut l: V = V::from(V::new_class("Label"));
-	l = l.set_prop("text", V::from((text).clone()));
-	l = l.set_prop("autowrap_mode", V::from(V::class_const("TextServer", "AUTOWRAP_WORD_SMART")));
-	l.callm("add_theme_font_size_override", vec![V::from("font_size"), V::from((size).clone())]);
-	l.callm("add_theme_color_override", vec![V::from("font_color"), V::from((bold_color).clone())]);
-	if gd_truthy((self.font).clone()) {
-		l.callm("add_theme_font_override", vec![V::from("font"), V::from((self.font).clone())]);
+	let mut host = (if gd_truthy((parent).clone()) { V::from((parent).clone()) } else { V::from((self.overlay_box).clone()) });
+	// long explanations fold behind a small toggle (stage 2)
+	if parent == V::nil() && size <= 13 && text.callm("length", vec![]) > 90 {
+		let mut key = str_(V::from(text.callm("hash", vec![])));
+		let mut open = bool_(V::from(self.ui_help_open.callm("get", vec![V::from((key).clone()), V::from(false)])));
+		let mut head = text.callm("substr", vec![V::from(0), V::from(42)]) + "…";
+		let mut l0 = self._ov_label_raw(V::from((if !gd_truthy(open.clone()) { V::from(head.clone()) } else { V::from(text.clone()) })), V::from(size.clone()), V::from(bold_color.clone()), V::from(host.clone()));
+		let mut tb = self._make_button(V::from(host.clone()), V::from((if gd_truthy(open.clone()) { V::from((unsafe { &mut *__sp })._t(V::from("説明を閉じる"), V::from("Hide help"))) } else { V::from((unsafe { &mut *__sp })._t(V::from("？ 説明を見る"), V::from("? Show help"))) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let key = key.clone(); let open = open.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.ui_help_open = __main.ui_help_open.clone().set_idx(V::from(key.clone()), V::from(!open.clone())); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(30), V::from(12));
+		tb = tb.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_SHRINK_BEGIN")));
+		return l0;
 	}
-	((if gd_truthy((parent).clone()) { V::from((parent).clone()) } else { V::from((self.overlay_box).clone()) })).callm("add_child", vec![V::from((l).clone())]);
-	return V::from((l).clone());
+	return self._ov_label_raw(text.clone(), size.clone(), bold_color.clone(), host.clone());
 		V::nil()
 	
 ;V::nil()
@@ -1953,36 +2023,74 @@ impl Main {
 	if disabled.0.get_type() != VariantType::BOOL { disabled = V::from(false); } // gd-default
 	if !matches!(height.0.get_type(), VariantType::INT | VariantType::FLOAT) { height = V::from(42i64); } // gd-default
 	if !matches!(font_size.0.get_type(), VariantType::INT | VariantType::FLOAT) { font_size = V::from(17i64); } // gd-default
-	let mut b: V = V::from(V::new_class("Button"));
-	b = b.set_prop("text", V::from((text).clone()));
-	b = b.set_prop("disabled", V::from((disabled).clone()));
+	let mut b = V::new_class("Button");
+	// selection is shown by colour inversion, not [ ] brackets (stage 1)
+	let mut selected: V = V::from(false);
+	let mut shown = text;
+	if gd_truthy(shown.callm("begins_with", vec![V::from("[")])) && gd_truthy(shown.callm("ends_with", vec![V::from("]")])) && shown.callm("length", vec![]) > 2 {
+		selected = V::from(true);
+		shown = V::from(shown.callm("substr", vec![V::from(1), V::from(shown.callm("length", vec![]) - 2)]));
+	} else if gd_truthy(shown.callm("begins_with", vec![V::from("[")])) && gd_truthy(shown.clone().callm("contains", vec![V::from("]")])) {
+		selected = V::from(true);
+		shown = V::from(shown.callm("replace", vec![V::from("["), V::from("")]).callm("replace", vec![V::from("]"), V::from("")]));
+	} else if gd_truthy(shown.callm("begins_with", vec![V::from("● ")])) {
+		selected = V::from(true);
+		shown = V::from(shown.callm("substr", vec![V::from(2)]));
+	}
+	b = b.set_prop("text", V::from(shown.clone()));
+	b = b.set_prop("clip_text", V::from(V::from(true)));
+	b = b.set_prop("autowrap_mode", V::from(V::from(V::class_const("TextServer", "AUTOWRAP_WORD_SMART"))));
+	b = b.set_prop("text_overrun_behavior", V::from(V::from(V::class_const("TextServer", "OVERRUN_TRIM_ELLIPSIS"))));
+	b = b.set_prop("size_flags_horizontal", V::from(V::from(V::class_const("Control", "SIZE_EXPAND_FILL"))));
+	b = b.set_prop("custom_minimum_size", V::from(V::from(b.prop("custom_minimum_size").set_prop("x", V::from(0)))));
+	b = b.set_prop("disabled", V::from(disabled.clone()));
 	// finger-sized targets on touch devices; never grab keyboard focus
 	// (Space / Enter are game actions, not button activation)
-	b = b.set_prop("focus_mode", V::from(V::class_const("Control", "FOCUS_NONE")));
-	b = b.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(0), gd_f32((if gd_truthy((self.touch_mode).clone()) { V::from(maxi(V::from((height).clone()), V::from(54))) } else { V::from((height).clone()) }))))));
-	b.callm("add_theme_font_size_override", vec![V::from("font_size"), V::from((if gd_truthy((self.touch_mode).clone()) { V::from(font_size + 2) } else { V::from((font_size).clone()) }))]);
-	if gd_truthy((self.font).clone()) {
-		b.callm("add_theme_font_override", vec![V::from("font"), V::from((self.font).clone())]);
+	b = b.set_prop("focus_mode", V::from(V::from(V::class_const("Control", "FOCUS_NONE"))));
+	b = b.set_prop("custom_minimum_size", V::from(V::from(V::from(Vector2::new(gd_f32(0), gd_f32((if gd_truthy(self.touch_mode.clone()) { V::from(maxi(V::from(height.clone()), V::from(54))) } else { V::from(height.clone()) })))))));
+	b.callm("add_theme_font_size_override", vec![V::from("font_size"), V::from((if gd_truthy(self.touch_mode.clone()) { V::from(font_size.clone() + 2) } else { V::from(font_size.clone()) }))]);
+	if gd_truthy(self.font.clone()) {
+		b.callm("add_theme_font_override", vec![V::from("font"), V::from(self.font.clone())]);
 	}
-	let mut normal: V = V::from(V::new_class("StyleBoxFlat"));
-	normal = normal.set_prop("bg_color", V::from((if !disabled { V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.32), gd_f32(0.18))) } else { V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.74), gd_f32(0.68))) })));
+	let mut normal = V::new_class("StyleBoxFlat");
+	if gd_truthy(selected.clone()) && !gd_truthy(disabled.clone()) {
+		// inverted: cream ground, deep-brown text, brass underline
+		normal = normal.set_prop("bg_color", V::from(V::from(Color::from_rgb(gd_f32(0.97), gd_f32(0.92), gd_f32(0.80)))));
+		normal = normal.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.55), gd_f32(0.25)))));
+		normal = normal.set_prop("border_width_left", V::from(2));
+		normal = normal.set_prop("border_width_right", V::from(2));
+		normal = normal.set_prop("border_width_top", V::from(2));
+		normal = normal.set_prop("border_width_bottom", V::from(4));
+	} else {
+		normal = normal.set_prop("bg_color", V::from((if !gd_truthy(disabled.clone()) { V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.32), gd_f32(0.18))) } else { V::from(Color::from_rgb(gd_f32(0.78), gd_f32(0.74), gd_f32(0.68))) })));
+		normal = normal.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.36), gd_f32(0.25), gd_f32(0.13)))));
+		normal.callm("set_border_width_all", vec![V::from(1)]);
+	}
 	normal.callm("set_corner_radius_all", vec![V::from(8)]);
-	normal = normal.set_prop("content_margin_top", V::from(6));
-	normal = normal.set_prop("content_margin_bottom", V::from(6));
-	normal = normal.set_prop("content_margin_left", V::from(10));
-	normal = normal.set_prop("content_margin_right", V::from(10));
-	let mut hover: V = V::from(normal.callm("duplicate", vec![]));
-	hover = hover.set_prop("bg_color", V::from(V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.40), gd_f32(0.22)))));
-	b.callm("add_theme_stylebox_override", vec![V::from("normal"), V::from((normal).clone())]);
-	b.callm("add_theme_stylebox_override", vec![V::from("hover"), V::from((hover).clone())]);
-	b.callm("add_theme_stylebox_override", vec![V::from("pressed"), V::from((hover).clone())]);
-	b.callm("add_theme_stylebox_override", vec![V::from("disabled"), V::from((normal).clone())]);
-	b.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.97), gd_f32(0.92))))]);
+	normal = normal.set_prop("content_margin_top", V::from(V::from(6)));
+	normal = normal.set_prop("content_margin_bottom", V::from(V::from(6)));
+	normal = normal.set_prop("content_margin_left", V::from(V::from(10)));
+	normal = normal.set_prop("content_margin_right", V::from(V::from(10)));
+	let mut hover = normal.callm("duplicate", vec![]);
+	if !gd_truthy(selected.clone()) {
+		hover = hover.set_prop("bg_color", V::from(V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.40), gd_f32(0.22)))));
+	}
+	let mut pressed = normal.callm("duplicate", vec![]);
+	pressed = pressed.set_prop("bg_color", V::from(V::from((if gd_truthy(selected.clone()) { V::from(Color::from_rgb(gd_f32(0.88), gd_f32(0.80), gd_f32(0.64))) } else { V::from(Color::from_rgb(gd_f32(0.33), gd_f32(0.23), gd_f32(0.12))) }))));
+	pressed = pressed.set_prop("content_margin_top", V::from(V::from(8)));
+	pressed = pressed.set_prop("content_margin_bottom", V::from(V::from(4)));
+	b.callm("add_theme_stylebox_override", vec![V::from("normal"), V::from(normal.clone())]);
+	b.callm("add_theme_stylebox_override", vec![V::from("hover"), V::from(hover)]);
+	b.callm("add_theme_stylebox_override", vec![V::from("pressed"), V::from(pressed)]);
+	b.callm("add_theme_stylebox_override", vec![V::from("disabled"), V::from(normal.clone())]);
+	b.callm("add_theme_color_override", vec![V::from("font_color"), V::from((if gd_truthy(selected.clone()) && !gd_truthy(disabled.clone()) { V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.19), gd_f32(0.09))) } else { V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.97), gd_f32(0.92))) }))]);
+	b.callm("add_theme_color_override", vec![V::from("font_hover_color"), V::from((if gd_truthy(selected.clone()) && !gd_truthy(disabled.clone()) { V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.19), gd_f32(0.09))) } else { V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.97), gd_f32(0.92))) }))]);
+	b.callm("add_theme_color_override", vec![V::from("font_pressed_color"), V::from((if gd_truthy(selected.clone()) { V::from(Color::from_rgb(gd_f32(0.30), gd_f32(0.19), gd_f32(0.09))) } else { V::from(Color::from_rgb(gd_f32(0.99), gd_f32(0.97), gd_f32(0.92))) }))]);
 	b.callm("add_theme_color_override", vec![V::from("font_disabled_color"), V::from(V::from(Color::from_rgb(gd_f32(0.45), gd_f32(0.42), gd_f32(0.38))))]);
-	b.prop("pressed").callm("connect", vec![V::from((action).clone())]);
-	b.prop("pressed").callm("connect", vec![V::from(V::callable({ let __self_ptr = self as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._play_sfx(V::from("click"), V::from(-16.0), V::nil());  V::nil().0 } }))]);
-	parent.callm("add_child", vec![V::from((b).clone())]);
-	return V::from((b).clone());
+	b.prop("pressed").callm("connect", vec![V::from(action.clone())]);
+	b.prop("pressed").callm("connect", vec![V::from(V::callable({ let __self_ptr = self as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._play_sfx(V::from("click"), V::from(-16.0), V::nil()); V::nil().0 } }))]);
+	parent.callm("add_child", vec![V::from(b.clone())]);
+	return V::from(b);
 		V::nil()
 	
 ;V::nil()
@@ -1990,14 +2098,14 @@ impl Main {
 	pub fn _ov_button(&mut self, mut text: V, mut action: V, mut disabled: V) -> V {
 	let __sp = self as *mut Self;
 	if disabled.0.get_type() != VariantType::BOOL { disabled = V::from(false); } // gd-default
-	return V::from(self._make_button(V::from((self.overlay_box).clone()), V::from((text).clone()), V::from((action).clone()), V::from((disabled).clone()), V::from(1.0), V::nil()));
+	return V::from(self._make_button(V::from((self.overlay_box).clone()), V::from((text).clone()), V::from((action).clone()), V::from((disabled).clone()), V::nil(), V::nil()));
 		V::nil()
 	
 ;V::nil()
 }
 	pub fn _ov_price_stepper(&mut self, mut label_text: V, mut value: V, mut setter: V) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((label_text).clone()), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((label_text).clone()), V::from(16), V::nil(), V::nil());
 	let mut row: V = V::from(V::new_class("HBoxContainer"));
 	row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
 	self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
@@ -2028,13 +2136,13 @@ impl Main {
 		return V::nil();
 	}
 	let mut guided: V = V::from(bool_(V::from(self.complaint.callm("get", vec![V::from("guided"), V::from((false).clone())]))));
-	self._ov_label(V::from((unsafe { &mut *__sp })._t((if gd_truthy((guided).clone()) { V::from(gd_format(V::from("クレーム対応（練習 %d/3）"), V::array(vec![V::from(int(V::from(self.complaint.callm("get", vec![V::from("seen"), V::from(1)]))))]))) } else { V::from("クレーム対応") }), (if gd_truthy((guided).clone()) { V::from(gd_format(V::from("Guest complaint (practice %d/3)"), V::array(vec![V::from(int(V::from(self.complaint.callm("get", vec![V::from("seen"), V::from(1)]))))]))) } else { V::from("Guest complaint") }))), V::from(21), V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.22), gd_f32(0.14))), V::from((self.complaint_box).clone()), V::nil(), V::nil());
-	self._ov_label(V::from(str_(V::from(self.complaint.idx(V::from("text"))))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((self.complaint_box).clone()), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t((if gd_truthy((guided).clone()) { V::from(gd_format(V::from("クレーム対応（練習 %d/3）"), V::array(vec![V::from(int(V::from(self.complaint.callm("get", vec![V::from("seen"), V::from(1)]))))]))) } else { V::from("クレーム対応") }), (if gd_truthy((guided).clone()) { V::from(gd_format(V::from("Guest complaint (practice %d/3)"), V::array(vec![V::from(int(V::from(self.complaint.callm("get", vec![V::from("seen"), V::from(1)]))))]))) } else { V::from("Guest complaint") }))), V::from(21), V::from(Color::from_rgb(gd_f32(0.55), gd_f32(0.22), gd_f32(0.14))), V::from((self.complaint_box).clone()));
+	self._ov_label(V::from(str_(V::from(self.complaint.idx(V::from("text"))))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((self.complaint_box).clone()));
 	if gd_truthy((guided).clone()) {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("お客さんが困っています。下の3つから対応を選んでください。") + V::from("うまく対応すると評判の星（pt）が上がり、放置すると下がります。") + ((if gd_truthy(bool_(V::from(self.complaint.callm("get", vec![V::from("first"), V::from((false).clone())])))) { V::from("この1件目は時間切れになりません。") } else { V::from("制限時間は90秒です。") })),  V::from("A guest needs help. Pick one of the three responses below. ") + V::from("Good handling raises your reputation stars (pt); ignoring it lowers them. ") + ((if gd_truthy(bool_(V::from(self.complaint.callm("get", vec![V::from("first"), V::from((false).clone())])))) { V::from("This first one never expires.") } else { V::from("You have 90 seconds.") })))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.34), gd_f32(0.24))), V::from((self.complaint_box).clone()), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("お客さんが困っています。下の3つから対応を選んでください。") + V::from("うまく対応すると評判の星（pt）が上がり、放置すると下がります。") + ((if gd_truthy(bool_(V::from(self.complaint.callm("get", vec![V::from("first"), V::from((false).clone())])))) { V::from("この1件目は時間切れになりません。") } else { V::from("制限時間は90秒です。") })),  V::from("A guest needs help. Pick one of the three responses below. ") + V::from("Good handling raises your reputation stars (pt); ignoring it lowers them. ") + ((if gd_truthy(bool_(V::from(self.complaint.callm("get", vec![V::from("first"), V::from((false).clone())])))) { V::from("This first one never expires.") } else { V::from("You have 90 seconds.") })))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.34), gd_f32(0.24))), V::from((self.complaint_box).clone()));
 	}
 	if gd_truthy(bool_(V::from(self.complaint.callm("get", vec![V::from("first"), V::from((false).clone())])))) {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("対応のしかた：下のボタンか 1 / 2 / 3 キーで選んでください。") + V::from("返金はコインがかかりますが、評判の上がり方は一番大きいです。") + "放っておくと満足度が下がります。", V::from("How to respond: use the buttons below or keys 1 / 2 / 3. ") + V::from("A refund costs coins but raises reputation the most. ") + "Ignoring it lowers satisfaction.")), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.34), gd_f32(0.24))), V::from((self.complaint_box).clone()), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("対応のしかた：下のボタンか 1 / 2 / 3 キーで選んでください。") + V::from("返金はコインがかかりますが、評判の上がり方は一番大きいです。") + "放っておくと満足度が下がります。", V::from("How to respond: use the buttons below or keys 1 / 2 / 3. ") + V::from("A refund costs coins but raises reputation the most. ") + "Ignoring it lowers satisfaction.")), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.34), gd_f32(0.24))), V::from((self.complaint_box).clone()));
 	}
 	self._make_button(V::from((self.complaint_box).clone()), V::from((unsafe { &mut *__sp })._t(V::from("1. 丁寧に謝罪する（評判 +2）"), V::from("1. Apologise politely (rep +2)"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._resolve_complaint(V::from(0));  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(16));
 	self._make_button(V::from((self.complaint_box).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("2. 返金して謝罪する（-%d コイン、評判 +5）%s"), V::array(vec![V::from(((self.ticket_price).clone() * 2)), V::from((if gd_truthy((guided).clone()) { V::from("★おすすめ") } else { V::from("") }))])),  gd_format(V::from("2. Refund and apologise (-%d coins, rep +5)%s"), V::array(vec![V::from(((self.ticket_price).clone() * 2)), V::from((if gd_truthy((guided).clone()) { V::from(" *recommended") } else { V::from("") }))])))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._resolve_complaint(V::from(1));  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(16));
@@ -2044,131 +2152,138 @@ impl Main {
 }
 	pub fn _ov_price_row(&mut self) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("乗車料金（%s）"), V::array(vec![V::from(self.c_name.idx(V::from(0)))])), gd_format(V::from("Fare (%s)"), V::array(vec![V::from(self.c_name.idx(V::from(0)))])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("乗車料金（%s）"), V::array(vec![V::from(self.c_name.idx(V::from(0)))])), gd_format(V::from("Fare (%s)"), V::array(vec![V::from(self.c_name.idx(V::from(0)))])))), V::from(16), V::nil(), V::nil());
 	let mut row: V = V::from(V::new_class("HBoxContainer"));
 	row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
 	self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
 	for mut spec in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from("-5"), V::from(-5)])), V::from(V::array(vec![V::from("+5"), V::from(5)]))]))) {
-		let mut b: V = V::from(V::new_class("Button"));
-		b = b.set_prop("text", V::from(spec.idx(V::from(0))));
-		b = b.set_prop("focus_mode", V::from(V::class_const("Control", "FOCUS_NONE")));
-		b = b.set_prop("custom_minimum_size", V::from((if gd_truthy((self.touch_mode).clone()) { V::from(Vector2::new(gd_f32(80), gd_f32(54))) } else { V::from(Vector2::new(gd_f32(64), gd_f32(40))) })));
-		b.callm("add_theme_font_size_override", vec![V::from("font_size"), V::from((if gd_truthy((self.touch_mode).clone()) { V::from(19) } else { V::from(17) }))]);
-		if gd_truthy((self.font).clone()) {
-			b.callm("add_theme_font_override", vec![V::from("font"), V::from((self.font).clone())]);
-		}
 		let mut delta: V = V::from(spec.idx(V::from(1)));
-		b.prop("pressed").callm("connect", vec![V::from(V::callable({ let __self_ptr = self as *mut Self as usize; let delta = delta.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._set_price(V::from((((((((((((__main.ticket_price).clone() + (delta).clone())))))))))).clone()));  V::nil().0 } }))]);
-		row.callm("add_child", vec![V::from((b).clone())]);
+		self._make_button(V::from((row).clone()), V::from(spec.idx(V::from(0))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let delta = delta.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._set_price((__main.ticket_price).clone() + (delta).clone())).0;  V::nil().0 } })), V::from(false), V::from(40), V::from(17));
 		if spec.idx(V::from(0)) == "-5" {
 			let mut l: V = V::from(V::new_class("Label"));
-			l = l.set_prop("text", V::from(self._t(V::from(gd_format(V::from("%d コイン（%s／標準 %d）"), V::array(vec![V::from((self.ticket_price).clone()), V::from((unsafe { &mut *__sp })._price_label_disp(V::from(0))), V::from((unsafe { &mut *__sp })._standard_price())]))), V::from(gd_format(V::from("%d coins (%s / standard %d)"), V::array(vec![V::from((self.ticket_price).clone()), V::from((unsafe { &mut *__sp })._price_label_disp(V::from(0))), V::from((unsafe { &mut *__sp })._standard_price())]))))));
+			l = l.set_prop("text", V::from(self._t(V::from(gd_format(V::from("%d コイン（%s／標準 %d）"), V::array(vec![V::from((self.ticket_price).clone()), V::from((unsafe { &mut *__sp })._price_label_disp(V::nil())), V::from((unsafe { &mut *__sp })._standard_price())]))), V::from(gd_format(V::from("%d coins (%s / standard %d)"), V::array(vec![V::from((self.ticket_price).clone()), V::from((unsafe { &mut *__sp })._price_label_disp(V::nil())), V::from((unsafe { &mut *__sp })._standard_price())]))))));
 			l.callm("add_theme_font_size_override", vec![V::from("font_size"), V::from(18)]);
 			l.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))))]);
 			if gd_truthy((self.font).clone()) {
 				l.callm("add_theme_font_override", vec![V::from("font"), V::from((self.font).clone())]);
 			}
-			row.callm("add_child", vec![V::from((l).clone())]);
+			row.callm("add_child", vec![V::from(l)]);
 		}
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("安めだと来客と満足が上がり、高めだと逆になります。"), V::from("Cheaper fares bring more, happier guests; pricier ones do the opposite."))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("安めだと来客と満足が上がり、高めだと逆になります。"), V::from("Cheaper fares bring more, happier guests; pricier ones do the opposite."))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	
 ;V::nil()
 }
 	pub fn _refresh_overlay(&mut self) -> V {
 	let __sp = self as *mut Self;
-	if (self.overlay_panel).clone() == V::nil() {
+	if self.overlay_panel == V::nil() {
 		return V::nil();
 	}
 	for mut c in gd_iter(V::from(self.overlay_box.callm("get_children", vec![]))) {
 		self.overlay_box.callm("remove_child", vec![V::from((c).clone())]);
 		c.callm("queue_free", vec![]);
 	}
-	let mut show: V = V::from((self.phase).clone()!= V::from((1i64).clone()) && (self.shot_mode).clone()!= 1);
-	self.overlay_panel = self.overlay_panel.set_prop("visible", V::from(gd_truthy((show).clone()) && ((((((!(self.movie_mode).clone())))))).clone()));
-	self.build_mode = V::from(((self.phase).clone() == V::from((0i64).clone()) && (self.mgmt_tab).clone() == 3 && ((((((!(self.movie_mode).clone())))))).clone()) || gd_truthy((self.editor_active).clone()));
-	if gd_truthy((self.build_ghost).clone()) && ((((((!(self.build_mode).clone())))))).clone() {
-		self.build_ghost = self.build_ghost.set_prop("visible", V::from((false).clone()));
+	let mut show: V = V::from(self.phase!= V::from(1i64) && self.shot_mode!= 1);
+	self.overlay_panel = self.overlay_panel.set_prop("visible", V::from(gd_truthy(show.clone()) && !gd_truthy(self.movie_mode.clone())));
+	self.build_mode = V::from((self.phase == V::from(0i64) && self.mgmt_tab == 3 && !(self.movie_mode).clone()) || gd_truthy((self.editor_active).clone()));
+	if gd_truthy((self.build_ghost).clone()) && !(self.build_mode).clone() {
+		self.build_ghost = self.build_ghost.set_prop("visible", V::from(false));
 	}
 	if !show {
 		return V::nil();
 	}
-	if gd_truthy((self.mouse_captured).clone()) && (self.shot_mode).clone() == 0 && ((((((!(self.autotest).clone())))))).clone() {
+	if gd_truthy((self.mouse_captured).clone()) && self.shot_mode == 0 && !(self.autotest).clone() {
 		V::singleton("Input").set_prop("mouse_mode", V::from(V::class_const("Input", "MOUSE_MODE_VISIBLE")));
-		self.mouse_captured = V::from((false).clone());
+		self.mouse_captured = V::from(false);
 	}
 	let mut d: V = V::from(self._date_parts());
-	if (self.phase).clone() == V::from((2i64).clone()) {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d日目　開園前"), V::array(vec![V::from((self.day).clone())])), gd_format(V::from("Day %d - Before opening"), V::array(vec![V::from((self.day).clone())])))), V::from(24), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d月%d日（%s）　天気：%s　評判 Lv%d（%d pt）"), V::array(vec![V::from(d.idx(V::from(0))), V::from(d.idx(V::from(1))), V::from((unsafe { &mut *__sp })._season_name()), V::from((unsafe { &mut *__sp })._weather_name()), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone())))])), gd_format(V::from("%d/%d (%s) Weather: %s Reputation Lv%d (%d pt)"), V::array(vec![V::from(d.idx(V::from(0))), V::from(d.idx(V::from(1))), V::from((unsafe { &mut *__sp })._season_name()), V::from((unsafe { &mut *__sp })._weather_name()), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone())))])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("本日の来客見込み：約%d人"), V::array(vec![V::from((unsafe { &mut *__sp })._expected_visitors())])), gd_format(V::from("Expected guests today: about %d"), V::array(vec![V::from((unsafe { &mut *__sp })._expected_visitors())])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
+	if self.phase == V::from(2i64) {
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d日目　開園前"), V::array(vec![V::from((self.day).clone())])), gd_format(V::from("Day %d - Before opening"), V::array(vec![V::from((self.day).clone())])))), V::from(24), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d月%d日（%s）　天気：%s　評判 Lv%d（%d pt）"), V::array(vec![V::from(d.idx(V::from(0))), V::from(d.idx(V::from(1))), V::from((unsafe { &mut *__sp })._season_name()), V::from((unsafe { &mut *__sp })._weather_name()), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone())))])), gd_format(V::from("%d/%d (%s) Weather: %s Reputation Lv%d (%d pt)"), V::array(vec![V::from(d.idx(V::from(0))), V::from(d.idx(V::from(1))), V::from((unsafe { &mut *__sp })._season_name()), V::from((unsafe { &mut *__sp })._weather_name()), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone())))])))), V::from(15), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("本日の来客見込み：約%d人"), V::array(vec![V::from((unsafe { &mut *__sp })._expected_visitors())])), gd_format(V::from("Expected guests today: about %d"), V::array(vec![V::from((unsafe { &mut *__sp })._expected_visitors())])))), V::from(15), V::nil(), V::nil());
 		let mut owned: V = V::from(V::array(vec![]));
 		if gd_truthy((self.up_motor).clone()) { owned.callm("append", vec![V::from(self._t(V::from("モーター"), V::from("motor")))]); }
 		if gd_truthy((self.up_auto_bar).clone()) { owned.callm("append", vec![V::from(self._t(V::from("自動バー確認"), V::from("auto bar check")))]); }
 		if gd_truthy((self.up_auto_dispatch).clone()) { owned.callm("append", vec![V::from(self._t(V::from("自動発車"), V::from("auto dispatch")))]); }
 		if gd_truthy((self.up_extra_car).clone()) { owned.callm("append", vec![V::from(self._t(V::from("12席"), V::from("12 seats")))]); }
 		if gd_truthy((self.up_second_train).clone()) { owned.callm("append", vec![V::from(self._t(V::from("2編成"), V::from("2 trains")))]); }
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("設備：%s　スタッフ：%d人（日給 合計 %d）"), V::array(vec![V::from((if !owned.callm("is_empty", vec![]) { V::from(V::from("・").callm("join", vec![V::from((owned).clone())])) } else { V::from("手動運転") })), V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._daily_wages())])),  gd_format(V::from("Equipment: %s Staff: %d (wages %d/day)"), V::array(vec![V::from((if !owned.callm("is_empty", vec![]) { V::from(V::from(", ").callm("join", vec![V::from((owned).clone())])) } else { V::from("manual operation") })), V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._daily_wages())])))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("設備：%s　スタッフ：%d人（日給 合計 %d）"), V::array(vec![V::from((if !owned.callm("is_empty", vec![]) { V::from(V::from("・").callm("join", vec![V::from((owned).clone())])) } else { V::from("手動運転") })), V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._daily_wages())])),  gd_format(V::from("Equipment: %s Staff: %d (wages %d/day)"), V::array(vec![V::from((if !owned.callm("is_empty", vec![]) { V::from(V::from(", ").callm("join", vec![V::from(owned)])) } else { V::from("manual operation") })), V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._daily_wages())])))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 		self._ov_price_row();
-		self._ov_button(V::from((unsafe { &mut *__sp })._t((if ((((((!(self.test_done).clone())))))).clone() { V::from("テスト走行する（1回）") } else { V::from("テスト走行 済み") }), (if ((((((!(self.test_done).clone())))))).clone() { V::from("Test run (once)") } else { V::from("Test run done") }))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._start_test_run();  V::nil().0 } })), V::from(gd_truthy((self.test_done).clone()) || (self.state).clone()!= V::from((1i64).clone())));
-		self._ov_button(V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.test_done).clone()) { V::from("開園する（Enter）") } else { V::from("開園する（テスト走行が先です）") }), (if gd_truthy((self.test_done).clone()) { V::from("Open the park (Enter)") } else { V::from("Open (test run first)") }))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._open_park();  V::nil().0 } })), V::from((self.state).clone()!= V::from((1i64).clone()) || ((((((!(self.test_done).clone())))))).clone()));
-		self._ov_settings();
-		self._ov_label(V::from((if gd_truthy((self.touch_mode).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("操作：左スティック移動（深く倒すとダッシュ）/ 右側ドラッグで視点 / 操作ボタン / 連打ボタンで巻き上げ。"), V::from("Controls: left stick moves (deep tilt dashes) / drag right side to look / Use button / mash button to haul up."))) } else { V::from((unsafe { &mut *__sp })._t(V::from("操作：クリックで視点 / WASD 移動 / E 操作 / Space連打で巻き上げ。Escでマウス解除。Mでミュート、[]で音量。"), V::from("Controls: click mouse-look / WASD move / E interact / mash Space to haul up. Esc releases the mouse. M mutes, [] volume."))) })), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-	} else if (self.phase).clone() == V::from((3i64).clone()) {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d日目　閉園"), V::array(vec![V::from((self.day).clone())])), gd_format(V::from("Day %d - Closing"), V::array(vec![V::from((self.day).clone())])))), V::from(24), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("来客 %d人　乗車 %d人（うち優先パス %d人）"), V::array(vec![V::from((self.spawned_visitors).clone()), V::from((self.day_riders).clone()), V::from((self.day_priority_riders).clone())])), gd_format(V::from("Guests %d Riders %d (priority pass %d)"), V::array(vec![V::from((self.spawned_visitors).clone()), V::from((self.day_riders).clone()), V::from((self.day_priority_riders).clone())])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("乗車料金 %d　優先パス追加 %d"), V::array(vec![V::from((self.day_fare_income).clone()), V::from((self.day_priority_income).clone())])), gd_format(V::from("Fares %d Priority surcharge %d"), V::array(vec![V::from((self.day_fare_income).clone()), V::from((self.day_priority_income).clone())])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("物販 %d（グッズ %d / ライド写真 %d）"), V::array(vec![V::from((((((((self.day_goods_income).clone() + (self.day_photo_income).clone())))))).clone()), V::from((self.day_goods_income).clone()), V::from((self.day_photo_income).clone())])), gd_format(V::from("Shop %d (goods %d / ride photos %d)"), V::array(vec![V::from((((((((self.day_goods_income).clone() + (self.day_photo_income).clone())))))).clone()), V::from((self.day_goods_income).clone()), V::from((self.day_photo_income).clone())])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("スタッフ日給 -%d　収支 %s%d コイン"), V::array(vec![V::from((self.day_wages).clone()), V::from((if (((((((self.day_income).clone() - (self.day_wages).clone())))))).clone() >= 0 { V::from("+") } else { V::from("-") })), V::from(absi(V::from((((((((self.day_income).clone() - (self.day_wages).clone())))))).clone())))])),  gd_format(V::from("Staff wages -%d Net %s%d coins"), V::array(vec![V::from((self.day_wages).clone()), V::from((if (((((((self.day_income).clone() - (self.day_wages).clone())))))).clone() >= 0 { V::from("+") } else { V::from("-") })), V::from(absi(V::from((((((((self.day_income).clone() - (self.day_wages).clone())))))).clone())))])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
-		if (self.day_complaints).clone() > 0 {
-			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("クレーム %d件（対応済み %d件）"), V::array(vec![V::from((self.day_complaints).clone()), V::from((self.day_complaints_resolved).clone())])), gd_format(V::from("Complaints %d (handled %d)"), V::array(vec![V::from((self.day_complaints).clone()), V::from((self.day_complaints_resolved).clone())])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
+		self._ov_button(V::from((unsafe { &mut *__sp })._t((if !(self.test_done).clone() { V::from("テスト走行する（1回）") } else { V::from("テスト走行 済み") }), (if !(self.test_done).clone() { V::from("Test run (once)") } else { V::from("Test run done") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._start_test_run()).0;  V::nil().0 } })), V::from(gd_truthy((self.test_done).clone()) || self.state!= V::from(1i64)));
+		self._ov_button(V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.test_done).clone()) { V::from("開園する（Enter）") } else { V::from("開園する（テスト走行が先です）") }), (if gd_truthy((self.test_done).clone()) { V::from("Open the park (Enter)") } else { V::from("Open (test run first)") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::from(__main._open_park()).0;  V::nil().0 } })), V::from(self.state!= V::from(1i64) || !(self.test_done).clone()));
+		if gd_truthy((self.settings_open).clone()) {
+			self._ov_settings();
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("設定を閉じる"), V::from("Close settings"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main.settings_open = V::from(false); __main._refresh_overlay(); V::nil().0 } })), V::nil());
+		} else {
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("設定（音・言語・画質）"), V::from("Settings (sound / language / quality)"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main.settings_open = V::from(true); __main._refresh_overlay(); V::nil().0 } })), V::nil());
 		}
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("評判 %s%d pt（Lv%d・累計 %d pt）　所持 %d コイン"), V::array(vec![V::from((if (self.day_rep_gain).clone() >= 0.0 { V::from("+") } else { V::from("") })), V::from(int(V::from(round((self.day_rep_gain).clone())))), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone()))), V::from((self.coins).clone())])),  gd_format(V::from("Reputation %s%d pt (Lv%d, total %d pt) Coins %d"), V::array(vec![V::from((if (self.day_rep_gain).clone() >= 0.0 { V::from("+") } else { V::from("") })), V::from(int(V::from(round((self.day_rep_gain).clone())))), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone()))), V::from((self.coins).clone())])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("台の評判：%s %d pt%s"), V::array(vec![V::from(self.c_name.idx(V::from(0))), V::from(int(V::from(self.c_rep_pt.idx(V::from(0))))), V::from((if self.c_lv.idx(V::from(1)) > 0 { V::from("　%s %d pt" % V::array(vec![V::from(self.c_name.idx(V::from(1))), V::from(int(V::from(self.c_rep_pt.idx(V::from(1)))))])) } else { V::from("") }))])),  gd_format(V::from("Coaster reputation: %s %d pt%s"), V::array(vec![V::from(self.c_name.idx(V::from(0))), V::from(int(V::from(self.c_rep_pt.idx(V::from(0))))), V::from((if self.c_lv.idx(V::from(1)) > 0 { V::from("  %s %d pt" % V::array(vec![V::from(self.c_name.idx(V::from(1))), V::from(int(V::from(self.c_rep_pt.idx(V::from(1)))))])) } else { V::from("") }))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("累計売上 %d コイン　累計来客 %d人（統計タブで履歴）"), V::array(vec![V::from((self.total_income).clone()), V::from((self.total_visitors).clone())])), gd_format(V::from("Lifetime sales %d coins Lifetime guests %d (see Statistics tab)"), V::array(vec![V::from((self.total_income).clone()), V::from((self.total_visitors).clone())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("客の声"), V::from("Guest reviews"))), V::from(17), V::nil(), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((if gd_truthy((self.touch_mode).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("操作：左スティック移動（深く倒すとダッシュ）/ 右側ドラッグで視点 / 操作ボタン / 連打ボタンで巻き上げ。"), V::from("Controls: left stick moves (deep tilt dashes) / drag right side to look / Use button / mash button to haul up."))) } else { V::from((unsafe { &mut *__sp })._t(V::from("操作：クリックで視点 / WASD 移動 / E 操作 / Space連打で巻き上げ。Escでマウス解除。Mでミュート、[]で音量。"), V::from("Controls: click mouse-look / WASD move / E interact / mash Space to haul up. Esc releases the mouse. M mutes, [] volume."))) })), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+	} else if self.phase == V::from(3i64) {
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d日目　閉園"), V::array(vec![V::from((self.day).clone())])), gd_format(V::from("Day %d - Closing"), V::array(vec![V::from((self.day).clone())])))), V::from(24), V::nil(), V::nil());
+		let mut sumrow = V::new_class("HBoxContainer");
+		sumrow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
+		self.overlay_box.callm("add_child", vec![V::from((sumrow).clone())]);
+		self._ov_big_stat(V::from((sumrow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("本日の収支"), V::from("Today net"))), V::from(((if (self.day_income).clone() - (self.day_wages).clone() >= 0 { V::from("+") } else { V::from("-") })) + str_(V::from(absi((self.day_income).clone() - (self.day_wages).clone())))), V::from((unsafe { &mut *__sp })._t(V::from("売上 %d"), V::from("Sales %d")) % (self.day_income).clone()));
+		self._ov_big_stat(V::from(sumrow), V::from((unsafe { &mut *__sp })._t(V::from("来客"), V::from("Guests"))), V::from(str_(V::from((self.spawned_visitors).clone()))), V::from((unsafe { &mut *__sp })._t(V::from("乗車 %d人"), V::from("%d riders")) % (self.day_riders).clone()));
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("来客 %d人　乗車 %d人（うち優先パス %d人）"), V::array(vec![V::from((self.spawned_visitors).clone()), V::from((self.day_riders).clone()), V::from((self.day_priority_riders).clone())])), gd_format(V::from("Guests %d Riders %d (priority pass %d)"), V::array(vec![V::from((self.spawned_visitors).clone()), V::from((self.day_riders).clone()), V::from((self.day_priority_riders).clone())])))), V::from(16), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("乗車料金 %d　優先パス追加 %d"), V::array(vec![V::from((self.day_fare_income).clone()), V::from((self.day_priority_income).clone())])), gd_format(V::from("Fares %d Priority surcharge %d"), V::array(vec![V::from((self.day_fare_income).clone()), V::from((self.day_priority_income).clone())])))), V::from(15), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("物販 %d（グッズ %d / ライド写真 %d）"), V::array(vec![V::from((self.day_goods_income).clone() + (self.day_photo_income).clone()), V::from((self.day_goods_income).clone()), V::from((self.day_photo_income).clone())])), gd_format(V::from("Shop %d (goods %d / ride photos %d)"), V::array(vec![V::from((self.day_goods_income).clone() + (self.day_photo_income).clone()), V::from((self.day_goods_income).clone()), V::from((self.day_photo_income).clone())])))), V::from(15), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("スタッフ日給 -%d　収支 %s%d コイン"), V::array(vec![V::from((self.day_wages).clone()), V::from((if (self.day_income).clone() - (self.day_wages).clone() >= 0 { V::from("+") } else { V::from("-") })), V::from(absi(V::from((self.day_income).clone() - (self.day_wages).clone())))])),  gd_format(V::from("Staff wages -%d Net %s%d coins"), V::array(vec![V::from((self.day_wages).clone()), V::from((if (self.day_income).clone() - (self.day_wages).clone() >= 0 { V::from("+") } else { V::from("-") })), V::from(absi(V::from((self.day_income).clone() - (self.day_wages).clone())))])))), V::from(15), V::nil(), V::nil());
+		if self.day_complaints > 0 {
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("クレーム %d件（対応済み %d件）"), V::array(vec![V::from((self.day_complaints).clone()), V::from((self.day_complaints_resolved).clone())])), gd_format(V::from("Complaints %d (handled %d)"), V::array(vec![V::from((self.day_complaints).clone()), V::from((self.day_complaints_resolved).clone())])))), V::from(15), V::nil(), V::nil());
+		}
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("評判 %s%d pt（Lv%d・累計 %d pt）　所持 %d コイン"), V::array(vec![V::from((if self.day_rep_gain >= 0.0 { V::from("+") } else { V::from("") })), V::from(int(V::from(round((self.day_rep_gain).clone())))), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone()))), V::from((self.coins).clone())])),  gd_format(V::from("Reputation %s%d pt (Lv%d, total %d pt) Coins %d"), V::array(vec![V::from((if self.day_rep_gain >= 0.0 { V::from("+") } else { V::from("") })), V::from(int(V::from(round((self.day_rep_gain).clone())))), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone()))), V::from((self.coins).clone())])))), V::from(16), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("台の評判：%s %d pt%s"), V::array(vec![V::from(self.c_name.idx(V::from(0))), V::from(int(V::from(self.c_rep_pt.idx(V::from(0))))), V::from((if self.c_lv.idx(V::from(1)) > 0 { V::from("　%s %d pt" % V::array(vec![V::from(self.c_name.idx(V::from(1))), V::from(int(V::from(self.c_rep_pt.idx(V::from(1)))))])) } else { V::from("") }))])),  gd_format(V::from("Coaster reputation: %s %d pt%s"), V::array(vec![V::from(self.c_name.idx(V::from(0))), V::from(int(V::from(self.c_rep_pt.idx(V::from(0))))), V::from((if self.c_lv.idx(V::from(1)) > 0 { V::from("  %s %d pt" % V::array(vec![V::from(self.c_name.idx(V::from(1))), V::from(int(V::from(self.c_rep_pt.idx(V::from(1)))))])) } else { V::from("") }))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("累計売上 %d コイン　累計来客 %d人（統計タブで履歴）"), V::array(vec![V::from((self.total_income).clone()), V::from((self.total_visitors).clone())])), gd_format(V::from("Lifetime sales %d coins Lifetime guests %d (see Statistics tab)"), V::array(vec![V::from((self.total_income).clone()), V::from((self.total_visitors).clone())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("客の声"), V::from("Guest reviews"))), V::from(17), V::nil(), V::nil());
 		for mut r in gd_iter(V::from((self.last_reviews).clone())) {
-			let mut bubble: V = V::from(V::new_class("PanelContainer"));
-			let mut bsb: V = V::from(V::new_class("StyleBoxFlat"));
+			let mut bubble = V::new_class("PanelContainer");
+			let mut bsb = V::new_class("StyleBoxFlat");
 			bsb = bsb.set_prop("bg_color", V::from(V::from(Color::from_rgb(gd_f32(0.93), gd_f32(0.95), gd_f32(0.90)))));
 			bsb.callm("set_corner_radius_all", vec![V::from(10)]);
 			bsb = bsb.set_prop("content_margin_left", V::from(12));
 			bsb = bsb.set_prop("content_margin_right", V::from(12));
 			bsb = bsb.set_prop("content_margin_top", V::from(7));
 			bsb = bsb.set_prop("content_margin_bottom", V::from(7));
-			bubble.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from((bsb).clone())]);
+			bubble.callm("add_theme_stylebox_override", vec![V::from("panel"), V::from(bsb)]);
 			self.overlay_box.callm("add_child", vec![V::from((bubble).clone())]);
-			let mut l: V = V::from(V::new_class("Label"));
-			l = l.set_prop("text", V::from((r).clone()));
+			let mut l = V::new_class("Label");
+			l = l.set_prop("text", V::from(r));
 			l = l.set_prop("autowrap_mode", V::from(V::class_const("TextServer", "AUTOWRAP_WORD_SMART")));
 			l.callm("add_theme_font_size_override", vec![V::from("font_size"), V::from(14)]);
 			l.callm("add_theme_color_override", vec![V::from("font_color"), V::from(V::from(Color::from_rgb(gd_f32(0.18), gd_f32(0.17), gd_f32(0.14))))]);
 			if gd_truthy((self.font).clone()) {
 				l.callm("add_theme_font_override", vec![V::from("font"), V::from((self.font).clone())]);
 			}
-			bubble.callm("add_child", vec![V::from((l).clone())]);
+			bubble.callm("add_child", vec![V::from(l)]);
 		}
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("管理へ進む（Enter）"), V::from("To management (Enter)"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._to_management();  V::nil().0 } })), V::nil());
-	} else if (self.phase).clone() == V::from((0i64).clone()) && gd_truthy((self.editor_active).clone()) {
+		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("管理へ進む（Enter）"), V::from("To management (Enter)"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._to_management(); V::nil().0 } })), V::nil());
+	} else if self.phase == V::from(0i64) && gd_truthy((self.editor_active).clone()) {
 		self._ov_editor();
-	} else if (self.phase).clone() == V::from((0i64).clone()) {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("閉園後　管理"), V::from("After closing - Management"))), V::from(24), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("所持 %d コイン　評判 Lv%d（%d pt）"), V::array(vec![V::from((self.coins).clone()), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone())))])), gd_format(V::from("Coins %d Reputation Lv%d (%d pt)"), V::array(vec![V::from((self.coins).clone()), V::from((unsafe { &mut *__sp })._rep_lv_disp()), V::from(int(V::from((self.rep_pt).clone())))])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-		let mut tab_row: V = V::from(V::new_class("HBoxContainer"));
+	} else if self.phase == V::from(0i64) {
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("閉園後　管理"), V::from("After closing - Management"))), V::from(24), V::nil(), V::nil());
+		self._ov_overview();
+		let mut tab_row = V::new_class("HBoxContainer");
 		tab_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 		self.overlay_box.callm("add_child", vec![V::from((tab_row).clone())]);
-		let mut tab_names: V = V::from(V::array(vec![V::from(self._t(V::from("料金・物販"), V::from("Prices"))), V::from(self._t(V::from("強化"), V::from("Upgrades"))), V::from(self._t(V::from("スタッフ"), V::from("Staff"))), V::from(self._t(V::from("装飾配置"), V::from("Decor"))), V::from(self._t(V::from("コースター"), V::from("Coasters"))), V::from(self._t(V::from("統計"), V::from("Stats")))]));
+		let mut tab_names = V::array(vec![V::from(self._t(V::from("料金・物販"), V::from("Prices"))), V::from(self._t(V::from("強化"), V::from("Upgrades"))), V::from(self._t(V::from("スタッフ"), V::from("Staff"))), V::from(self._t(V::from("装飾配置"), V::from("Decor"))), V::from(self._t(V::from("コースター"), V::from("Coasters"))), V::from(self._t(V::from("統計"), V::from("Stats")))]);
 		for mut ti in gd_iter((gd_i64(0)..gd_i64(6))) {
-			let mut tab_name: V = V::from(tab_names.idx(V::from((ti).clone())));
-			let mut captured: V = V::from((ti).clone());
-			let mut tb: V = V::from(self._make_button(V::from((tab_row).clone()), V::from((if (self.mgmt_tab).clone() == ti { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from((tab_name).clone())])))) } else { V::from((tab_name).clone()) })), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.mgmt_tab = (captured).clone(); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(12)));
+			let mut tab_name = tab_names.idx(V::from((ti).clone()));
+			let mut captured = (ti).clone();
+			let mut tb = self._make_button(V::from((tab_row).clone()), V::from((if self.mgmt_tab == ti { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(tab_name)])))) } else { V::from(tab_name) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.mgmt_tab = captured.clone(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(40), V::from(12));
 			tb = tb.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
 			for mut style_name in gd_iter(V::from(V::array(vec![V::from("normal"), V::from("hover"), V::from("pressed"), V::from("disabled")]))) {
-				let mut tsb2: V = V::from(tb.callm("get_theme_stylebox", vec![V::from((style_name).clone())]).callm("duplicate", vec![]));
+				let mut tsb2 = tb.callm("get_theme_stylebox", vec![V::from((style_name).clone())]).callm("duplicate", vec![]);
 				tsb2 = tsb2.set_prop("content_margin_left", V::from(3));
 				tsb2 = tsb2.set_prop("content_margin_right", V::from(3));
-				tb.callm("add_theme_stylebox_override", vec![V::from((style_name).clone()), V::from((tsb2).clone())]);
+				tb.callm("add_theme_stylebox_override", vec![V::from(style_name), V::from(tsb2)]);
 			}
+		}
+		if gd_truthy((self.settings_open).clone()) {
+			self._ov_settings();
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("管理に戻る"), V::from("Back to management"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main.settings_open = V::from(false); __main._refresh_overlay(); V::nil().0 } })), V::nil());
+			self._animate_overlay();
+			return V::nil();;
 		}
 		{ let __m: V = V::from((self.mgmt_tab).clone()); if __m == V::from(0) { 
 	self._ov_mgmt_prices();
@@ -2183,10 +2298,12 @@ impl Main {
  } else if __m == V::from(5) { 
 	self._ov_mgmt_stats();
  } }
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("次の日へ（Enter）"), V::from("Next day (Enter)"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._next_day();  V::nil().0 } })), V::nil());
-		self._ov_button(V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.newgame_armed).clone()) { V::from("ニューゲーム（もう一度押すと初期化）") } else { V::from("ニューゲーム") }), (if gd_truthy((self.newgame_armed).clone()) { V::from("New game (press again to reset)") } else { V::from("New game") }))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._request_newgame();  V::nil().0 } })), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("1日の終わりに自動でセーブされています。"), V::from("Progress auto-saves at the end of each day."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("設定（音・言語・画質）"), V::from("Settings (sound / language / quality)"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main.settings_open = V::from(true); __main._refresh_overlay(); V::nil().0 } })), V::nil());
+		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("次の日へ（Enter）"), V::from("Next day (Enter)"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._next_day(); V::nil().0 } })), V::nil());
+		self._ov_button(V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.newgame_armed).clone()) { V::from("ニューゲーム（もう一度押すと初期化）") } else { V::from("ニューゲーム") }), (if gd_truthy((self.newgame_armed).clone()) { V::from("New game (press again to reset)") } else { V::from("New game") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._request_newgame(); V::nil().0 } })), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("1日の終わりに自動でセーブされています。"), V::from("Progress auto-saves at the end of each day."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	}
+	self._animate_overlay();
 	
 ;V::nil()
 }
@@ -2194,7 +2311,7 @@ impl Main {
 	let __sp = self as *mut Self;
 	self._ov_price_row();
 	if self.c_lv.idx(V::from(1)) > 0 {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("乗車料金（%s）"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])), gd_format(V::from("Fare (%s)"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("乗車料金（%s）"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])), gd_format(V::from("Fare (%s)"), V::array(vec![V::from(self.c_name.idx(V::from(1)))])))), V::from(16), V::nil(), V::nil());
 		let mut row2: V = V::from(V::new_class("HBoxContainer"));
 		row2.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
 		self.overlay_box.callm("add_child", vec![V::from((row2).clone())]);
@@ -2208,9 +2325,9 @@ impl Main {
 		}
 		row2.callm("add_child", vec![V::from((l2).clone())]);
 		self._make_button(V::from((row2).clone()), V::from("+5"), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._set_price_of(V::from(1), (__main.c_price).clone().idx(V::from(1)) + 5);  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(16));
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("客は評判・料金・行列の短さで台を選びます。"), V::from("Guests choose a coaster by reputation, fare and queue length."))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("客は評判・料金・行列の短さで台を選びます。"), V::from("Guests choose a coaster by reputation, fare and queue length."))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("優先パス：料金 +%d コイン（料金の半額）で待ち列を飛ばして乗車。"), V::array(vec![V::from((unsafe { &mut *__sp })._priority_surcharge(V::from(0)))])), gd_format(V::from("Priority pass: +%d coins (half the fare) to skip the queue."), V::array(vec![V::from((unsafe { &mut *__sp })._priority_surcharge(V::from(0)))])))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("優先パス：料金 +%d コイン（料金の半額）で待ち列を飛ばして乗車。"), V::array(vec![V::from((unsafe { &mut *__sp })._priority_surcharge(V::from(0)))])), gd_format(V::from("Priority pass: +%d coins (half the fare) to skip the queue."), V::array(vec![V::from((unsafe { &mut *__sp })._priority_surcharge(V::from(0)))])))), V::from(14), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	self._ov_button(V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.priority_enabled).clone()) { V::from("優先パス販売中（押すと停止）") } else { V::from("優先パス停止中（押すと販売）") }), (if gd_truthy((self.priority_enabled).clone()) { V::from("Priority pass on sale (press to stop)") } else { V::from("Priority pass stopped (press to sell)") }))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.priority_enabled = V::from(((((((((((!(__main.priority_enabled).clone())))))))))).clone()); __main._save_game(); __main._refresh_overlay();  V::nil().0 } })), V::nil());
 	// per-coaster merchandise (batch 2): each exit shop has its own
 	// goods item and prices
@@ -2219,13 +2336,13 @@ impl Main {
 			continue;
 		}
 		let mut captured: V = V::from((slot).clone());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("物販（%s の出口店）"), V::array(vec![V::from(self.c_name.idx(V::from((slot).clone())))])), gd_format(V::from("Shop (%s exit)"), V::array(vec![V::from(self.c_name.idx(V::from((slot).clone())))])))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("物販（%s の出口店）"), V::array(vec![V::from(self.c_name.idx(V::from((slot).clone())))])), gd_format(V::from("Shop (%s exit)"), V::array(vec![V::from(self.c_name.idx(V::from((slot).clone())))])))), V::from(16), V::nil(), V::nil());
 		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("グッズ商品：%s（押すと次の商品）"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name((slot).clone()))])), gd_format(V::from("Goods item: %s (press for next)"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name((slot).clone()))])))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; let __mp = &mut *__main as *mut Main;  (unsafe { &mut *__mp })._set_goods_item((captured).clone(), ((__main.c_goods_item).clone().idx(V::from((captured).clone())) + 1) % GOODS_CATALOG().callm("size", vec![]));  V::nil().0 } })), V::nil());
 		self._ov_price_stepper(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("グッズ価格（%s）"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name((slot).clone()))])), gd_format(V::from("Goods price (%s)"), V::array(vec![V::from((unsafe { &mut *__sp })._goods_name((slot).clone()))])))), V::from(self.c_goods_price.idx(V::from((slot).clone()))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._set_goods_price_of((captured).clone(), V(_args[0].clone())); V::nil().0 } })));
 		self._ov_price_stepper(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ライド写真価格（%s）"), V::array(vec![V::from(self.c_name.idx(V::from((slot).clone())))])), gd_format(V::from("Ride photo price (%s)"), V::array(vec![V::from(self.c_name.idx(V::from((slot).clone())))])))), V::from(self.c_photo_price.idx(V::from((slot).clone()))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._set_photo_price_of((captured).clone(), V(_args[0].clone())); V::nil().0 } })));
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("安いほど買う人が増えます。物販効率 Lv%d で収入 +%d パーセント。"), V::array(vec![V::from((self.up_shop_lv).clone()), V::from(int(V::from(round(((unsafe { &mut *__sp })._shop_factor() - 1.0) * 100.0))))])), gd_format(V::from("Cheaper means more buyers. Shop efficiency Lv%d gives +%d percent income."), V::array(vec![V::from((self.up_shop_lv).clone()), V::from(int(V::from(round(((unsafe { &mut *__sp })._shop_factor() - 1.0) * 100.0))))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ライド写真は走行中に撮影し、出口店で表示・販売します。購入された写真は保存されます（保存済み %d 枚、最新20枚まで）。"), V::array(vec![V::from((unsafe { &mut *__sp })._saved_photo_count())])), gd_format(V::from("Ride photos are taken during the ride, shown and sold at the exit shop. Bought photos are saved (%d saved, latest 20 kept)."), V::array(vec![V::from((unsafe { &mut *__sp })._saved_photo_count())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("安いほど買う人が増えます。物販効率 Lv%d で収入 +%d パーセント。"), V::array(vec![V::from((self.up_shop_lv).clone()), V::from(int(V::from(round(((unsafe { &mut *__sp })._shop_factor() - 1.0) * 100.0))))])), gd_format(V::from("Cheaper means more buyers. Shop efficiency Lv%d gives +%d percent income."), V::array(vec![V::from((self.up_shop_lv).clone()), V::from(int(V::from(round(((unsafe { &mut *__sp })._shop_factor() - 1.0) * 100.0))))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ライド写真は走行中に撮影し、出口店で表示・販売します。購入された写真は保存されます（保存済み %d 枚、最新20枚まで）。"), V::array(vec![V::from((unsafe { &mut *__sp })._saved_photo_count())])), gd_format(V::from("Ride photos are taken during the ride, shown and sold at the exit shop. Bought photos are saved (%d saved, latest 20 kept)."), V::array(vec![V::from((unsafe { &mut *__sp })._saved_photo_count())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	if gd_truthy((self.last_photo_tex).clone()) {
 		let mut thumb: V = V::from(V::new_class("TextureRect"));
 		thumb = thumb.set_prop("texture", V::from((self.last_photo_tex).clone()));
@@ -2233,7 +2350,7 @@ impl Main {
 		thumb = thumb.set_prop("expand_mode", V::from(V::class_const("TextureRect", "EXPAND_IGNORE_SIZE")));
 		thumb = thumb.set_prop("stretch_mode", V::from(V::class_const("TextureRect", "STRETCH_KEEP_ASPECT_COVERED")));
 		self.overlay_box.callm("add_child", vec![V::from((thumb).clone())]);
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("最新のライド写真（%s）"), V::array(vec![V::from(self.c_name.idx(V::from((self.last_photo_slot).clone())))])), gd_format(V::from("Latest ride photo (%s)"), V::array(vec![V::from(self.c_name.idx(V::from((self.last_photo_slot).clone())))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("最新のライド写真（%s）"), V::array(vec![V::from(self.c_name.idx(V::from((self.last_photo_slot).clone())))])), gd_format(V::from("Latest ride photo (%s)"), V::array(vec![V::from(self.c_name.idx(V::from((self.last_photo_slot).clone())))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	}
 	self._ov_settings();
 	self._ov_closing_checks();
@@ -2243,9 +2360,9 @@ impl Main {
 	pub fn _ov_closing_checks(&mut self) -> V {
 	let __sp = self as *mut Self;
 	// after-closing mini work: three checks, once a day, small rep bonus
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("閉園後の清掃・点検"), V::from("After-closing cleaning & inspection"))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("閉園後の清掃・点検"), V::from("After-closing cleaning & inspection"))), V::from(16), V::nil(), V::nil());
 	if (self.closing_done_day).clone() == self.day {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("本日の清掃・点検は完了しています（評判 +3pt）"), V::from("Today's checks are done (rep +3pt)"))), V::from(13), V::from(Color::from_rgb(gd_f32(0.35), gd_f32(0.50), gd_f32(0.28))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("本日の清掃・点検は完了しています（評判 +3pt）"), V::from("Today's checks are done (rep +3pt)"))), V::from(13), V::from(Color::from_rgb(gd_f32(0.35), gd_f32(0.50), gd_f32(0.28))), V::nil());
 		return V::nil();
 	}
 	let mut tasks: V = V::from(V::array(vec![V::from(self._t(V::from("乗り場の清掃"), V::from("Clean the platform"))), V::from(self._t(V::from("線路・車両の点検"), V::from("Inspect track & train"))), V::from(self._t(V::from("ゲートと看板の確認"), V::from("Check gates & signs")))]));
@@ -2260,22 +2377,23 @@ impl Main {
 	pub fn _ov_mgmt_upgrades(&mut self) -> V {
 	let __sp = self as *mut Self;
 	for mut d in gd_iter(V::from(self._upgrade_defs())) {
-		let mut row: V = V::from(V::new_class("HBoxContainer"));
+		let mut row = V::new_class("HBoxContainer");
 		row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
 		self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
-		let mut texts: V = V::from(V::new_class("VBoxContainer"));
+		self._ov_icon(V::from(str_(V::from(d.idx(V::from("id"))))), V::from(str_(V::from(d.callm("get", vec![V::from("cat"), V::from("")])))), V::from((row).clone()));
+		let mut texts = V::new_class("VBoxContainer");
 		texts = texts.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
 		row.callm("add_child", vec![V::from((texts).clone())]);
-		self._ov_label(V::from(str_(V::from(d.idx(V::from("name"))))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts).clone()), V::nil(), V::nil());
-		self._ov_label(V::from(str_(V::from(d.idx(V::from("desc"))))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((texts).clone()), V::nil(), V::nil());
-		let mut id: V = V::from(d.idx(V::from("id")));
+		self._ov_label(V::from(str_(V::from(d.idx(V::from("name"))))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts).clone()));
+		self._ov_label(V::from(str_(V::from(d.idx(V::from("desc"))))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from(texts));
+		let mut id = d.idx(V::from("id"));
 		if gd_truthy(bool_(V::from(d.idx(V::from("owned"))))) {
-			self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("購入済み"), V::from("Owned"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  V::nil().0 } })), V::from((true).clone()), V::from(44), V::from(15));
-		} else if (self.coins).clone() < int(V::from(d.idx(V::from("price")))) {
-		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d コイン不足"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])), gd_format(V::from("%d - not enough"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])))), V::from(V::callable({ let __self_ptr = __sp as usize; let id = id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_upgrade((id).clone());  V::nil().0 } })), V::from((true).clone()), V::from(44), V::from(15));
-	} else {
-		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d で購入"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])), gd_format(V::from("Buy for %d"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])))), V::from(V::callable({ let __self_ptr = __sp as usize; let id = id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_upgrade((id).clone());  V::nil().0 } })), V::from((false).clone()), V::from(44), V::from(15));
-	}
+			self._make_button(V::from(row), V::from((unsafe { &mut *__sp })._t(V::from("購入済み"), V::from("Owned"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::nil().0;  V::nil().0 } })), V::from(true), V::from(44), V::from(15));
+		} else if self.coins < int(V::from(d.idx(V::from("price")))) {
+			self._make_button(V::from(row), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d コイン不足"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])), gd_format(V::from("%d - not enough"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let id = id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_upgrade((id).clone()).0;  V::nil().0 } })), V::from(true), V::from(44), V::from(15));
+		} else {
+			self._make_button(V::from(row), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d で購入"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])), gd_format(V::from("Buy for %d"), V::array(vec![V::from(int(V::from(d.idx(V::from("price")))))])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let id = id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_upgrade((id).clone()).0;  V::nil().0 } })), V::from(false), V::from(44), V::from(15));
+		}
 	}
 	
 ;V::nil()
@@ -2283,11 +2401,11 @@ impl Main {
 	pub fn _ov_mgmt_staff(&mut self) -> V {
 	let __sp = self as *mut Self;
 	if (self.unlocked_lv).clone() < 3 {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("スタッフ雇用は評判 Lv3 から解放されます（現在 Lv%d）。"), V::array(vec![V::from((self.unlocked_lv).clone())])), gd_format(V::from("Hiring unlocks at reputation Lv3 (now Lv%d)."), V::array(vec![V::from((self.unlocked_lv).clone())])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("評判が上がるごとに1人ずつ雇えるようになり、最大8人までです。"), V::from("Each reputation level lets you hire one more, up to 8."))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("スタッフ雇用は評判 Lv3 から解放されます（現在 Lv%d）。"), V::array(vec![V::from((self.unlocked_lv).clone())])), gd_format(V::from("Hiring unlocks at reputation Lv3 (now Lv%d)."), V::array(vec![V::from((self.unlocked_lv).clone())])))), V::from(15), V::nil(), V::nil());
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("評判が上がるごとに1人ずつ雇えるようになり、最大8人までです。"), V::from("Each reputation level lets you hire one more, up to 8."))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 		return V::nil();
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("雇用 %d / %d人　日給 合計 %d コイン（閉園時に徴収）"), V::array(vec![V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._staff_capacity()), V::from((unsafe { &mut *__sp })._daily_wages())])), gd_format(V::from("Staff %d / %d Wages %d coins/day (charged at closing)"), V::array(vec![V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._staff_capacity()), V::from((unsafe { &mut *__sp })._daily_wages())])))), V::from(15), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("雇用 %d / %d人　日給 合計 %d コイン（閉園時に徴収）"), V::array(vec![V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._staff_capacity()), V::from((unsafe { &mut *__sp })._daily_wages())])), gd_format(V::from("Staff %d / %d Wages %d coins/day (charged at closing)"), V::array(vec![V::from(self.staff.callm("size", vec![])), V::from((unsafe { &mut *__sp })._staff_capacity()), V::from((unsafe { &mut *__sp })._daily_wages())])))), V::from(15), V::nil(), V::nil());
 	for mut i in gd_iter(V::from(self.staff.callm("size", vec![]))) {
 		let mut st: V = V::from(self.staff.idx(V::from((i).clone())));
 		let mut row: V = V::from(V::new_class("HBoxContainer"));
@@ -2296,8 +2414,8 @@ impl Main {
 		let mut texts: V = V::from(V::new_class("VBoxContainer"));
 		texts = texts.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
 		row.callm("add_child", vec![V::from((texts).clone())]);
-		self._ov_label(V::from(gd_format(V::from("%s　%s"), V::array(vec![V::from(st.idx(V::from("name"))), V::from(V::from("★").callm("repeat", vec![V::from(int(V::from(st.idx(V::from("stars")))))]))]))), V::from(15), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts).clone()), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("日給 %d　配置：%s"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(st.idx(V::from("stars")))))))), V::from((unsafe { &mut *__sp })._post_name(str_(V::from(st.idx(V::from("post"))))))])), gd_format(V::from("Wage %d Post: %s"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(st.idx(V::from("stars")))))))), V::from((unsafe { &mut *__sp })._post_name(str_(V::from(st.idx(V::from("post"))))))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((texts).clone()), V::nil(), V::nil());
+		self._ov_label(V::from(gd_format(V::from("%s　%s"), V::array(vec![V::from(st.idx(V::from("name"))), V::from(V::from("★").callm("repeat", vec![V::from(int(V::from(st.idx(V::from("stars")))))]))]))), V::from(15), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts).clone()));
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("日給 %d　配置：%s"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(st.idx(V::from("stars")))))))), V::from((unsafe { &mut *__sp })._post_name(str_(V::from(st.idx(V::from("post"))))))])), gd_format(V::from("Wage %d Post: %s"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(st.idx(V::from("stars")))))))), V::from((unsafe { &mut *__sp })._post_name(str_(V::from(st.idx(V::from("post"))))))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((texts).clone()));
 		let mut captured: V = V::from((i).clone());
 		self._make_button(V::from((row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("解雇"), V::from("Fire"))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._fire_staff((captured).clone());  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(14));
 		// direct post assignment: one button per post, current one bracketed
@@ -2315,7 +2433,7 @@ impl Main {
 			pb = pb.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
 		}
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("本日の候補者（日替わり）"), V::from("Today's candidates (change daily)"))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("本日の候補者（日替わり）"), V::from("Today's candidates (change daily)"))), V::from(16), V::nil(), V::nil());
 	if (self.candidate_day).clone()!= self.day {
 		self._gen_candidates();
 	}
@@ -2327,8 +2445,8 @@ impl Main {
 		let mut texts2: V = V::from(V::new_class("VBoxContainer"));
 		texts2 = texts2.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
 		row2.callm("add_child", vec![V::from((texts2).clone())]);
-		self._ov_label(V::from(gd_format(V::from("%s　%s"), V::array(vec![V::from(c.idx(V::from("name"))), V::from(V::from("★").callm("repeat", vec![V::from(int(V::from(c.idx(V::from("stars")))))]))]))), V::from(15), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts2).clone()), V::nil(), V::nil());
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("日給 %d コイン"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(c.idx(V::from("stars"))))))))])), gd_format(V::from("Wage %d coins/day"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(c.idx(V::from("stars"))))))))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((texts2).clone()), V::nil(), V::nil());
+		self._ov_label(V::from(gd_format(V::from("%s　%s"), V::array(vec![V::from(c.idx(V::from("name"))), V::from(V::from("★").callm("repeat", vec![V::from(int(V::from(c.idx(V::from("stars")))))]))]))), V::from(15), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts2).clone()));
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("日給 %d コイン"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(c.idx(V::from("stars"))))))))])), gd_format(V::from("Wage %d coins/day"), V::array(vec![V::from(int(V::from(STAFF_WAGES().idx(V::from(int(c.idx(V::from("stars"))))))))])))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((texts2).clone()));
 		let mut captured2: V = V::from((i).clone());
 		if gd_truthy(bool_(V::from(c.idx(V::from("hired"))))) {
 			self._make_button(V::from((row2).clone()), V::from((unsafe { &mut *__sp })._t(V::from("雇用済み"), V::from("Hired"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  V::nil().0 } })), V::from((true).clone()), V::from(40), V::from(14));
@@ -2338,109 +2456,183 @@ impl Main {
 		self._make_button(V::from((row2).clone()), V::from((unsafe { &mut *__sp })._t(V::from("雇用する"), V::from("Hire"))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured2 = captured2.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._hire_candidate((captured2).clone());  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(14));
 	}
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("配置の効果：発車オペレーター＝安全バー確認＋合図＋発車を担当／案内係＝自動案内＋待ち客の忍耐アップ／") + V::from("クレーム対応＝自動対応／清掃＝満足アップ／物販店員＝物販収入アップ／") + "整備＝未施錠イベント減・トラブル減（テスト走行は必須のまま）。配置は各スタッフの下のボタンで直接指定します。", V::from("Post effects: operator checks bars, signals and dispatches / guide auto-guides groups and improves patience / ") + V::from("complaints auto-handled / cleaning raises satisfaction / shop boosts sales / ") + "maintenance cuts unlatched bars and trouble (test run stays mandatory). Assign posts directly with the buttons under each staff member.")), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("配置の効果：発車オペレーター＝安全バー確認＋合図＋発車を担当／案内係＝自動案内＋待ち客の忍耐アップ／") + V::from("クレーム対応＝自動対応／清掃＝満足アップ／物販店員＝物販収入アップ／") + "整備＝未施錠イベント減・トラブル減（テスト走行は必須のまま）。配置は各スタッフの下のボタンで直接指定します。", V::from("Post effects: operator checks bars, signals and dispatches / guide auto-guides groups and improves patience / ") + V::from("complaints auto-handled / cleaning raises satisfaction / shop boosts sales / ") + "maintenance cuts unlatched bars and trouble (test run stays mandatory). Assign posts directly with the buttons under each staff member.")), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	
 ;V::nil()
 }
 	pub fn _ov_mgmt_decor(&mut self) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("装飾配置（俯瞰カメラ）"), V::from("Decoration placement (overhead camera)"))), V::from(18), V::nil(), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((if gd_truthy((self.touch_mode).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("左の画面をタップして場所を指定し、配置ボタンで置く（撤去は50パーセント返金）。") + "ドラッグで移動、ピンチで拡大、◀▶で回転、向きボタンで向き変更、終了ボタンで戻る。", V::from("Tap the scene to aim, then the Place button (Remove refunds 50 percent). ") + "Drag pans, pinch zooms, arrows rotate the camera, Rotate turns the item, Done exits.")) } else { V::from((unsafe { &mut *__sp })._t(V::from("左の画面を左クリックで配置、右クリックで撤去（建設費の50パーセント返金）。") + "WASDで移動、ホイールで拡大、Q/Eで回転、Rで向き変更、Escで終了。", V::from("Left-click the scene to place, right-click to remove (50 percent refund). ") + "WASD moves, wheel zooms, Q/E rotates camera, R rotates item, Esc exits.")) })), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-	let mut geo_counts: V = V::from(V::array(vec![V::from(0), V::from(0)]));
-	self._count_geometry(V::from((unsafe { &mut *__sp }).to_gd()), V::from((geo_counts).clone()));
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("装飾配置（俯瞰カメラ）"), V::from("Decoration placement (overhead camera)"))), V::from(18), V::nil(), V::nil());
+	self._ov_label(V::from((if gd_truthy((self.touch_mode).clone()) { V::from((unsafe { &mut *__sp })._t(V::from("左の画面をタップして場所を指定し、配置ボタンで置く（撤去は50パーセント返金）。") + "ドラッグで移動、ピンチで拡大、◀▶で回転、向きボタンで向き変更、終了ボタンで戻る。", V::from("Tap the scene to aim, then the Place button (Remove refunds 50 percent). ") + "Drag pans, pinch zooms, arrows rotate the camera, Rotate turns the item, Done exits.")) } else { V::from((unsafe { &mut *__sp })._t(V::from("左の画面を左クリックで配置、右クリックで撤去（建設費の50パーセント返金）。") + "WASDで移動、ホイールで拡大、Q/Eで回転、Rで向き変更、Escで終了。", V::from("Left-click the scene to place, right-click to remove (50 percent refund). ") + "WASD moves, wheel zooms, Q/E rotates camera, R rotates item, Esc exits.")) })), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+	let mut geo_counts = V::array(vec![V::from(0), V::from(0)]);
+	self._count_geometry(V::from(self.to_gd()), V::from((geo_counts).clone()));
 	let mut geo_warn: V = V::from("");
 	if gd_truthy((self.geometry_merge_enabled).clone()) && geo_counts.idx(V::from(1)) > 850 {
 		geo_warn = V::from(self._t(V::from("　※Web版の部品数上限に近づいています"), V::from("  (near the Web part limit)")));
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("描画部品数 約%d（表示中 %d）%s"), V::array(vec![V::from(geo_counts.idx(V::from(0))), V::from(geo_counts.idx(V::from(1))), V::from((geo_warn).clone())])), gd_format(V::from("Geometry parts about %d (visible %d)%s"), V::array(vec![V::from(geo_counts.idx(V::from(0))), V::from(geo_counts.idx(V::from(1))), V::from((geo_warn).clone())])))), V::from(13), V::from((if geo_warn != "" { V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.20))) } else { V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))) })), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("配置済み %d個　満足度ボーナス +%0.1f（1台目）／ +%0.1f（2台目）"), V::array(vec![V::from(self.decor_items.callm("size", vec![])), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0))), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(1)))])), gd_format(V::from("Placed %d Satisfaction bonus +%0.1f (coaster 1) / +%0.1f (coaster 2)"), V::array(vec![V::from(self.decor_items.callm("size", vec![])), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0))), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(1)))])))), V::from(14), V::nil(), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("地形編集（担当エリア全体：盛り土・掘り下げ・丘・水辺）"), V::from("Terrain editing"))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("地形モード中は左画面クリックでブラシ適用。駅・待ち列・店・歩行路・コース下は保護されます。"), V::from("Click the scene to brush terrain; station/queue/paths/track are protected."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-	let mut trow: V = V::from(V::new_class("HBoxContainer"));
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("描画部品数 約%d（表示中 %d）%s"), V::array(vec![V::from(geo_counts.idx(V::from(0))), V::from(geo_counts.idx(V::from(1))), V::from((geo_warn).clone())])), gd_format(V::from("Geometry parts about %d (visible %d)%s"), V::array(vec![V::from(geo_counts.idx(V::from(0))), V::from(geo_counts.idx(V::from(1))), V::from((geo_warn).clone())])))), V::from(13), V::from((if geo_warn != "" { V::from(Color::from_rgb(gd_f32(0.72), gd_f32(0.30), gd_f32(0.20))) } else { V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))) })), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("配置済み %d/%d個　満足度ボーナス +%0.1f（1台目）／ +%0.1f（2台目）%s"), V::array(vec![V::from(self.decor_items.callm("size", vec![])), V::from(DECOR_LIMIT()), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0))), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(1))), V::from((if self.decor_items.callm("size", vec![]) >= DECOR_LIMIT() { V::from("　※上限到達") } else { V::from("") }))])),  gd_format(V::from("Placed %d/%d Satisfaction bonus +%0.1f / +%0.1f"), V::array(vec![V::from(self.decor_items.callm("size", vec![])), V::from(DECOR_LIMIT()), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(0))), V::from((unsafe { &mut *__sp })._decor_sat_bonus(V::from(1)))])))), V::from(14), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("地形編集（担当エリア全体：盛り土・掘り下げ・丘・水辺）"), V::from("Terrain editing"))), V::from(16), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("地形モード中は左画面クリックでブラシ適用。駅・待ち列・店・歩行路・コース下は保護されます。"), V::from("Click the scene to brush terrain; station/queue/paths/track are protected."))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+	let mut trow = V::new_class("HBoxContainer");
 	trow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 	self.overlay_box.callm("add_child", vec![V::from((trow).clone())]);
-	self._make_button(V::from((trow).clone()), V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.terrain_mode).clone()) { V::from("[地形モード]") } else { V::from("地形モード") }),  V::from("Terrain"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_mode = V::from(((!(__main.terrain_mode).clone())).clone()); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
+	self._make_button(V::from((trow).clone()), V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.terrain_mode).clone()) { V::from("[地形モード]") } else { V::from("地形モード") }), (if gd_truthy((self.terrain_mode).clone()) { V::from("[Terrain]") } else { V::from("Terrain") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_mode = V::from(!__main.terrain_mode.clone()); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
 	for mut tool_def in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from("raise"), V::from("盛り土"), V::from("Raise")])), V::from(V::array(vec![V::from("dig"), V::from("掘り下げ"), V::from("Dig")])), V::from(V::array(vec![V::from("hill"), V::from("丘"), V::from("Hill")])), V::from(V::array(vec![V::from("water"), V::from("水辺"), V::from("Water")])), V::from(V::array(vec![V::from("flat"), V::from("平らに"), V::from("Flatten")]))]))) {
-	let mut tid: V = V::from(str_(V::from(tool_def.idx(V::from(0)))));
-	self._make_button(V::from((trow).clone()), V::from((unsafe { &mut *__sp })._t((if (self.terrain_tool).clone() == tid { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(tool_def.idx(V::from(1)))])))) } else { V::from(str_(V::from(tool_def.idx(V::from(1))))) }),  str_(V::from(tool_def.idx(V::from(2)))))), V::from(V::callable({ let __self_ptr = __sp as usize; let tid = tid.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_tool = (tid).clone(); __main.terrain_mode = V::from((true).clone()); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
+		let mut tid = str_(V::from(tool_def.idx(V::from(0))));
+		self._make_button(V::from((trow).clone()), V::from((unsafe { &mut *__sp })._t((if self.terrain_tool == tid { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(tool_def.idx(V::from(1)))])))) } else { V::from(str_(V::from(tool_def.idx(V::from(1))))) }), (if self.terrain_tool == tid { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(tool_def.idx(V::from(2)))])))) } else { V::from(str_(V::from(tool_def.idx(V::from(2))))) }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let tid = tid.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_tool = tid.clone(); __main.terrain_mode = V::from(true); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
 	}
-	let mut brow: V = V::from(V::new_class("HBoxContainer"));
+	let mut brow = V::new_class("HBoxContainer");
 	brow.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 	self.overlay_box.callm("add_child", vec![V::from((brow).clone())]);
-	self._make_button(V::from((brow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("ブラシ −"), V::from("Brush -"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_brush = clampf(V::from((((__main.terrain_brush).clone() - 1.0))), V::from(2.0), V::from(9.0)); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((brow).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ブラシ %.0fm"), V::array(vec![V::from((self.terrain_brush).clone())])), V::from("Brush"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  V::nil().0 } })), V::from((true).clone()), V::from(42), V::from(14));
-	self._make_button(V::from((brow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("ブラシ ＋"), V::from("Brush +"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_brush = clampf(V::from((((__main.terrain_brush).clone() + 1.0))), V::from(2.0), V::from(9.0)); __main._refresh_overlay();  V::nil().0 } })), V::from((false).clone()), V::from(42), V::from(14));
-	for mut d in gd_iter(V::from(self._decor_defs())) {
-		let mut row: V = V::from(V::new_class("HBoxContainer"));
-		row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
-		self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
-		let mut texts: V = V::from(V::new_class("VBoxContainer"));
-		texts = texts.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
-		row.callm("add_child", vec![V::from((texts).clone())]);
-		self._ov_label(V::from(str_(V::from(d.idx(V::from("name"))))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts).clone()), V::nil(), V::nil());
-		self._ov_label(V::from(str_(V::from(d.idx(V::from("desc"))))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from((texts).clone()), V::nil(), V::nil());
-		let mut id: V = V::from(d.idx(V::from("id")));
-		let mut label: V = V::from((if (self.decor_selected).clone() == id { V::from((self._t(V::from("[選択中] %d"), V::from("[Selected] %d")) % int(V::from(d.idx(V::from("price")))))) } else { V::from((self._t(V::from("%d で選ぶ"), V::from("Select %d")) % int(V::from(d.idx(V::from("price")))))) }));
-		self._make_button(V::from((row).clone()), V::from((label).clone()), V::from(V::callable({ let __self_ptr = __sp as usize; let id = id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_selected = (id).clone(); __main._refresh_overlay();  V::nil().0 } })), V::from((self.coins).clone() < int(V::from(d.idx(V::from("price"))))), V::from(44), V::from(14));
+	self._make_button(V::from((brow).clone()), V::from((unsafe { &mut *__sp })._t(V::from("ブラシ −"), V::from("Brush -"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_brush = clampf(V::from(__main.terrain_brush.clone() - 1.0), V::from(2.0), V::from(9.0)); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	self._make_button(V::from((brow).clone()), V::from((unsafe { &mut *__sp })._t(gd_format(V::from("ブラシ %.0fm"), V::array(vec![V::from((self.terrain_brush).clone())])), V::from("Brush"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::nil().0;  V::nil().0 } })), V::from(true), V::from(42), V::from(14));
+	self._make_button(V::from(brow), V::from((unsafe { &mut *__sp })._t(V::from("ブラシ ＋"), V::from("Brush +"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.terrain_brush = clampf(V::from(__main.terrain_brush.clone() + 1.0), V::from(2.0), V::from(9.0)); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(42), V::from(14));
+	// tools: place / move (free) / duplicate (new purchase) / recolour (free)
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("道具（移動・色替えは無料、複製は新規購入扱い）"), V::from("Tools (move/recolour free, duplicate = new purchase)"))), V::from(15), V::nil(), V::nil());
+	let mut tool_row = V::new_class("HBoxContainer");
+	tool_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
+	self.overlay_box.callm("add_child", vec![V::from((tool_row).clone())]);
+	for mut tool_def in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from("place"), V::from("配置"), V::from("Place")])), V::from(V::array(vec![V::from("move"), V::from("移動"), V::from("Move")])), V::from(V::array(vec![V::from("duplicate"), V::from("複製"), V::from("Duplicate")])), V::from(V::array(vec![V::from("recolor"), V::from("色替え"), V::from("Recolour")]))]))) {
+		let mut tid2 = str_(V::from(tool_def.idx(V::from(0))));
+		self._make_button(V::from((tool_row).clone()), V::from((unsafe { &mut *__sp })._t((if self.decor_tool == tid2 { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(tool_def.idx(V::from(1)))])))) } else { V::from(str_(V::from(tool_def.idx(V::from(1))))) }), (if self.decor_tool == tid2 { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(tool_def.idx(V::from(2)))])))) } else { V::from(str_(V::from(tool_def.idx(V::from(2))))) }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let tid2 = tid2.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_tool = tid2.clone(); __main.decor_move_idx = V::from(-1); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(40), V::from(14));
 	}
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("装飾レベル（台ごと、満足度 +2/Lv）"), V::from("Decoration level (per coaster, satisfaction +2/Lv)"))), V::from(16), V::nil(), V::nil(), V::nil(), V::nil());
-	for mut slot in gd_iter((gd_i64(0)..gd_i64(2))) {
-		if self.c_lv.idx(V::from((slot).clone())) <= 0 {
-			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目：未建設"), V::array(vec![V::from(((slot).clone() + 1))])), gd_format(V::from("Coaster %d: not built"), V::array(vec![V::from(((slot).clone() + 1))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._make_button(V::from(tool_row), V::from((unsafe { &mut *__sp })._t((if gd_truthy((self.decor_snap).clone()) { V::from("[スナップON]") } else { V::from("スナップOFF") }), (if gd_truthy((self.decor_snap).clone()) { V::from("[Snap ON]") } else { V::from("Snap OFF") }))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_snap = V::from(!__main.decor_snap.clone()); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(40), V::from(14));
+	// colour swatches: standard + 12-colour palette
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("色（配置・色替えに使う）"), V::from("Colour"))), V::from(15), V::nil(), V::nil());
+	let mut sw_row = V::new_class("HBoxContainer");
+	sw_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(4)]);
+	self.overlay_box.callm("add_child", vec![V::from((sw_row).clone())]);
+	for mut ci in gd_iter((gd_i64(-1)..gd_i64(DECOR_COLORS().callm("size", vec![])))) {
+		let mut cap_ci = (ci).clone();
+		let mut sw = self._make_button(V::from((sw_row).clone()), V::from((if ci < 0 { V::from("標準") } else { V::from(DECOR_COLOR_NAMES().idx(V::from((ci).clone()))) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let cap_ci = cap_ci.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_color_idx = cap_ci.clone(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(36), V::from(12));
+		sw = sw.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
+		if ci >= 0 {
+			for mut style_name in gd_iter(V::from(V::array(vec![V::from("normal"), V::from("hover"), V::from("pressed")]))) {
+				let mut sb = sw.callm("get_theme_stylebox", vec![V::from((style_name).clone())]).callm("duplicate", vec![]);
+				sb = sb.set_prop("bg_color", V::from(DECOR_COLORS().idx(V::from((ci).clone()))));
+				sb = sb.set_prop("content_margin_left", V::from(2));
+				sb = sb.set_prop("content_margin_right", V::from(2));
+				if self.decor_color_idx == ci {
+					sb.callm("set_border_width_all", vec![V::from(3)]);
+					sb = sb.set_prop("border_color", V::from(V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10)))));
+				}
+				sw.callm("add_theme_stylebox_override", vec![V::from(style_name), V::from(sb)]);
+			}
+			sw.callm("add_theme_color_override", vec![V::from("font_color"), V::from((if gd_truthy(V::array(vec![V::from(2), V::from(7), V::from(8), V::from(11)]).callm("contains", vec![V::from(&ci)])) { V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))) } else { V::from(Color::WHITE) }))]);
+		} else if self.decor_color_idx < 0 {
+			sw = sw.set_prop("text", V::from(self._t(V::from("標準"), V::from("Std"))));
+		}
+	}
+	// size steps
+	let mut size_row = V::new_class("HBoxContainer");
+	size_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
+	self.overlay_box.callm("add_child", vec![V::from((size_row).clone())]);
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("大きさ"), V::from("Size"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((size_row).clone()));
+	for mut si in gd_iter((gd_i64(0)..gd_i64(3))) {
+		let mut cap_si = (si).clone();
+		let mut sname = V::array(vec![V::from("小"), V::from("標準"), V::from("大")]).idx(V::from((si).clone()));
+		self._make_button(V::from((size_row).clone()), V::from((if self.decor_scale_idx == si { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(sname)])))) } else { V::from(sname) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let cap_si = cap_si.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_scale_idx = cap_si.clone(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(38), V::from(14));
+	}
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("向き %d°（Rキーで%s刻み）"), V::array(vec![V::from(int(V::from(round(rad_to_deg((self.decor_rot).clone())))) % 360), V::from((if gd_truthy((self.decor_snap).clone()) { V::from("15°") } else { V::from("5°") }))])),  V::from("Rotation"))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+	// category filter
+	let mut cat_counts = gd_dict(vec![]);
+	for mut d0 in gd_iter(V::from(self._decor_defs())) {
+		let mut c0 = str_(V::from(d0.callm("get", vec![V::from("cat"), V::from("")])));
+		cat_counts = cat_counts.set_idx(V::from((c0).clone()), V::from(int(V::from(cat_counts.callm("get", vec![V::from(c0), V::from(0)]))) + 1));
+	}
+	let mut cat_defs = V::array(vec![V::from(V::array(vec![V::from("all"), V::from(self._t(V::from(gd_format(V::from("全部%d種"), V::array(vec![V::from((unsafe { &mut *__sp })._decor_defs().callm("size", vec![]))]))), V::from(gd_format(V::from("All %d"), V::array(vec![V::from((unsafe { &mut *__sp })._decor_defs().callm("size", vec![]))])))))])), V::from(V::array(vec![V::from("ruins"), V::from(self._t(V::from(gd_format(V::from("遺跡%d種"), V::array(vec![V::from(int(V::from(cat_counts.callm("get", vec![V::from("ruins"), V::from(0)]))))]))), V::from("Ruins")))])), V::from(V::array(vec![V::from("generic"), V::from(self._t(V::from(gd_format(V::from("汎用%d種"), V::array(vec![V::from(int(V::from(cat_counts.callm("get", vec![V::from("generic"), V::from(0)]))))]))), V::from("Generic")))]))]);
+	for mut tid in gd_iter(V::from(V::array(vec![V::from("pirate"), V::from("snow"), V::from("future"), V::from("japanese"), V::from("candy"), V::from("western")]))) {
+		cat_defs.callm("append", vec![V::from(V::array(vec![V::from((tid).clone()), V::from(self._t(V::from(gd_format(V::from("%s%d種"), V::array(vec![V::from((unsafe { &mut *__sp })._theme_name((tid).clone())), V::from(int(V::from(cat_counts.callm("get", vec![V::from((tid).clone()), V::from(0)]))))]))), V::from((unsafe { &mut *__sp })._theme_name(tid))))]))]);
+	}
+	for mut row_i in gd_iter((gd_i64(0)..gd_i64(2))) {
+		let mut cat_row = V::new_class("HBoxContainer");
+		cat_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
+		self.overlay_box.callm("add_child", vec![V::from((cat_row).clone())]);
+		for mut cat_def in gd_iter(V::from(cat_defs.callm("slice", vec![V::from((row_i).clone() * 5), V::from(row_i * 5 + 5)]))) {
+			let mut cap_cat = str_(V::from(cat_def.idx(V::from(0))));
+			self._make_button(V::from((cat_row).clone()), V::from((if self.decor_category == cap_cat { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from(cat_def.idx(V::from(1)))])))) } else { V::from(str_(V::from(cat_def.idx(V::from(1))))) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let cap_cat = cap_cat.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_category = cap_cat.clone(); __main._refresh_overlay(); V::nil().0 } })), V::from(false), V::from(40), V::from(14));
+		}
+	}
+	for mut d in gd_iter(V::from(self._decor_defs())) {
+		if self.decor_category != "all" && str_(V::from(d.callm("get", vec![V::from("cat"), V::from("")]))) != self.decor_category {
 			continue;
 		}
-		let mut captured: V = V::from((slot).clone());
-		if self.c_decor_lv.idx(V::from((slot).clone())) >= 3 {
-			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目 装飾 Lv3（最大）"), V::array(vec![V::from(((slot).clone() + 1))])), gd_format(V::from("Coaster %d decor Lv3 (max)"), V::array(vec![V::from(((slot).clone() + 1))])))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  V::nil().0 } })), V::from((true).clone()));
-		} else {
-		let mut price: V = V::from(self._decor_lv_price(V::from((slot).clone())));
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目 装飾 Lv%d へ（%d コイン）"), V::array(vec![V::from((slot).clone() + 1), V::from(self.c_decor_lv.idx(V::from((slot).clone())) + 1), V::from((price).clone())])), gd_format(V::from("Coaster %d decor to Lv%d (%d coins)"), V::array(vec![V::from((slot).clone() + 1), V::from(self.c_decor_lv.idx(V::from((slot).clone())) + 1), V::from((price).clone())])))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_decor_lv((captured).clone());  V::nil().0 } })), V::from((self.coins).clone() < price));
+		let mut row = V::new_class("HBoxContainer");
+		row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(10)]);
+		self.overlay_box.callm("add_child", vec![V::from((row).clone())]);
+		self._ov_icon(V::from(str_(V::from(d.idx(V::from("id"))))), V::from(str_(V::from(d.callm("get", vec![V::from("cat"), V::from("")])))), V::from((row).clone()));
+		let mut texts = V::new_class("VBoxContainer");
+		texts = texts.set_prop("size_flags_horizontal", V::from(V::class_const("Control", "SIZE_EXPAND_FILL")));
+		row.callm("add_child", vec![V::from((texts).clone())]);
+		self._ov_label(V::from(str_(V::from(d.idx(V::from("name"))))), V::from(16), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((texts).clone()));
+		self._ov_label(V::from(str_(V::from(d.idx(V::from("desc"))))), V::from(12), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::from(texts));
+		let mut id = d.idx(V::from("id"));
+		let mut usable = self._decor_usable(V::from((id).clone()));
+		let mut label = (if self.decor_selected == id { V::from((self._t(V::from("[選択中] %d"), V::from("[Selected] %d")) % int(V::from(d.idx(V::from("price")))))) } else { V::from((self._t(V::from("%d で選ぶ"), V::from("Select %d")) % int(V::from(d.idx(V::from("price")))))) });
+		if !(usable).clone() {
+			label = V::from(self._t(V::from(gd_format(V::from("%s解放で使用可"), V::array(vec![V::from((unsafe { &mut *__sp })._theme_name(str_(V::from(d.callm("get", vec![V::from("cat"), V::from("")])))))]))), V::from(gd_format(V::from("Needs %s"), V::array(vec![V::from((unsafe { &mut *__sp })._theme_name(str_(V::from(d.callm("get", vec![V::from("cat"), V::from("")])))))])))));
+		}
+		self._make_button(V::from(row), V::from(label), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let id = id.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.decor_selected = id.clone(); __main.decor_tool = V::from("place"); __main._refresh_overlay(); V::nil().0 } })), V::from(!usable || self.coins < int(V::from(d.idx(V::from("price")))) || self.decor_items.callm("size", vec![]) >= DECOR_LIMIT()), V::from(44), V::from(14));
 	}
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("装飾レベル（台ごと、満足度 +2/Lv）"), V::from("Decoration level (per coaster, satisfaction +2/Lv)"))), V::from(16), V::nil(), V::nil());
+	for mut slot in gd_iter((gd_i64(0)..gd_i64(2))) {
+		if self.c_lv.idx(V::from((slot).clone())) <= 0 {
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目：未建設"), V::array(vec![V::from(((slot).clone() + 1))])), gd_format(V::from("Coaster %d: not built"), V::array(vec![V::from((slot + 1))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+			continue;
+		}
+		let mut captured = (slot).clone();
+		if self.c_decor_lv.idx(V::from((slot).clone())) >= 3 {
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目 装飾 Lv3（最大）"), V::array(vec![V::from(((slot).clone() + 1))])), gd_format(V::from("Coaster %d decor Lv3 (max)"), V::array(vec![V::from((slot + 1))])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::nil().0;  V::nil().0 } })), V::from(true));
+		} else {
+			let mut price = self._decor_lv_price(V::from((slot).clone()));
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目 装飾 Lv%d へ（%d コイン）"), V::array(vec![V::from((slot).clone() + 1), V::from(self.c_decor_lv.idx(V::from((slot).clone())) + 1), V::from((price).clone())])), gd_format(V::from("Coaster %d decor to Lv%d (%d coins)"), V::array(vec![V::from((slot).clone() + 1), V::from(self.c_decor_lv.idx(V::from(slot)) + 1), V::from((price).clone())])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured = captured.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_decor_lv((captured).clone()).0;  V::nil().0 } })), V::from(self.coins < price));
+		}
 	}
 	
 ;V::nil()
 }
 	pub fn _ov_coaster_slot(&mut self, mut slot: V) -> V {
 	let __sp = self as *mut Self;
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目：%s"), V::array(vec![V::from((slot).clone() + 1), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from(self.c_name.idx(V::from((slot).clone()))) } else { V::from("未建設") }))])),  gd_format(V::from("Coaster %d: %s"), V::array(vec![V::from((slot).clone() + 1), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from(self.c_name.idx(V::from((slot).clone()))) } else { V::from("not built") }))])))), V::from(18), V::nil(), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目：%s"), V::array(vec![V::from((slot).clone() + 1), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from(self.c_name.idx(V::from((slot).clone()))) } else { V::from("未建設") }))])),  gd_format(V::from("Coaster %d: %s"), V::array(vec![V::from((slot).clone() + 1), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from(self.c_name.idx(V::from((slot).clone()))) } else { V::from("not built") }))])))), V::from(18), V::nil(), V::nil());
 	if self.c_lv.idx(V::from((slot).clone())) > 0 {
-		let mut course_kind: V = V::from((if gd_truthy(((if slot == 0 { (self.custom_active).clone() } else { (self.custom2_active).clone() }))) { V::from(self._t(V::from("自作コース"), V::from("Custom course"))) } else { V::from(self._t(V::from(gd_format(V::from("既製 Lv%d（%s）"), V::array(vec![V::from(self.c_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._gimmick_names((slot).clone()))]))), V::from(gd_format(V::from("Prefab Lv%d (%s)"), V::array(vec![V::from(self.c_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._gimmick_names((slot).clone()))]))))) }));
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%s　料金 %d（%s／標準 %d）　装飾 Lv%d　車両色 %s　台の評判 %d pt"), V::array(vec![V::from((course_kind).clone()), V::from(self.c_price.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._price_label_disp((slot).clone())), V::from((unsafe { &mut *__sp })._standard_price_of((slot).clone())), V::from(self.c_decor_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._color_name(self.c_color.idx(V::from((slot).clone())))), V::from(int(V::from(self.c_rep_pt.idx(V::from((slot).clone())))))])), gd_format(V::from("%s Fare %d (%s / standard %d) Decor Lv%d Colour %s Coaster rep %d pt"), V::array(vec![V::from((course_kind).clone()), V::from(self.c_price.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._price_label_disp((slot).clone())), V::from((unsafe { &mut *__sp })._standard_price_of((slot).clone())), V::from(self.c_decor_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._color_name(self.c_color.idx(V::from((slot).clone())))), V::from(int(V::from(self.c_rep_pt.idx(V::from((slot).clone())))))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+		let mut course_kind = (if gd_truthy(((if slot == 0 { (self.custom_active).clone() } else { (self.custom2_active).clone() }))) { V::from(self._t(V::from("自作コース"), V::from("Custom course"))) } else { V::from(self._t(V::from(gd_format(V::from("既製 Lv%d（%s）"), V::array(vec![V::from(self.c_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._gimmick_names((slot).clone()))]))), V::from(gd_format(V::from("Prefab Lv%d (%s)"), V::array(vec![V::from(self.c_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._gimmick_names((slot).clone()))]))))) });
+		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%s　料金 %d（%s／標準 %d）　装飾 Lv%d　車両色 %s　台の評判 %d pt"), V::array(vec![V::from((course_kind).clone()), V::from(self.c_price.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._price_label_disp((slot).clone())), V::from((unsafe { &mut *__sp })._standard_price_of((slot).clone())), V::from(self.c_decor_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._color_name(self.c_color.idx(V::from((slot).clone())))), V::from(int(V::from(self.c_rep_pt.idx(V::from((slot).clone())))))])), gd_format(V::from("%s Fare %d (%s / standard %d) Decor Lv%d Colour %s Coaster rep %d pt"), V::array(vec![V::from(course_kind), V::from(self.c_price.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._price_label_disp((slot).clone())), V::from((unsafe { &mut *__sp })._standard_price_of((slot).clone())), V::from(self.c_decor_lv.idx(V::from((slot).clone()))), V::from((unsafe { &mut *__sp })._color_name(self.c_color.idx(V::from((slot).clone())))), V::from(int(V::from(self.c_rep_pt.idx(V::from((slot).clone())))))])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	} else if slot == 1 {
 		if !self._fully_automated() {
-			self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("2台目は、1台目が完全自動化（モーター＋自動発車＋自動バー確認）したら解禁されます。") + "2台目は自作コースから始まります。担当エリアが東へ広がり、駅・待ち列・出口の店も付きます。", V::from("Coaster 2 unlocks when coaster 1 is fully automated (motor + auto dispatch + auto bar check). ") + "It starts as a custom course, with its own station, queue and exit shop to the east.")), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-		} else if (self.unlocked_lv).clone() < 6 {
-		self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("1台目は完全自動化済み。2台目は自作コースから始まるので、評判 Lv6 で自作が解禁されたら建設できます（現在 Lv%d）。"), V::array(vec![V::from((self.unlocked_lv).clone())])), gd_format(V::from("Coaster 1 is fully automated. Coaster 2 starts custom, so it can be built once custom courses unlock at reputation Lv6 (now Lv%d)."), V::array(vec![V::from((self.unlocked_lv).clone())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
-	} else {
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("2台目を自作コースで建設する（エディタ・%d コイン）"), V::array(vec![V::from((unsafe { &mut *__sp })._second_coaster_cost())])), gd_format(V::from("Build coaster 2 as a custom course (editor, %d coins)"), V::array(vec![V::from((unsafe { &mut *__sp })._second_coaster_cost())])))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_open(V::from(1));  V::nil().0 } })), V::from((self.coins).clone() < (unsafe { &mut *__sp })._second_coaster_cost()));
-	}
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("2台目は、1台目が完全自動化（モーター＋自動発車＋自動バー確認）したら解禁されます。") + "2台目は自作コースから始まります。担当エリアが東へ広がり、駅・待ち列・出口の店も付きます。", V::from("Coaster 2 unlocks when coaster 1 is fully automated (motor + auto dispatch + auto bar check). ") + "It starts as a custom course, with its own station, queue and exit shop to the east.")), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+		} else if self.unlocked_lv < 6 {
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("1台目は完全自動化済み。2台目は自作コースから始まるので、評判 Lv6 で自作が解禁されたら建設できます（現在 Lv%d）。"), V::array(vec![V::from((self.unlocked_lv).clone())])), gd_format(V::from("Coaster 1 is fully automated. Coaster 2 starts custom, so it can be built once custom courses unlock at reputation Lv6 (now Lv%d)."), V::array(vec![V::from((self.unlocked_lv).clone())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
+		} else {
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("2台目を自作コースで建設する（エディタ・%d コイン）"), V::array(vec![V::from((unsafe { &mut *__sp })._second_coaster_cost())])), gd_format(V::from("Build coaster 2 as a custom course (editor, %d coins)"), V::array(vec![V::from((unsafe { &mut *__sp })._second_coaster_cost())])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._editor_open(V::from(1)).0;  V::nil().0 } })), V::from(self.coins < (unsafe { &mut *__sp })._second_coaster_cost()));
+		}
 	}
 	// prefab purchase / rebuild buttons
 	for mut lv in gd_iter((gd_i64(1)..gd_i64(6))) {
-		let mut captured_lv: V = V::from((lv).clone());
-		let mut captured_slot: V = V::from((slot).clone());
+		let mut captured_lv = (lv).clone();
+		let mut captured_slot = (slot).clone();
 		if gd_truthy((self.demo_mode).clone()) && lv >= 3 {
-			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d　製品版で解放"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d - full version"), V::array(vec![V::from((lv).clone())])))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::from((false).clone()));  V::nil().0 } })), V::from((true).clone()));
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d　製品版で解放"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d - full version"), V::array(vec![V::from(lv)])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::nil()).0;  V::nil().0 } })), V::from(true));
 		} else if self.c_lv.idx(V::from((slot).clone())) == lv {
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d（現在のコース）"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d (current)"), V::array(vec![V::from((lv).clone())])))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  V::nil().0 } })), V::from((true).clone()));
-	} else if slot == 1 && self.c_lv.idx(V::from(1)) <= 0 {
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d（2台目は自作から。建設後に建て替え可）"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d (coaster 2 starts custom)"), V::array(vec![V::from((lv).clone())])))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::from((false).clone()));  V::nil().0 } })), V::from((true).clone()));
-	} else if (self.unlocked_lv).clone() < self._prefab_rep_required(V::from((lv).clone())) {
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d　評判 Lv%d で解放（現在 Lv%d）"), V::array(vec![V::from((lv).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required((lv).clone())), V::from((self.unlocked_lv).clone())])), gd_format(V::from("Prefab Lv%d - reputation Lv%d (now Lv%d)"), V::array(vec![V::from((lv).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required(lv)), V::from((self.unlocked_lv).clone())])))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::from((false).clone()));  V::nil().0 } })), V::from((true).clone()));
-	} else {
-		let mut net: V = V::from(self._prefab_net_price(V::from((slot).clone()), V::from((lv).clone())));
-		let mut gim2: V = V::from(PREFAB_GIMMICKS().idx(V::from((lv).clone())));
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d %s（%d コイン・評判 Lv%d 解放済み%s）"), V::array(vec![V::from((lv).clone()), V::from((if !gim2.callm("is_empty", vec![]) { V::from(V::from("・").callm("join", vec![V::from((gim2).clone())])) } else { V::from("") })), V::from((net).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required((lv).clone())), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from("・旧コース下取り込み") } else { V::from("") }))])),  gd_format(V::from("Prefab Lv%d (%d coins, rep Lv%d met%s)"), V::array(vec![V::from((lv).clone()), V::from((net).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required(lv)), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from(" incl. trade-in") } else { V::from("") }))])))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::from((false).clone()));  V::nil().0 } })), V::from((self.coins).clone() < net));
-	}
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d（現在のコース）"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d (current)"), V::array(vec![V::from(lv)])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return V::nil().0;  V::nil().0 } })), V::from(true));
+		} else if slot == 1 && self.c_lv.idx(V::from(1)) <= 0 {
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d（2台目は自作から。建設後に建て替え可）"), V::array(vec![V::from((lv).clone())])), gd_format(V::from("Prefab Lv%d (coaster 2 starts custom)"), V::array(vec![V::from(lv)])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::nil()).0;  V::nil().0 } })), V::from(true));
+		} else if self.unlocked_lv < (unsafe { &mut *__sp })._prefab_rep_required(V::from((lv).clone())) {
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d　評判 Lv%d で解放（現在 Lv%d）"), V::array(vec![V::from((lv).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required((lv).clone())), V::from((self.unlocked_lv).clone())])), gd_format(V::from("Prefab Lv%d - reputation Lv%d (now Lv%d)"), V::array(vec![V::from((lv).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required(lv)), V::from((self.unlocked_lv).clone())])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::nil()).0;  V::nil().0 } })), V::from(true));
+		} else {
+			let mut net = self._prefab_net_price(V::from((slot).clone()), V::from((lv).clone()));
+			let mut gim2 = PREFAB_GIMMICKS().idx(V::from((lv).clone()));
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("既製 Lv%d %s（%d コイン・評判 Lv%d 解放済み%s）"), V::array(vec![V::from((lv).clone()), V::from((if !gim2.callm("is_empty", vec![]) { V::from(V::from("・").callm("join", vec![V::from(gim2)])) } else { V::from("") })), V::from((net).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required((lv).clone())), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from("・旧コース下取り込み") } else { V::from("") }))])),  gd_format(V::from("Prefab Lv%d (%d coins, rep Lv%d met%s)"), V::array(vec![V::from((lv).clone()), V::from((net).clone()), V::from((unsafe { &mut *__sp })._prefab_rep_required(lv)), V::from((if self.c_lv.idx(V::from((slot).clone())) > 0 { V::from(" incl. trade-in") } else { V::from("") }))])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured_lv = captured_lv.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._buy_prefab((captured_slot).clone(), (captured_lv).clone(), V::nil()).0;  V::nil().0 } })), V::from(self.coins < net));
+		}
 	}
 	if self.c_lv.idx(V::from((slot).clone())) <= 0 {
-		return V::nil();
+		return V::nil();;
 	}
 	// name + colour
-	let mut name_row: V = V::from(V::new_class("HBoxContainer"));
+	let mut name_row = V::new_class("HBoxContainer");
 	name_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(8)]);
 	self.overlay_box.callm("add_child", vec![V::from((name_row).clone())]);
-	let mut edit: V = V::from(V::new_class("LineEdit"));
+	let mut edit = V::new_class("LineEdit");
 	edit = edit.set_prop("text", V::from(self.c_name.idx(V::from((slot).clone()))));
 	edit = edit.set_prop("max_length", V::from(12));
 	edit = edit.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(190), gd_f32(40)))));
@@ -2449,24 +2641,67 @@ impl Main {
 		edit.callm("add_theme_font_override", vec![V::from("font"), V::from((self.font).clone())]);
 	}
 	name_row.callm("add_child", vec![V::from((edit).clone())]);
-	let mut captured2: V = V::from((slot).clone());
-	self._make_button(V::from((name_row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("名前変更"), V::from("Rename"))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured2 = captured2.clone(); let edit = edit.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._set_coaster_name((captured2).clone(), edit.prop("text"));  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(14));
-	self._make_button(V::from((name_row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("候補"), V::from("Preset"))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured2 = captured2.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._cycle_coaster_name((captured2).clone());  V::nil().0 } })), V::from((false).clone()), V::from(40), V::from(14));
-	let mut color_row: V = V::from(V::new_class("HBoxContainer"));
+	let mut captured2 = (slot).clone();
+	self._make_button(V::from((name_row).clone()), V::from((unsafe { &mut *__sp })._t(V::from("名前変更"), V::from("Rename"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured2 = captured2.clone(); let edit = edit.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_coaster_name((captured2).clone(), edit.prop("text")).0;  V::nil().0 } })), V::from(false), V::from(40), V::from(14));
+	self._make_button(V::from(name_row), V::from((unsafe { &mut *__sp })._t(V::from("候補"), V::from("Preset"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured2 = captured2.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._cycle_coaster_name((captured2).clone()).0;  V::nil().0 } })), V::from(false), V::from(40), V::from(14));
+	let mut color_row = V::new_class("HBoxContainer");
 	color_row.callm("add_theme_constant_override", vec![V::from("separation"), V::from(6)]);
 	self.overlay_box.callm("add_child", vec![V::from((color_row).clone())]);
-	let mut color_label: V = V::from(self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("車両色"), V::from("Colour"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((color_row).clone()), V::nil(), V::nil()));
+	let mut color_label = self._ov_label(V::from((unsafe { &mut *__sp })._t(V::from("車両色"), V::from("Colour"))), V::from(14), V::from(Color::from_rgb(gd_f32(0.16), gd_f32(0.13), gd_f32(0.10))), V::from((color_row).clone()));
 	color_label = color_label.set_prop("custom_minimum_size", V::from(V::from(Vector2::new(gd_f32(52), gd_f32(0)))));
 	for mut ci in gd_iter(V::from(CAR_COLOR_NAMES().callm("size", vec![]))) {
-		let mut captured_ci: V = V::from((ci).clone());
-		self._make_button(V::from((color_row).clone()), V::from((if self.c_color.idx(V::from((slot).clone())) == ci { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from((unsafe { &mut *__sp })._color_name(ci))])))) } else { V::from((unsafe { &mut *__sp })._color_name(ci)) })), V::from(V::callable({ let __self_ptr = __sp as usize; let captured2 = captured2.clone(); let captured_ci = captured_ci.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._set_car_color((captured2).clone(), (captured_ci).clone());  V::nil().0 } })), V::from((false).clone()), V::from(36), V::from(13));
+		let mut captured_ci = (ci).clone();
+		self._make_button(V::from((color_row).clone()), V::from((if self.c_color.idx(V::from((slot).clone())) == ci { V::from((gd_format(V::from("[%s]"), V::array(vec![V::from((unsafe { &mut *__sp })._color_name(ci))])))) } else { V::from((unsafe { &mut *__sp })._color_name(ci)) })), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let captured2 = captured2.clone(); let captured_ci = captured_ci.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_car_color((captured2).clone(), (captured_ci).clone()).0;  V::nil().0 } })), V::from(false), V::from(36), V::from(13));
+	}
+	// theme selection (custom coasters only; prefab stays ruins)
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目のテーマ：%s%s"), V::array(vec![V::from((slot).clone() + 1), V::from((unsafe { &mut *__sp })._theme_name(self.c_theme.idx(V::from((slot).clone())))), V::from((if !(unsafe { &mut *__sp })._course_is_custom((slot).clone()) { V::from("（既製は遺跡固定）") } else { V::from("") }))])),  gd_format(V::from("Coaster %d theme: %s"), V::array(vec![V::from((slot).clone() + 1), V::from((unsafe { &mut *__sp })._theme_name(self.c_theme.idx(V::from((slot).clone()))))])))), V::from(15), V::nil(), V::nil());
+	for mut td in gd_iter(V::from(THEME_DEFS())) {
+		let mut tid3 = str_(V::from(td.idx(V::from("id"))));
+		if tid3 == self.c_theme.idx(V::from((slot).clone())) {
+			continue;
+		}
+		let mut sel = self._theme_selectable(V::from((slot).clone()), V::from((tid3).clone()));
+		let mut tlabel = self._theme_name(V::from((tid3).clone()));
+		if !bool_(V::from(td.idx(V::from("built")))) {
+			tlabel += self._t(V::from(gd_format(V::from("（近日・評判 Lv%d で解放予定）"), V::array(vec![V::from((unsafe { &mut *__sp })._theme_unlock_lv((tid3).clone()))]))), V::from(" (soon)"));
+		} else if !self._theme_unlocked(V::from((tid3).clone())) {
+			let mut up = self._theme_unlock_price(V::from((tid3).clone()));
+			tlabel += self._t(V::from(gd_format(V::from("（解放 %s・評判 Lv%d）"), V::array(vec![V::from((if up == 0 { V::from("無料") } else { V::from("%d コイン" % up) })), V::from((unsafe { &mut *__sp })._theme_unlock_lv((tid3).clone()))]))), V::from(" (unlock)"));
+		} else {
+			tlabel += self._t(V::from(gd_format(V::from("（建て替え %d コイン）"), V::array(vec![V::from((unsafe { &mut *__sp })._theme_change_price())]))), V::from(" (rebuild)"));
+		}
+		if !bool_(V::from(sel.idx(V::from(0)))) && gd_truthy(bool_(V::from(td.idx(V::from("built"))))) && gd_truthy(self._course_is_custom(V::from((slot).clone()))) {
+			tlabel += V::from("　") + str_(V::from(sel.idx(V::from(1))));
+		}
+		let mut cap_slot = (slot).clone();
+		self._ov_button(V::from(tlabel), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let cap_slot = cap_slot.clone(); let tid3 = tid3.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  return __main._set_theme((cap_slot).clone(), (tid3).clone(), V::nil()).0;  V::nil().0 } })), V::from(!bool_(V::from(sel.idx(V::from(0))))));
+	}
+	// rail / support / car accent colours (cycle: theme -> palette -> theme)
+	for mut kind_def in gd_iter(V::from(V::array(vec![V::from(V::array(vec![V::from("rail"), V::from("レール色")])), V::from(V::array(vec![V::from("support"), V::from("支柱色")])), V::from(V::array(vec![V::from("accent"), V::from("車両アクセント色")]))]))) {
+		let mut kind = str_(V::from(kind_def.idx(V::from(0))));
+		let mut cur_idx: V = V::from(-1);
+		if kind == "rail" {
+			cur_idx = V::from(self.c_rail_color.idx(V::from((slot).clone())));
+		} else if kind == "support" {
+			cur_idx = V::from(self.c_support_color.idx(V::from((slot).clone())));
+		} else {
+			cur_idx = V::from(self.c_car_color2.idx(V::from((slot).clone())));
+		}
+		let mut cur_name = (if cur_idx < 0 { V::from(self._t(V::from("テーマ推奨"), V::from("Theme"))) } else { V::from(DECOR_COLOR_NAMES().idx(V::from((cur_idx).clone()))) });
+		let mut cap_slot2 = (slot).clone();
+		let mut cap_kind = (kind).clone();
+		let mut cap_next = cur_idx + 1;
+		if cap_next >= DECOR_COLORS().callm("size", vec![]) {
+			cap_next = V::from(-1);
+		}
+		self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%s：%s（押すと次の色）"), V::array(vec![V::from(kind_def.idx(V::from(1))), V::from(cur_name)])), gd_format(V::from("%s colour"), V::array(vec![V::from(kind)])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; let cap_kind = cap_kind.clone(); let cap_next = cap_next.clone(); let cap_slot2 = cap_slot2.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; if cap_kind == "rail" { __main._set_rail_color((cap_slot2).clone(), V::from((cap_next).clone())); } else if cap_kind == "support" { __main._set_support_color((cap_slot2).clone(), V::from((cap_next).clone())); } else { __main._set_car_color2((cap_slot2).clone(), V::from((cap_next).clone())); } V::nil().0 } })), V::nil());
 	}
 	if slot == 1 {
-		if (self.remove_armed).clone() == 1 {
-			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("本当に撤去する（売却返金 +%d コイン）"), V::array(vec![V::from((self.c_cost.idx(V::from(1)) / 2))])), gd_format(V::from("Really remove it (refund +%d coins)"), V::array(vec![V::from((self.c_cost.idx(V::from(1)) / 2))])))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._remove_coaster(V::from(1));  V::nil().0 } })), V::nil());
+		if self.remove_armed == 1 {
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("本当に撤去する（売却返金 +%d コイン）"), V::array(vec![V::from((self.c_cost.idx(V::from(1)) / 2))])), gd_format(V::from("Really remove it (refund +%d coins)"), V::array(vec![V::from((self.c_cost.idx(V::from(1)) / 2))])))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main._remove_coaster(V::from(1)); V::nil().0 } })), V::nil());
 		} else {
-		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("2台目を撤去する（建設費の50パーセント返金）"), V::from("Remove coaster 2 (50 percent refund)"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main.remove_armed = V::from(1); __main._refresh_overlay();  V::nil().0 } })), V::nil());
-	}
+			self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("2台目を撤去する（建設費の50パーセント返金）"), V::from("Remove coaster 2 (50 percent refund)"))), V::from(V::callable({ let __self_ptr = (unsafe { &mut *__sp }) as *mut Self as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) }; __main.remove_armed = V::from(1); __main._refresh_overlay(); V::nil().0 } })), V::nil());
+		}
 	}
 	
 ;V::nil()
@@ -2475,7 +2710,7 @@ impl Main {
 	let __sp = self as *mut Self;
 	self._ov_coaster_slot(V::from(0));
 	self._ov_coaster_slot(V::from(1));
-	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("自作コースエディタ：評判 Lv6 で解放（現在 Lv%d）%s"), V::array(vec![V::from((self.unlocked_lv).clone()), V::from((if gd_truthy((self.custom_active).clone()) { V::from("・1台目自作営業中") } else { V::from("") }))])),  gd_format(V::from("Custom coaster editor: unlocks at reputation Lv6 (now Lv%d)"), V::array(vec![V::from((self.unlocked_lv).clone())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil(), V::nil(), V::nil());
+	self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("自作コースエディタ：評判 Lv6 で解放（現在 Lv%d）%s"), V::array(vec![V::from((self.unlocked_lv).clone()), V::from((if gd_truthy((self.custom_active).clone()) { V::from("・1台目自作営業中") } else { V::from("") }))])),  gd_format(V::from("Custom coaster editor: unlocks at reputation Lv6 (now Lv%d)"), V::array(vec![V::from((self.unlocked_lv).clone())])))), V::from(13), V::from(Color::from_rgb(gd_f32(0.42), gd_f32(0.38), gd_f32(0.32))), V::nil());
 	self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("1台目の自作コースエディタを開く"), V::from("Open coaster 1 custom editor"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_open(V::from(0));  V::nil().0 } })), V::from((self.unlocked_lv).clone() < 6));
 	if self.c_lv.idx(V::from(1)) > 0 {
 		self._ov_button(V::from((unsafe { &mut *__sp })._t(V::from("2台目の自作コースエディタを開く"), V::from("Open coaster 2 custom editor"))), V::from(V::callable({ let __self_ptr = __sp as usize; move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._editor_open(V::from(1));  V::nil().0 } })), V::from((self.unlocked_lv).clone() < 6));
@@ -2483,7 +2718,7 @@ impl Main {
 	for mut slot in gd_iter((gd_i64(0)..gd_i64(2))) {
 		if gd_truthy(self._course_is_custom(V::from((slot).clone()))) {
 			let mut captured_slot: V = V::from((slot).clone());
-			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目 自作コース（%s・ギミック%d個・建設費基準 %d）"), V::array(vec![V::from((slot).clone() + 1), V::from((unsafe { &mut *__sp })._material_name(self.c_material.idx(V::from((slot).clone())))), V::from(self.c_gimmicks.idx(V::from((slot).clone())).callm("size", vec![])), V::from(self.c_custom_cost.idx(V::from((slot).clone())))])), V::from("Custom course"))), V::from(13), V::nil(), V::nil(), V::nil(), V::nil());
+			self._ov_label(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("%d台目 自作コース（%s・ギミック%d個・建設費基準 %d）"), V::array(vec![V::from((slot).clone() + 1), V::from((unsafe { &mut *__sp })._material_name(self.c_material.idx(V::from((slot).clone())))), V::from(self.c_gimmicks.idx(V::from((slot).clone())).callm("size", vec![])), V::from(self.c_custom_cost.idx(V::from((slot).clone())))])), V::from("Custom course"))), V::from(13), V::nil(), V::nil());
 			for mut gi in gd_iter(V::from(self.c_gimmicks.idx(V::from((slot).clone())).callm("size", vec![]))) {
 				let mut captured_gi: V = V::from((gi).clone());
 				self._ov_button(V::from((unsafe { &mut *__sp })._t(gd_format(V::from("　%s（区間%d）を撤去（50パーセント返金）"), V::array(vec![V::from((unsafe { &mut *__sp })._gimmick_name(str_(V::from(self.c_gimmicks.idx(V::from((slot).clone())).idx(V::from((gi).clone())).idx(V::from("id")))))), V::from(int(V::from(self.c_gimmicks.idx(V::from((slot).clone())).idx(V::from((gi).clone())).idx(V::from("seg")))))])), V::from("Remove gimmick"))), V::from(V::callable({ let __self_ptr = __sp as usize; let captured_gi = captured_gi.clone(); let captured_slot = captured_slot.clone(); move |_args: &[&Variant]| -> Variant { let __main = unsafe { &mut *(__self_ptr as *mut Main) };  __main._remove_custom_gimmick((captured_slot).clone(), (captured_gi).clone());  V::nil().0 } })), V::nil());
