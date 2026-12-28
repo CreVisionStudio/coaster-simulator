@@ -73,13 +73,13 @@ pub fn status(
         State::Running if r.stopped => "停止中　Space 連打で再開",
         State::Running if r.pedal => "巻き上げ中　Space 連打",
         State::Running => "走行中　 C  先頭車両視点",
-        State::Arrived => "帰着　操作盤でゲートを開けてください",
+        State::Arrived => "到着　操作盤でゲートを開けてください",
     };
     let target = match t.button(&w) {
         "gate_open" => "ゲート開",
         "gate_close" => "ゲート閉",
         "dispatch" => "発車",
-        "signal" => "合図",
+        "signal" => "シグナル",
         _ => "",
     };
     let mut hint = message.to_owned();
@@ -110,11 +110,11 @@ pub fn status(
                     ""
                 }
             ),
-            Boarding::Signal => "操作盤で合図".into(),
-            Boarding::Dispatch => "合図済み　発車".into(),
+            Boarding::Signal => "操作盤でシグナル".into(),
+            Boarding::Dispatch => "シグナル済み　発車".into(),
             Boarding::Moving => {
                 if r.fault > 0. && r.distance > 5. {
-                    "安全バーの未施錠で一時停止".into()
+                    "安全バーのロック未確認で一時停止".into()
                 } else {
                     message.into()
                 }
@@ -122,7 +122,7 @@ pub fn status(
             Boarding::Exit => "降車中".into(),
         };
         if d.loose.is_some_and(|s| d.checked[s]) {
-            hint.push_str("　未施錠 もう一度 E");
+            hint.push_str("　ロック未確認 もう一度 E");
         }
     } else if d.phase != Phase::Before {
         hint.clear();
@@ -156,6 +156,7 @@ pub enum Action {
 
     Edit(crate::editor::Edit),
     Test,
+    TempleCourse(usize),
     Course(usize),
     Extra,
     Second,
@@ -216,6 +217,7 @@ pub fn click(
             }
             Action::Extra => d.extend_train(),
             Action::Test => r.dispatch(),
+            Action::TempleCourse(level) => d.replace_temple(level),
             Action::Course(level) => d.replace_track(level),
             Action::Enter => d.enter(&mut r),
             Action::Fare(n) => d.fare(n),
@@ -391,9 +393,9 @@ pub fn menu(
                         rows.push(("雇用・解雇".into(), Some(Action::Page(5))));
                     }
                     3 => {
-                        rows.push(("出口店舗".into(), None));
+                        rows.push(("出口ショップ".into(), None));
                         rows.push((
-                            format!("商品　{}", ITEMS[d.office.item].0),
+                            format!("グッズ　{}", ITEMS[d.office.item].0),
                             Some(Action::Item),
                         ));
                         rows.push((format!("グッズ　{} コイン", d.office.goods), None));
@@ -418,7 +420,7 @@ pub fn menu(
                             rows.push((format!("{v:+}"), Some(Action::TempleFare(v))))
                         }
                         rows.push((
-                            format!("商品変更　{}", ITEMS[d.office.temple_item].0),
+                            format!("グッズ変更　{}", ITEMS[d.office.temple_item].0),
                             Some(Action::TempleItem),
                         ));
                         rows.push((format!("グッズ　{} コイン", d.office.temple_goods), None));
@@ -434,10 +436,28 @@ pub fn menu(
                     8 => {
                         rows.push(("神殿トロッコを撤去しますか？".into(), None));
                         rows.push((
-                            format!("撤去して {} コインを受け取る", d.office.temple_cost / 2),
+                            format!("撤去　+{} コイン", d.office.temple_cost / 2),
                             Some(Action::RemoveTemple),
                         ));
                         rows.push(("キャンセル".into(), Some(Action::Page(7))));
+                    }
+                    9 => {
+                        rows.push(("2台目　既製コース　下取り 50%".into(), None));
+                        for level in 1..=5 {
+                            let cost = d.temple_quote(level);
+                            let (text, action) = if d.office.temple_prefab == level {
+                                ("選択中".into(), None)
+                            } else if level as i32 > d.level() {
+                                (format!("評判 Lv{level} で解放"), None)
+                            } else {
+                                (
+                                    format!("{cost} コイン"),
+                                    (d.coins >= cost).then_some(Action::TempleCourse(level)),
+                                )
+                            };
+                            rows.push((format!("Lv{level}　{text}"), action));
+                        }
+                        rows.push(("コースターに戻る".into(), Some(Action::Page(6))));
                     }
                     6 => {
                         rows.push(("既製コース　下取り 50%".into(), None));
@@ -457,11 +477,14 @@ pub fn menu(
                             caption,
                             enabled.then_some(Action::Edit(crate::editor::Edit::Temple)),
                         ));
+                        if d.office.temple.is_some() {
+                            rows.push(("2台目　既製コース".into(), Some(Action::Page(9))));
+                        }
                         for level in 1..=5 {
                             let cost = d.quote(level);
                             let (text, action) =
                                 if level == d.office.prefab && d.office.custom.is_none() {
-                                    ("使用中".into(), None)
+                                    ("選択中".into(), None)
                                 } else if level as i32 > d.level() {
                                     (format!("評判 Lv{level} で解放"), None)
                                 } else {

@@ -91,7 +91,7 @@ pub fn setup(
 ) {
     load(
         "data/park.bin",
-        false,
+        Layer::Park,
         &mut commands,
         &mut meshes,
         &mut materials,
@@ -143,7 +143,7 @@ pub fn change_track(
         }
         load(
             &format!("data/park{level}.bin"),
-            true,
+            Layer::Primary,
             &mut commands,
             &mut meshes,
             &mut materials,
@@ -155,9 +155,15 @@ pub fn change_track(
     }
     *current = Some((level, design.cloned()));
 }
+pub enum Layer {
+    Park,
+    Primary,
+    Station,
+    Secondary,
+}
 pub fn load(
     path: &str,
-    rails: bool,
+    layer: Layer,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
@@ -199,12 +205,17 @@ pub fn load(
                 }
                 let mut entity =
                     commands.spawn((Mesh3d(meshes.add(src.mesh())), MeshMaterial3d(mat.clone())));
-                if path == crate::temple::ASSET {
+                if matches!(layer, Layer::Station) {
                     entity.insert(crate::temple::Station(part));
+                } else if matches!(layer, Layer::Secondary) {
+                    entity.insert((
+                        crate::temple::TempleRails,
+                        Transform::from_translation(crate::temple::OFFSET),
+                    ));
                 } else if part != 0 {
                     entity.insert(Part(part));
                 }
-                if rails {
+                if matches!(layer, Layer::Primary) {
                     entity.insert(Rails);
                 }
                 count += 1;
@@ -213,7 +224,7 @@ pub fn load(
         }
     }
     assert!(count > 0 && src.0.is_empty());
-    if !rails && path != crate::temple::ASSET {
+    if matches!(layer, Layer::Park) {
         commands.insert_resource(guests);
     }
     println!("SURFACES {count}");

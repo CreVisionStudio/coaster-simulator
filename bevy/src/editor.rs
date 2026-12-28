@@ -182,6 +182,7 @@ impl Day {
                 if e.trial.as_ref().is_some_and(|t| t.passed) && self.coins >= e.charge {
                     self.coins -= e.charge;
                     if e.temple {
+                        self.office.temple_prefab = 0;
                         self.office.temple_cost = e.cost
                             + if self.office.temple.is_none() {
                                 76500
@@ -251,6 +252,8 @@ impl Day {
             };
         e.charge = if e.temple && self.office.temple.is_none() {
             e.cost + 76500
+        } else if e.temple && self.office.temple_prefab > 0 {
+            e.cost - self.office.temple_cost / 2
         } else if !e.temple && self.office.custom.is_none() {
             e.cost - crate::office::COURSE_COST[self.office.prefab] * 17 / 2
         } else if diff < 0 {
@@ -331,7 +334,7 @@ impl Editor {
                             if x.level > level {
                                 format!("Lv{}", x.level)
                             } else if x.steel && !self.plan.steel {
-                                "鋼鉄専用".into()
+                                "スチールのみ".into()
                             } else {
                                 String::new()
                             }
@@ -399,7 +402,7 @@ impl Editor {
                     let lock = if x.level > level {
                         format!("Lv{}", x.level)
                     } else if x.steel && !self.plan.steel {
-                        "鋼鉄専用".into()
+                        "スチールのみ".into()
                     } else {
                         String::new()
                     };
@@ -412,10 +415,7 @@ impl Editor {
                     format!("次のページ　{}/4", page + 1),
                     Some(Edit::Catalogue(Some((page + 1) % 4))),
                 );
-                row(
-                    "配置済みを確認・削除".into(),
-                    Some(Edit::Catalogue(Some(4))),
-                );
+                row("配置済みを確認".into(), Some(Edit::Catalogue(Some(4))));
             }
             row("編集に戻る".into(), Some(Edit::Catalogue(None)));
             return rows;
@@ -435,7 +435,7 @@ impl Editor {
                 if self.assembly {
                     "点編集へ"
                 } else {
-                    "パーツ式へ"
+                    "パーツ編集へ"
                 }
             ),
             Some(Edit::Mode),
@@ -471,14 +471,18 @@ impl Editor {
                 (self.plan.pts.len() < 24).then_some(Edit::Insert),
             );
             row(
-                "選択点を削除".into(),
+                "選択点を取り除く".into(),
                 (i > 3 && self.plan.pts.len() > 8).then_some(Edit::Remove),
             );
         }
         row(
             format!(
-                "素材変更　{}",
-                if self.plan.steel { "鋼鉄" } else { "木材" }
+                "レール変更　{}",
+                if self.plan.steel {
+                    "スチール"
+                } else {
+                    "木"
+                }
             ),
             Some(Edit::Material),
         );
@@ -487,7 +491,7 @@ impl Editor {
                 "建設費　{} コイン　{}",
                 self.charge,
                 if self.charge > coins {
-                    "資金不足"
+                    "コイン不足"
                 } else {
                     ""
                 }
@@ -496,13 +500,13 @@ impl Editor {
         );
         let mut pass = false;
         let status = if !(8..=24).contains(&self.plan.pts.len()) {
-            "点は8〜24個にしてください".into()
+            "点は8-24個にしてください".into()
         } else if self.plan.features.iter().any(|x| x.seg == 0) {
             "最初の点には配置できません".into()
         } else if self.plan.features.len() > 8 {
             "ギミックは8個までです".into()
         } else if !self.plan.valid() {
-            "高さ上限または点の間隔を確認".into()
+            "高さ上限または点の距離を確認".into()
         } else if let Some(t) = &self.trial {
             pass = t.passed;
             format!(

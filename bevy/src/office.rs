@@ -21,14 +21,22 @@ pub const LABELS: [&str; 7] = [
     "自動バー確認",
     "集客アップ",
     "速度アップ",
-    "スタッフ研修",
+    "スタッフトレーニング",
     "物販効率",
 ];
-pub const POSTS: [&str; 7] = ["未配置", "運転", "案内", "苦情対応", "清掃", "物販", "整備"];
+pub const POSTS: [&str; 7] = [
+    "未配置",
+    "運転",
+    "案内",
+    "クレーム対応",
+    "清掃",
+    "物販",
+    "整備",
+];
 pub const ITEMS: [(&str, i32, f32); 6] = [
     ("遺跡キーホルダー", 20, 1.),
-    ("探検帽子", 35, 0.8),
-    ("トロッコ模型", 60, 0.55),
+    ("探検ハット", 35, 0.8),
+    ("トロッコミニチュア", 60, 0.55),
     ("石像ぬいぐるみ", 45, 0.7),
     ("探検マップ", 15, 1.15),
     ("黄金コインチョコ", 10, 1.3),
@@ -61,6 +69,8 @@ pub struct Office {
     #[serde(default)]
     pub temple_rep: f32,
 
+    #[serde(default)]
+    pub temple_prefab: usize,
     #[serde(default)]
     pub temple: Option<crate::course::Plan>,
     #[serde(default)]
@@ -325,15 +335,20 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || self.office.temple_prefab > 5
+            || (self.office.temple_prefab != 0
+                && (self.office.temple.is_none()
+                    || self.office.temple_cost != COURSE_COST[self.office.temple_prefab] * 17
+                    || self.office.temple_basis != 0))
             || self.office.temple_item >= ITEMS.len()
             || !(10..=300).contains(&self.office.temple_price)
             || !(5..=150).contains(&self.office.temple_goods)
             || !(5..=150).contains(&self.office.temple_photo)
-            || self
-                .office
-                .temple
-                .as_ref()
-                .is_some_and(|p| !p.valid() || self.office.temple_basis != p.bake().cost(p.steel))
+            || self.office.temple.as_ref().is_some_and(|p| {
+                !p.valid()
+                    || (self.office.temple_prefab == 0
+                        && self.office.temple_basis != p.bake().cost(p.steel))
+            })
             || self
                 .office
                 .custom
@@ -580,6 +595,7 @@ impl Day {
             && self.office.temple.take().is_some()
         {
             self.coins += self.office.temple_cost / 2;
+            self.office.temple_prefab = 0;
             self.office.temple_cost = 0;
             self.office.temple_basis = 0;
             self.office.page = 6;
@@ -613,4 +629,53 @@ fn independent_shop_and_removal() {
     next.remove_temple();
     next.remove_temple();
     assert_eq!(next.coins, 800 + crate::temple::initial_price() / 2);
+}
+
+impl Day {
+    pub fn temple_quote(&self, level: usize) -> i32 {
+        COURSE_COST[level] * 17 - self.office.temple_cost / 2
+    }
+    pub fn replace_temple(&mut self, level: usize) {
+        if self.phase != Phase::Management
+            || self.editor.is_some()
+            || self.office.temple.is_none()
+            || !(1..=5).contains(&level)
+            || self.office.temple_prefab == level
+            || self.level() < level as i32
+            || self.coins < self.temple_quote(level)
+        {
+            return;
+        }
+        self.coins -= self.temple_quote(level);
+        self.office.temple_prefab = level;
+        self.office.temple_cost = COURSE_COST[level] * 17;
+        self.office.temple_basis = 0;
+        self.office.temple = Some(crate::course::Plan::preset(level));
+        self.temple_ready = false;
+    }
+}
+#[test]
+fn temple_trade_in() {
+    let mut d = Day::default();
+    d.phase = Phase::Management;
+    d.add_rep(1100., false);
+    d.coins = 2000000;
+    d.replace_temple(5);
+    assert_eq!(d.office.temple_prefab, 0);
+    d.office.temple = Some(crate::course::Plan::preset(1));
+    d.office.temple_cost = crate::temple::initial_price();
+    let price = d.temple_quote(5);
+    d.coins = price - 1;
+    d.replace_temple(5);
+    assert_eq!(d.office.temple_prefab, 0);
+    d.coins += 1;
+    d.replace_temple(5);
+    assert_eq!(d.coins, 0);
+    assert_eq!(d.office.prefab, 1);
+    assert_eq!(
+        Save::from_day(&d).restore().unwrap().office.temple_prefab,
+        5
+    );
+    d.replace_temple(1);
+    assert_eq!(d.coins, COURSE_COST[5] * 17 / 2 - 76500);
 }

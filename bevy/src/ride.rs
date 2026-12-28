@@ -117,8 +117,8 @@ impl Track {
         }
         (parts, buttons)
     }
-    pub fn temple() -> Self {
-        let mut t = Self::default();
+    pub fn temple(level: usize) -> Self {
+        let mut t = Self::load(level);
         t.parts = Self::joints("data/temple.txt").0;
         t
     }

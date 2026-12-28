@@ -143,6 +143,17 @@ fn check_view(
             day.office.temple_cost = temple::initial_price();
             day.office.page = 7;
         }
+        if std::env::var_os("CHECK_TEMPLE_PREFAB").is_some() {
+            day.phase = day::Phase::Management;
+            day.office.temple_cost = temple::initial_price();
+            day.coins = 1500000;
+            day.replace_temple(4);
+            day.office.page = 9;
+            walker.pos = temple::OFFSET + Vec3::new(0., 46., 12.);
+            walker.yaw = 0.;
+            walker.pitch = -1.1;
+            return;
+        }
         walker.yaw = -0.94;
         walker.pitch = -0.05;
     }

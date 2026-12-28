@@ -25,7 +25,7 @@ pub fn initial_price() -> i32 {
 pub fn rebuild(
     d: Res<Day>,
     mut site: ResMut<Temple>,
-    mut last: Local<Option<Plan>>,
+    mut last: Local<(usize, Option<Plan>)>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -39,13 +39,18 @@ pub fn rebuild(
         .filter(|e| e.temple)
         .map(|e| &e.plan)
         .or(d.office.temple.as_ref());
-    if last.as_ref() == design {
+    let level = if d.editor.as_ref().is_some_and(|e| e.temple) {
+        0
+    } else {
+        d.office.temple_prefab
+    };
+    if last.0 == level && last.1.as_ref() == design {
         return;
     }
     for e in &rails {
         commands.entity(e).despawn();
     }
-    *last = design.cloned();
+    *last = (level, design.cloned());
     let Some(plan) = design else {
         for e in &station {
             commands.entity(e).despawn();
@@ -56,15 +61,29 @@ pub fn rebuild(
     if site.track.is_none() {
         crate::park::load(
             ASSET,
-            false,
+            crate::park::Layer::Station,
             &mut commands,
             &mut meshes,
             &mut materials,
             &mut images,
         );
-        site.track = Some(Track::temple());
     }
     site.ride = Ride::default();
+    if level > 0 {
+        site.track = Some(Track::temple(level));
+        crate::park::load(
+            &format!("data/park{level}.bin"),
+            crate::park::Layer::Secondary,
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &mut images,
+        );
+        return;
+    }
+    if site.track.as_ref().is_none_or(|t| t.level != 1) {
+        site.track = Some(Track::temple(1));
+    }
     let track = site.track.as_mut().unwrap();
     track.install(plan.bake());
     commands.spawn((
@@ -210,7 +229,7 @@ fn separate_test_boarding_safety_fares_and_return() {
     d.office.temple = Some(Plan::preset(1));
     d.office.levels[..3].fill(1);
     let mut site = Temple {
-        track: Some(Track::temple()),
+        track: Some(Track::temple(1)),
         ..default()
     };
     d.enter(&mut primary);
