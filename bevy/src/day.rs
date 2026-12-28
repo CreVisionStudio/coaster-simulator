@@ -74,6 +74,9 @@ impl Guest {
 }
 #[derive(Resource)]
 pub struct Day {
+    pub annex: Option<Box<Day>>,
+    pub temple_ready: bool,
+    pub sub: bool,
     pub editor: Option<crate::editor::Editor>,
     pub office: crate::office::Office,
     pub phase: Phase,
@@ -100,9 +103,15 @@ impl Default for Day {
     fn default() -> Self {
         Self {
             phase: Phase::Before,
+            annex: None,
+            temple_ready: false,
+            sub: false,
             editor: None,
             office: crate::office::Office {
                 prefab: 1,
+                temple_price: 30,
+                temple_goods: 20,
+                temple_photo: 25,
                 goods: 20,
                 photo: 25,
                 ..default()
@@ -133,7 +142,7 @@ impl Day {
         if self.office.extra { 12 } else { 8 }
     }
     pub fn bar_index(&self, seat: usize) -> usize {
-        seat + if self.office.extra { 0 } else { 2 }
+        seat + if self.sub || self.office.extra { 0 } else { 2 }
     }
 
     pub fn level(&self) -> i32 {
@@ -164,6 +173,11 @@ impl Day {
         };
         ((30 + 12 * self.level()) as f32
             * factor
+            * if self.office.temple.is_some() {
+                1.45
+            } else {
+                1.
+            }
             * crate::office::BOOST[self.office.levels[3]]
             * [1., 0.9, 0.6][self.office.weather])
             .round() as usize
@@ -179,8 +193,36 @@ impl Day {
     }
     pub fn enter(&mut self, r: &mut Ride) {
         match self.phase {
-            Phase::Before if r.done && r.state == State::Waiting => {
+            Phase::Before
+                if r.done
+                    && r.state == State::Waiting
+                    && (self.office.temple.is_none() || self.temple_ready) =>
+            {
                 self.phase = Phase::Open;
+                if self.office.temple.is_some() {
+                    let mut a = Day::default();
+                    a.sub = true;
+                    a.phase = Phase::Open;
+                    a.price = self.office.temple_price;
+                    a.number = self.number;
+                    a.rep = self.rep;
+                    a.office = self.office.clone();
+                    a.office.prefab = 1;
+                    a.office.extra = false;
+                    a.office.second = false;
+                    a.office.temple = None;
+                    a.office.timer = 100000.;
+                    a.office.auto = 0.;
+                    a.office.complaint = 0.;
+                    a.office.buyers = 0;
+                    a.office.coaster_rep = self.office.temple_rep;
+                    a.office.goods = self.office.temple_goods;
+                    a.office.photo = self.office.temple_photo;
+                    a.priority = self.priority;
+                    a.seed = self.seed.wrapping_add(1000);
+                    self.annex = Some(Box::new(a));
+                }
+
                 self.office.timer = 42.;
                 self.target = self.expected();
                 self.burst(self.target.min(12));
@@ -195,6 +237,8 @@ impl Day {
                 self.number += 1;
                 self.next_weather();
                 self.people.clear();
+                self.annex = None;
+                self.temple_ready = false;
                 self.elapsed = 0.;
                 self.spawn = 0.;
                 self.income = 0;
@@ -208,14 +252,32 @@ impl Day {
             _ => {}
         }
     }
+    pub fn visitors(&self) -> usize {
+        self.people.len() + self.annex.as_ref().map_or(0, |a| a.people.len())
+    }
+    fn appeal(&self) -> f32 {
+        1. + self.office.prefab as f32 * 0.55 + (self.office.coaster_rep / 600.).clamp(0., 1.) * 0.8
+            - self.price as f32 / self.standard() as f32 * 0.85
+            - self.waiting() as f32 * 0.16
+    }
     fn burst(&mut self, mut left: usize) {
         while left > 0 {
-            let group = self.people.len();
             let count = (1 + (self.roll() * 4.) as usize).min(left);
             let patience = 150. + 130. * self.roll();
             let priority = self.priority && self.roll() < 0.12;
+            let to_annex = self
+                .annex
+                .as_ref()
+                .map(|a| (0.5 + (a.appeal() - self.appeal()) * 0.22).clamp(0.08, 0.92))
+                .is_some_and(|chance| self.roll() < chance);
+            let queue = if to_annex {
+                &mut self.annex.as_mut().unwrap().people
+            } else {
+                &mut self.people
+            };
+            let group = queue.len();
             for _ in 0..count {
-                self.people.push(Guest {
+                queue.push(Guest {
                     second: false,
                     group,
                     priority,
@@ -232,6 +294,9 @@ impl Day {
             left -= count;
         }
         self.line_up();
+        if let Some(a) = &mut self.annex {
+            a.line_up()
+        }
     }
     fn line_up(&mut self) {
         let priority_waiting = self
@@ -308,7 +373,7 @@ impl Day {
         ) {
             g.seat = s;
             g.place = Place::Staged;
-            let x = car(s, self.office.extra);
+            let x = car(s, self.sub || self.office.extra);
             g.route = vec![
                 Vec3::new(x, 3.2, 1.8 + 0.9 * (s % 2) as f32),
                 Vec3::new(x, 3.2, 3.55),
@@ -345,7 +410,7 @@ impl Day {
                 continue;
             }
             let p = Vec3::new(
-                car(s, self.office.extra) - 0.36 + 0.72 * (s % 2) as f32,
+                car(s, self.sub || self.office.extra) - 0.36 + 0.72 * (s % 2) as f32,
                 4.25,
                 0.,
             );
@@ -406,7 +471,7 @@ impl Day {
         {
             self.satisfied += (base - (g.wait / 15.).min(12.) * wait).clamp(10., 100.);
             g.place = Place::Exit;
-            g.pos = Vec3::new(car(g.seat, self.office.extra) - 0.3, 3.2, -0.98);
+            g.pos = Vec3::new(car(g.seat, self.sub || self.office.extra) - 0.3, 3.2, -0.98);
             g.route = vec![
                 Vec3::new(20., 0., -3.4),
                 Vec3::new(12.8, 3.2, -3.4),
@@ -424,7 +489,7 @@ impl Day {
                 r.gate_target = 1.;
                 self.selected = None;
                 for g in self.people.iter_mut().filter(|g| g.place == Place::Staged) {
-                    g.board(self.office.extra);
+                    g.board(self.sub || self.office.extra);
                 }
             }
             (Boarding::Close, "gate_close") => {
@@ -470,21 +535,7 @@ impl Day {
             _ => {}
         }
     }
-    pub fn tick(&mut self, dt: f32, r: &mut Ride) {
-        if self.phase != Phase::Open {
-            return;
-        }
-        self.elapsed += dt;
-        self.manage(r, dt);
-        self.spawn += dt;
-        if self.elapsed < 315.
-            && self.people.len() < self.target
-            && self.spawn >= 288. / self.target.saturating_sub(12).max(1) as f32
-        {
-            self.spawn = 0.;
-            let n = 1 + (self.roll() * 2.) as usize;
-            self.burst(n.min(self.target - self.people.len()));
-        }
+    pub fn advance_line(&mut self, dt: f32, r: &mut Ride) {
         let mut changed = false;
         for g in &mut self.people {
             if g.place == Place::Waiting {
@@ -541,12 +592,33 @@ impl Day {
             let idx = self.bar_index(i);
             r.bars[idx] = approach(r.bars[idx], target, dt * 2.2);
         }
+    }
+    pub fn tick(&mut self, dt: f32, r: &mut Ride) {
+        if self.phase != Phase::Open {
+            return;
+        }
+        self.elapsed += dt;
+        self.manage(r, dt);
+        self.spawn += dt;
+        if self.elapsed < 315.
+            && self.visitors() < self.target
+            && self.spawn >= 288. / self.target.saturating_sub(12).max(1) as f32
+        {
+            self.spawn = 0.;
+            let n = 1 + (self.roll() * 2.) as usize;
+            self.burst(n.min(self.target - self.visitors()));
+        }
+        self.advance_line(dt, r);
         if self.elapsed >= 360.
+            && self
+                .annex
+                .as_ref()
+                .is_none_or(|a| a.people.iter().all(|g| g.place == Place::Gone))
             && self.mode == Boarding::Guide
             && self.people.iter().all(|g| g.place == Place::Gone)
         {
             let sat = self.satisfied / self.riders.max(1) as f32 - self.penalty;
-            let gain = self.people.len() as f32
+            let gain = self.visitors() as f32
                 * 0.9
                 * 0.15
                 * if sat >= 80. {
@@ -556,13 +628,19 @@ impl Day {
                 } else {
                     1.
                 };
-            self.add_rep(gain, true);
+            let share = self
+                .annex
+                .as_ref()
+                .map_or(0., |a| gain * a.riders as f32 / self.riders.max(1) as f32);
+            self.office.temple_rep += share;
+            self.add_rep(gain - share, true);
+            self.add_rep(share, false);
             self.phase = Phase::Summary;
             self.office.complaint = 0.;
             self.coins -= self.office.wages();
             self.office.history.push([
                 self.number as i32,
-                self.people.len() as i32,
+                self.visitors() as i32,
                 self.riders as i32,
                 self.income - self.office.wages(),
             ]);
@@ -625,6 +703,7 @@ pub fn operate(
 #[derive(Component)]
 pub struct Person(usize, bool);
 pub fn show_guests(
+    site: Res<crate::temple::Temple>,
     second: Res<crate::second::Second>,
     mut commands: Commands,
     day: Res<Day>,
@@ -634,7 +713,7 @@ pub fn show_guests(
     mut people: Query<(&Person, &mut Transform, &mut Visibility)>,
     mut created: Local<usize>,
 ) {
-    while *created < day.people.len() {
+    while *created < day.visitors() {
         let i = *created;
         for seated in [false, true] {
             for (mesh, material) in &models.0[i % 6 * 2 + seated as usize] {
@@ -649,11 +728,19 @@ pub fn show_guests(
         *created += 1;
     }
     for (person, mut xf, mut visible) in &mut people {
-        let Some(g) = day.people.get(person.0) else {
+        let other = person.0 >= day.people.len();
+        let guest = if other {
+            day.annex
+                .as_ref()
+                .and_then(|a| a.people.get(person.0 - day.people.len()))
+        } else {
+            day.people.get(person.0)
+        };
+        let Some(g) = guest else {
             *visible = Visibility::Hidden;
             continue;
         };
-        if (!g.second && r.front && !r.pedal && person.1 && g.seat < 2)
+        if (!other && !g.second && r.front && !r.pedal && person.1 && g.seat < 2)
             || g.place == Place::Gone
             || (g.place == Place::Seated) != person.1
         {
@@ -662,17 +749,27 @@ pub fn show_guests(
         }
         *visible = Visibility::Visible;
         *xf = if person.1 {
-            let pose = t.pose(
-                (if g.second {
-                    second.distance
-                } else {
-                    r.distance
-                }) + car(g.seat, day.office.extra),
-            );
+            let pose = if other {
+                site.track
+                    .as_ref()
+                    .unwrap()
+                    .pose(site.ride.distance + car(g.seat, true))
+            } else {
+                t.pose(
+                    (if g.second {
+                        second.distance
+                    } else {
+                        r.distance
+                    }) + car(g.seat, day.office.extra),
+                )
+            };
             pose * Transform::from_xyz(if g.seat % 2 == 0 { -0.36 } else { 0.36 }, 0.84, 0.44)
         } else {
             Transform::from_translation(g.pos).with_rotation(Quat::from_rotation_y(g.yaw))
         };
+        if other {
+            xf.translation += crate::temple::OFFSET;
+        }
     }
 }
 #[cfg(test)]

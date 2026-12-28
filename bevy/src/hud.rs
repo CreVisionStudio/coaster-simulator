@@ -264,19 +264,22 @@ pub fn menu(
                     rows.push(("テスト走行する　T".into(), Some(Action::Test)));
                 }
                 rows.push((
-                    if r.done {
+                    if r.done && d.office.temple.is_some() && !d.temple_ready {
+                        "神殿トロッコ　試走中"
+                    } else if r.done {
                         "開園する　Enter"
                     } else {
                         "開園する（テスト走行が先です）"
                     }
                     .into(),
-                    r.done.then_some(Action::Enter),
+                    (r.done && (d.office.temple.is_none() || d.temple_ready))
+                        .then_some(Action::Enter),
                 ));
             }
             Phase::Summary => {
                 rows.push((format!("{}日目　閉園", d.number), None));
                 rows.push((
-                    format!("来客 {} 人　乗車 {} 人", d.people.len(), d.riders),
+                    format!("来客 {} 人　乗車 {} 人", d.visitors(), d.riders),
                     None,
                 ));
                 rows.push((format!("本日の収入　{} コイン", d.income), None));

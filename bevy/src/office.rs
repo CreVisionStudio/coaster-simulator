@@ -47,6 +47,15 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(default = "fare_default")]
+    pub temple_price: i32,
+    #[serde(default = "goods_default")]
+    pub temple_goods: i32,
+    #[serde(default = "photo_default")]
+    pub temple_photo: i32,
+    #[serde(default)]
+    pub temple_rep: f32,
+
     #[serde(default)]
     pub temple: Option<crate::course::Plan>,
     #[serde(default)]
@@ -543,4 +552,14 @@ fn custom_layout_round_trip() {
     assert_eq!(next.office.custom, d.office.custom);
     next.office.custom.as_mut().unwrap().pts.clear();
     assert!(Save::from_day(&next).restore().is_err());
+}
+
+fn fare_default() -> i32 {
+    30
+}
+fn goods_default() -> i32 {
+    20
+}
+fn photo_default() -> i32 {
+    25
 }

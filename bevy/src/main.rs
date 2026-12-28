@@ -61,6 +61,7 @@ fn main() {
                 editor::update,
                 park::change_track,
                 temple::rebuild,
+                temple::operate,
                 temple::animate,
                 day::operate,
                 second::update,
@@ -124,6 +125,20 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_TEMPLE_RUN").is_some()
+    {
+        let plan = course::Plan::preset(1);
+        day.office.temple_basis = plan.bake().cost(false);
+        day.office.temple = Some(plan);
+        day.office.levels[..3].fill(1);
+        day.add_rep(1100., false);
+        day.temple_ready = true;
+        r.done = true;
+        day.enter(&mut r);
+        walker.pos = temple::OFFSET + Vec3::new(-6., 3.2, 5.);
+        walker.yaw = -0.94;
+        walker.pitch = -0.05;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_TEMPLE").is_some() {
         day.phase = day::Phase::Management;
         day.office.page = 6;
