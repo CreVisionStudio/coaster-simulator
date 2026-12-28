@@ -1,0 +1,10 @@
+config_version=5
+[application]
+config/name="Park Replay"
+run/main_scene="res://replay.tscn"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/vsync/vsync_mode=0
+[rendering]
+renderer/rendering_method="forward_plus"

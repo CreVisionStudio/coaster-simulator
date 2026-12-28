@@ -1,0 +1,10 @@
+[package]
+name = "coaster-bench"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std", "async_executor", "multi_threaded", "bevy_asset", "bevy_log",
+  "bevy_winit", "x11", "bevy_pbr", "png", "bevy_ui_render", "bevy_text"
+] }
