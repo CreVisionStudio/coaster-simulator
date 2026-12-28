@@ -151,6 +151,7 @@ pub enum Action {
     Test,
     Course(usize),
     Extra,
+    Second,
     Enter,
     Fare(i32),
     Guide(usize),
@@ -181,6 +182,15 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Second => {
+                if d.phase == Phase::Management
+                    && !d.office.second
+                    && d.coins >= crate::second::PRICE
+                {
+                    d.coins -= crate::second::PRICE;
+                    d.office.second = true;
+                }
+            }
             Action::Extra => d.extend_train(),
             Action::Test => r.dispatch(),
             Action::Course(level) => d.replace_track(level),
@@ -306,6 +316,15 @@ pub fn menu(
                                 format!("車両増結　{cost} コイン")
                             },
                             (!d.office.extra && d.coins >= cost).then_some(Action::Extra),
+                        ));
+                        let price = crate::second::PRICE;
+                        rows.push((
+                            if d.office.second {
+                                "2編成化　購入済み".into()
+                            } else {
+                                format!("2編成化　{price} コイン")
+                            },
+                            (!d.office.second && d.coins >= price).then_some(Action::Second),
                         ));
                     }
                     2 => {

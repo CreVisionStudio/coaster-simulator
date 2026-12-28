@@ -6,16 +6,16 @@ pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
 pub struct Track {
     pub level: usize,
     pub length: f32,
-    start: f32,
-    end: f32,
+    pub start: f32,
+    pub end: f32,
     zones: Vec<Zone>,
     frames: Vec<(Vec3, Quat)>,
     parts: Vec<Joint>,
     buttons: Vec<(String, Vec3)>,
 }
 struct Zone {
-    start: f32,
-    end: f32,
+    pub start: f32,
+    pub end: f32,
     limit: f32,
     splash: bool,
 }
@@ -109,7 +109,14 @@ impl Track {
     }
 }
 impl Track {
-    fn speed_target(&self, d: f32, mut v: f32) -> f32 {
+    pub fn descent(&self, d: f32, level: usize) -> f32 {
+        let height = self.pose(d).translation.y;
+        (2. * 9.8 * 0.55 * ([0., 9.8, 11.4, 14., 17.2, 20.4][self.level] - height) + 9.)
+            .max(9.)
+            .sqrt()
+            * crate::office::BOOST[level]
+    }
+    pub fn speed_target(&self, d: f32, mut v: f32) -> f32 {
         for zone in &self.zones {
             if zone.splash {
                 if zone.contains(d) {
@@ -222,11 +229,7 @@ impl Ride {
         } else if d < t.start {
             (3.2 * factor, 1.5)
         } else {
-            let height = t.pose(d).translation.y;
-            let v = (2. * 9.8 * 0.55 * ([0., 9.8, 11.4, 14., 17.2, 20.4][t.level] - height) + 9.)
-                .max(9.)
-                .sqrt()
-                * factor;
+            let v = t.descent(d, self.speed_level);
             (
                 if remaining < 16. {
                     v.min((remaining * 0.3).max(0.9))
@@ -257,6 +260,7 @@ impl Ride {
     }
 }
 pub fn drive(
+    second: Res<crate::second::Second>,
     day: Res<crate::day::Day>,
     t: Res<Track>,
     mut ride: ResMut<Ride>,
@@ -291,7 +295,13 @@ pub fn drive(
     let dt = time.delta_secs();
     let steps = (dt * 120.).ceil().max(1.) as u32;
     for _ in 0..steps {
+        let before = ride.distance;
         ride.tick(&t, dt / steps as f32);
+        if day.office.second && ride.state == State::Running && ride.distance > before {
+            let space = (second.distance - before).rem_euclid(t.length);
+            ride.speed = crate::second::limit(ride.speed, space, day.office.extra);
+            ride.distance = before + ride.speed * dt / steps as f32;
+        }
     }
     if was && !ride.pedal {
         walker.pos = Vec3::new(8.6, 3.2, 4.3);
@@ -312,25 +322,51 @@ pub fn drive(
 fn pivot(p: Vec3, q: Quat) -> Transform {
     Transform::from_translation(p - q * p).with_rotation(q)
 }
+#[derive(Component)]
+pub struct Duplicate;
+pub fn duplicate(
+    mut commands: Commands,
+    day: Res<crate::day::Day>,
+    track: Res<Track>,
+    parts: Query<(&Part, &Mesh3d, &MeshMaterial3d<StandardMaterial>), Without<Duplicate>>,
+    mut created: Local<bool>,
+) {
+    if *created || !day.office.second {
+        return;
+    }
+    for (part, mesh, material) in &parts {
+        if matches!(track.parts[part.0], Joint::Car(_) | Joint::Bar(_, _)) {
+            commands.spawn((Part(part.0), mesh.clone(), material.clone(), Duplicate));
+        }
+    }
+    *created = true;
+}
 pub fn animate(
+    second: Res<crate::second::Second>,
     day: Res<crate::day::Day>,
     t: Res<Track>,
     r: Res<Ride>,
-    mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
+    mut parts: Query<(&Part, &mut Transform, &mut Visibility, Has<Duplicate>)>,
 ) {
     if !r.is_changed() {
         return;
     }
-    let cars = OFFSETS.map(|offset| {
-        let a = t.pose(offset);
-        let b = t.pose(offset + r.distance);
-        let rot = b.rotation * a.rotation.inverse();
-        Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
-    });
-    for (id, mut xf, mut visibility) in &mut parts {
+    let poses = |distance| {
+        OFFSETS.map(|offset| {
+            let a = t.pose(offset);
+            let b = t.pose(offset + distance);
+            let rot = b.rotation * a.rotation.inverse();
+            Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
+        })
+    };
+    let first = poses(r.distance);
+    let next = poses(second.distance);
+    for (id, mut xf, mut visibility, other) in &mut parts {
+        let cars = if other { &next } else { &first };
         let extra = day.office.extra;
         let show_car = |i: usize| {
-            (extra || (1..=4).contains(&i)) && !(r.front && !r.pedal && i == usize::from(!extra))
+            (extra || (1..=4).contains(&i))
+                && !(!other && r.front && !r.pedal && i == usize::from(!extra))
         };
         let show = match t.parts[id.0] {
             Joint::Park => continue,
@@ -351,7 +387,11 @@ pub fn animate(
             Joint::Park | Joint::Layout(_) | Joint::Motor => continue,
             Joint::Car(i) => *xf = cars[i],
             Joint::Bar(i, p) => {
-                *xf = cars[i / 2] * pivot(p, Quat::from_rotation_z(1.05 * r.bars[i]))
+                *xf = cars[i / 2]
+                    * pivot(
+                        p,
+                        Quat::from_rotation_z(1.05 * if other { second.bars } else { r.bars[i] }),
+                    )
             }
             Joint::Gate(sign, p, _) => {
                 *xf = pivot(

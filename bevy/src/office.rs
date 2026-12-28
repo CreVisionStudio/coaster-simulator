@@ -47,8 +47,12 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(default)]
+    pub second: bool,
     #[serde(skip)]
     pub buyers: usize,
+    #[serde(skip)]
+    pub second_sale: bool,
     #[serde(default)]
     pub extra: bool,
     #[serde(default = "first_course")]
@@ -154,8 +158,9 @@ impl Day {
         person.post = (1..=6).find(|&p| self.office.power(p) == 0.).unwrap_or(0);
         self.office.staff.push(person);
     }
-    pub fn sell(&mut self) {
+    pub fn sell(&mut self, second: bool) {
         self.office.buyers = 0;
+        self.office.second_sale = second;
         let (_, base, pop) = ITEMS[self.office.item];
         let skill = self.office.power(5);
         let lv = self.office.levels[6];
@@ -170,7 +175,7 @@ impl Day {
         for _ in 0..self
             .people
             .iter()
-            .filter(|g| g.place == Place::Seated)
+            .filter(|g| g.second == second && g.place == Place::Seated)
             .count()
         {
             for (prob, price, picture) in [

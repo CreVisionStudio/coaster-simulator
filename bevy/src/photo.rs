@@ -17,8 +17,8 @@ use std::{
 
 #[derive(Resource, Default)]
 pub struct Album {
-    taken: bool,
-    frame: Option<DynamicImage>,
+    taken: [bool; 2],
+    frame: [Option<DynamicImage>; 2],
     panel: Option<Entity>,
     remaining: f32,
     writer: Option<JoinHandle<()>>,
@@ -61,15 +61,16 @@ fn store(dir: &Path, photo: &DynamicImage, day: u32) -> image::ImageResult<()> {
     Ok(())
 }
 
-fn receive(event: On<ScreenshotCaptured>, mut album: ResMut<Album>) {
+fn receive<const TRAIN: usize>(event: On<ScreenshotCaptured>, mut album: ResMut<Album>) {
     if let Ok(frame) = event.image.clone().try_into_dynamic() {
         // Match Bevy screenshot export. Window alpha may store brightness.
-        album.frame = Some(DynamicImage::ImageRgb8(
+        album.frame[TRAIN] = Some(DynamicImage::ImageRgb8(
             frame.thumbnail(640, frame.height()).into_rgb8(),
         ));
     }
 }
 pub fn update(
+    second: Res<crate::second::Second>,
     mut album: ResMut<Album>,
     mut day: ResMut<Day>,
     ride: Res<Ride>,
@@ -87,24 +88,34 @@ pub fn update(
             commands.entity(id).despawn();
         }
     }
-    if ride.state == State::Waiting {
-        album.taken = false;
-    }
-    if !album.taken
-        && ride.state == State::Running
-        && (0.52..0.62).contains(&(ride.distance / track.length))
-        && day.people.iter().any(|g| g.place == Place::Seated)
-    {
-        album.taken = true;
-        album.frame = None;
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(receive);
+    for (i, distance) in [ride.distance, second.distance].into_iter().enumerate() {
+        if distance < track.length * 0.5 {
+            album.taken[i] = false;
+        }
+        if i == 0 && ride.state != State::Running || i == 1 && !day.office.second {
+            continue;
+        }
+        if !album.taken[i]
+            && (0.52..0.62).contains(&(distance / track.length))
+            && day
+                .people
+                .iter()
+                .any(|g| g.second == (i == 1) && g.place == Place::Seated)
+        {
+            album.taken[i] = true;
+            album.frame[i] = None;
+            let mut shot = commands.spawn(Screenshot::primary_window());
+            if i == 0 {
+                shot.observe(receive::<0>);
+            } else {
+                shot.observe(receive::<1>);
+            }
+        }
     }
     if day.office.buyers == 0 {
         return;
     }
-    let Some(frame) = album.frame.take() else {
+    let Some(frame) = album.frame[usize::from(day.office.second_sale)].take() else {
         return;
     };
     let n = std::mem::take(&mut day.office.buyers);

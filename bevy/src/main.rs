@@ -6,6 +6,7 @@ mod office;
 mod park;
 mod photo;
 mod ride;
+mod second;
 mod walk;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
@@ -25,6 +26,7 @@ fn main() {
             ..default()
         })
         .init_resource::<photo::Album>()
+        .init_resource::<second::Second>()
         .init_resource::<walk::Walker>()
         .init_resource::<ride::Track>()
         .init_resource::<ride::Ride>()
@@ -54,6 +56,8 @@ fn main() {
                 walk::walk,
                 ride::drive,
                 day::operate,
+                second::update,
+                ride::duplicate,
                 photo::update,
                 light::update,
                 ride::animate,
@@ -123,6 +127,12 @@ fn check_view(
         day.phase = day::Phase::Management;
         day.office.page = 1;
         day.recruit();
+    }
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_SECOND").is_some() {
+        day.office.second = true;
+        walker.pos = Vec3::new(-7., 3.2, 4.);
+        walker.yaw = 1.1;
+        walker.pitch = -0.06;
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_QUEUE").is_some() {
         r.done = true;

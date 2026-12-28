@@ -34,6 +34,7 @@ pub enum Place {
     Gone,
 }
 pub struct Guest {
+    pub second: bool,
     pub group: usize,
     pub priority: bool,
     pub place: Place,
@@ -49,6 +50,12 @@ fn car(seat: usize, extra: bool) -> f32 {
     OFFSETS[seat / 2 + usize::from(!extra)]
 }
 impl Guest {
+    pub fn board(&mut self, extra: bool) {
+        self.place = Place::Boarding;
+        self.route
+            .insert(0, Vec3::new(car(self.seat, extra) - 0.3, 3.2, 0.98));
+    }
+
     fn walk(&mut self, dt: f32) {
         if let Some(&dest) = self.route.last() {
             let v = dest - self.pos;
@@ -207,6 +214,7 @@ impl Day {
             let priority = self.priority && self.roll() < 0.12;
             for _ in 0..count {
                 self.people.push(Guest {
+                    second: false,
                     group,
                     priority,
                     place: Place::Waiting,
@@ -362,6 +370,48 @@ impl Day {
             self.mode = Boarding::Signal
         }
     }
+    pub fn collect(&mut self, second: bool) {
+        let mut income = 0;
+        for g in self
+            .people
+            .iter()
+            .filter(|g| g.place == Place::Seated && g.second == second)
+        {
+            income += self.price + if g.priority { (self.price + 1) / 2 } else { 0 };
+            self.riders += 1;
+        }
+        self.coins += income;
+        self.income += income;
+    }
+    pub fn alight(&mut self, second: bool, r: &Ride) {
+        self.sell(second);
+        let wait = (1. - 0.12 * self.office.power(2)).max(0.3);
+        let base = 82.
+            + [2., 0., -4.][self.office.weather]
+            + 2. * self.office.power(4)
+            + 2. * self.office.levels[4] as f32
+            + ((1. - self.price as f32 / self.standard() as f32) * 25.).clamp(-15., 10.)
+            - if second {
+                0.
+            } else {
+                (r.stops as f32 * 6. + r.stall * 2.).min(30.)
+            };
+
+        for g in self
+            .people
+            .iter_mut()
+            .filter(|g| g.place == Place::Seated && g.second == second)
+        {
+            self.satisfied += (base - (g.wait / 15.).min(12.) * wait).clamp(10., 100.);
+            g.place = Place::Exit;
+            g.pos = Vec3::new(car(g.seat, self.office.extra) - 0.3, 3.2, -0.98);
+            g.route = vec![
+                Vec3::new(20., 0., -3.4),
+                Vec3::new(12.8, 3.2, -3.4),
+                Vec3::new(g.pos.x, 3.2, -3.4),
+            ];
+        }
+    }
     pub fn panel(&mut self, button: &str, r: &mut Ride) {
         if self.phase != Phase::Open {
             return;
@@ -372,11 +422,7 @@ impl Day {
                 r.gate_target = 1.;
                 self.selected = None;
                 for g in self.people.iter_mut().filter(|g| g.place == Place::Staged) {
-                    g.place = Place::Boarding;
-                    g.route.insert(
-                        0,
-                        Vec3::new(car(g.seat, self.office.extra) - 0.3, 3.2, 0.98),
-                    );
+                    g.board(self.office.extra);
                 }
             }
             (Boarding::Close, "gate_close") => {
@@ -387,7 +433,7 @@ impl Day {
                 let occupied: Vec<_> = self
                     .people
                     .iter()
-                    .filter(|g| g.place == Place::Seated)
+                    .filter(|g| !g.second && g.place == Place::Seated)
                     .map(|g| g.seat)
                     .collect();
                 self.loose = if self.roll()
@@ -405,13 +451,7 @@ impl Day {
             }
             (Boarding::Signal, "signal") => self.mode = Boarding::Dispatch,
             (Boarding::Dispatch, "dispatch") => {
-                let mut income = 0;
-                for g in self.people.iter().filter(|g| g.place == Place::Seated) {
-                    income += self.price + if g.priority { (self.price + 1) / 2 } else { 0 };
-                    self.riders += 1;
-                }
-                self.coins += income;
-                self.income += income;
+                self.collect(false);
                 self.mode = Boarding::Moving;
                 r.dispatch();
                 if self.loose.is_some() {
@@ -421,26 +461,9 @@ impl Day {
                 }
             }
             (Boarding::Moving, "gate_open") if r.state == State::Arrived => {
-                self.sell();
-                let wait = (1. - 0.12 * self.office.power(2)).max(0.3);
-                let base = 82.
-                    + [2., 0., -4.][self.office.weather]
-                    + 2. * self.office.power(4)
-                    + 2. * self.office.levels[4] as f32
-                    + ((1. - self.price as f32 / self.standard() as f32) * 25.).clamp(-15., 10.)
-                    - (r.stops as f32 * 6. + r.stall * 2.).min(30.);
                 self.mode = Boarding::Exit;
                 r.gate_target = 1.;
-                for g in self.people.iter_mut().filter(|g| g.place == Place::Seated) {
-                    self.satisfied += (base - (g.wait / 15.).min(12.) * wait).clamp(10., 100.);
-                    g.place = Place::Exit;
-                    g.pos = Vec3::new(car(g.seat, self.office.extra) - 0.3, 3.2, -0.98);
-                    g.route = vec![
-                        Vec3::new(20., 0., -3.4),
-                        Vec3::new(12.8, 3.2, -3.4),
-                        Vec3::new(g.pos.x, 3.2, -3.4),
-                    ];
-                }
+                self.alight(false, r);
             }
             _ => {}
         }
@@ -480,7 +503,10 @@ impl Day {
             self.line_up();
         }
         if self.mode == Boarding::Boarding
-            && !self.people.iter().any(|g| g.place == Place::Boarding)
+            && !self
+                .people
+                .iter()
+                .any(|g| !g.second && g.place == Place::Boarding)
         {
             self.mode = Boarding::Close;
         }
@@ -594,6 +620,7 @@ pub fn operate(
 #[derive(Component)]
 pub struct Person(usize, bool);
 pub fn show_guests(
+    second: Res<crate::second::Second>,
     mut commands: Commands,
     day: Res<Day>,
     r: Res<Ride>,
@@ -621,7 +648,7 @@ pub fn show_guests(
             *visible = Visibility::Hidden;
             continue;
         };
-        if (r.front && !r.pedal && person.1 && g.seat < 2)
+        if (!g.second && r.front && !r.pedal && person.1 && g.seat < 2)
             || g.place == Place::Gone
             || (g.place == Place::Seated) != person.1
         {
@@ -630,7 +657,13 @@ pub fn show_guests(
         }
         *visible = Visibility::Visible;
         *xf = if person.1 {
-            let pose = t.pose(r.distance + car(g.seat, day.office.extra));
+            let pose = t.pose(
+                (if g.second {
+                    second.distance
+                } else {
+                    r.distance
+                }) + car(g.seat, day.office.extra),
+            );
             pose * Transform::from_xyz(if g.seat % 2 == 0 { -0.36 } else { 0.36 }, 0.84, 0.44)
         } else {
             Transform::from_translation(g.pos).with_rotation(Quat::from_rotation_y(g.yaw))
