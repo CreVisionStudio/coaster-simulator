@@ -47,6 +47,8 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(skip)]
+    pub buyers: usize,
     #[serde(default)]
     pub extra: bool,
     #[serde(default = "first_course")]
@@ -153,6 +155,7 @@ impl Day {
         self.office.staff.push(person);
     }
     pub fn sell(&mut self) {
+        self.office.buyers = 0;
         let (_, base, pop) = ITEMS[self.office.item];
         let skill = self.office.power(5);
         let lv = self.office.levels[6];
@@ -170,8 +173,12 @@ impl Day {
             .filter(|g| g.place == Place::Seated)
             .count()
         {
-            for (prob, price) in [(goods, self.office.goods), (photo, self.office.photo)] {
+            for (prob, price, picture) in [
+                (goods, self.office.goods, false),
+                (photo, self.office.photo, true),
+            ] {
                 if self.roll() < prob {
+                    self.office.buyers += usize::from(picture);
                     let income = (price as f32 * mult).round() as i32;
                     self.income += income;
                     self.coins += income;
@@ -316,7 +323,7 @@ impl Save {
         Ok(d)
     }
 }
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     let base = ["XDG_DATA_HOME", "APPDATA"]
         .into_iter()
         .find_map(std::env::var_os)

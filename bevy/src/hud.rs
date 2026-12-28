@@ -8,7 +8,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions},
 };
 #[derive(Resource)]
-pub struct Face(Handle<Font>);
+pub struct Face(pub Handle<Font>);
 #[derive(Component)]
 pub struct Status;
 pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {

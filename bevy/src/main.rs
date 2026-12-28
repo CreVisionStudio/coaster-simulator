@@ -4,6 +4,7 @@ mod lane;
 mod light;
 mod office;
 mod park;
+mod photo;
 mod ride;
 mod walk;
 use bevy::{
@@ -23,6 +24,7 @@ fn main() {
             brightness: 800.,
             ..default()
         })
+        .init_resource::<photo::Album>()
         .init_resource::<walk::Walker>()
         .init_resource::<ride::Track>()
         .init_resource::<ride::Ride>()
@@ -52,6 +54,7 @@ fn main() {
                 walk::walk,
                 ride::drive,
                 day::operate,
+                photo::update,
                 light::update,
                 ride::animate,
                 day::show_guests,
@@ -94,12 +97,13 @@ fn verify(mut commands: Commands, mut exit: MessageWriter<AppExit>, mut frame: L
         return;
     };
     *frame += 1;
-    if *frame == 5 {
+    let photo_check = std::env::var_os("CHECK_PHOTO").is_some();
+    if *frame == if photo_check { 10 } else { 5 } {
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
     }
-    if *frame == 12 {
+    if *frame == if photo_check { 16 } else { 12 } {
         exit.write(AppExit::Success);
     }
 }
@@ -127,6 +131,14 @@ fn check_view(
         walker.yaw = 2.85;
         walker.pitch = -0.35;
         day.selected = Some(0);
+        if std::env::var_os("CHECK_PHOTO").is_some() {
+            day.selected = None;
+            day.mode = day::Boarding::Moving;
+            day.people[0].place = day::Place::Seated;
+            day.office.buyers = 1;
+            r.dispatch();
+            r.distance = t.length * 0.514;
+        }
         day.office.extra = std::env::var_os("CHECK_EXTRA").is_some();
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_RIDE").is_some() {
