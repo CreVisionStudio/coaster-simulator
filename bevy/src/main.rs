@@ -1,3 +1,4 @@
+mod people;
 #[macro_use]
 mod locale;
 mod course;
@@ -91,7 +92,7 @@ fn main() {
                 (photo::update, sound::update, sound::persist).chain(),
                 light::update,
                 ride::animate,
-                day::show_guests,
+                people::update,
                 hud::status,
                 (hud::info, guide::update).chain(),
                 (hud::menu, touch::draw, locale::title).chain(),
@@ -137,6 +138,11 @@ fn verify(
     };
     *frame += 1;
     let photo_check = std::env::var_os("CHECK_PHOTO").is_some();
+    if *frame == 8 && std::env::var_os("CHECK_WALK").is_some() {
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(format!("{path}.later.png")));
+    }
     if *frame == if photo_check { 10 } else { 5 } {
         if std::env::var_os("CHECK_FLASH").is_some() {
             flash.intensity = photo::Pulse::default().fire();
@@ -257,6 +263,35 @@ fn check_view(
         walker.yaw = 2.85;
         walker.pitch = -0.35;
         day.selected = Some(0);
+        if std::env::var_os("CHECK_WALK").is_some() {
+            day.office.tutorial_done = true;
+            day.office.staff.push(office::Employee {
+                name: "A".into(),
+                stars: 1,
+                post: 3,
+            });
+            day.assign(0);
+            walker.pos = Vec3::new(-5., 3.2, 5.5);
+            walker.yaw = 1.77;
+            walker.pitch = -0.17;
+        }
+        if std::env::var_os("CHECK_BOARDING").is_some() {
+            day.selected = None;
+            day.office.tutorial_done = true;
+            day.mode = day::Boarding::Boarding;
+            r.gate = 1.;
+            r.gate_target = 1.;
+            for (i, g) in day.people.iter_mut().take(6).enumerate() {
+                g.seat = i;
+                g.place = day::Place::Seated;
+            }
+            day.selected = Some(day.people[6].group);
+            day.assign(3);
+            day.selected = None;
+            walker.pos = Vec3::new(4., 3.2, 5.);
+            walker.yaw = 0.66;
+            walker.pitch = -0.15;
+        }
         if std::env::var_os("CHECK_PHOTO").is_some() {
             day.selected = None;
             day.mode = day::Boarding::Moving;

@@ -7,27 +7,27 @@ use bevy::{
 };
 use std::{collections::HashMap, fs};
 
-struct Reader<'a>(&'a [u8]);
+pub(crate) struct Reader<'a>(pub(crate) &'a [u8]);
 
 impl<'a> Reader<'a> {
-    fn bytes(&mut self, n: usize) -> &'a [u8] {
+    pub(crate) fn bytes(&mut self, n: usize) -> &'a [u8] {
         let (data, next) = self.0.split_at(n);
         self.0 = next;
         data
     }
-    fn int(&mut self) -> u32 {
+    pub(crate) fn int(&mut self) -> u32 {
         u32::from_le_bytes(self.bytes(4).try_into().unwrap())
     }
     fn float(&mut self) -> f32 {
         f32::from_bits(self.int())
     }
-    fn vector<const N: usize>(&mut self) -> [f32; N] {
+    pub(crate) fn vector<const N: usize>(&mut self) -> [f32; N] {
         std::array::from_fn(|_| self.float())
     }
-    fn vectors<const N: usize>(&mut self, n: usize) -> Vec<[f32; N]> {
+    pub(crate) fn vectors<const N: usize>(&mut self, n: usize) -> Vec<[f32; N]> {
         (0..n).map(|_| self.vector()).collect()
     }
-    fn texture(&mut self) -> Image {
+    pub(crate) fn texture(&mut self) -> Image {
         let width = self.int();
         let height = self.int();
         let levels = self.int();
@@ -81,8 +81,6 @@ impl<'a> Reader<'a> {
 
 #[derive(Component)]
 pub struct Part(pub usize);
-#[derive(Resource, Default)]
-pub struct Guests(pub Vec<Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>);
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -177,7 +175,6 @@ pub fn load(
     let mut textures = vec![None];
     let mut cache = HashMap::new();
     let mut count = 0;
-    let mut guests = Guests(vec![vec![]; 12]);
     let mut library = crate::decor::Library::default();
     loop {
         match src.int() {
@@ -208,7 +205,7 @@ pub fn load(
                     continue;
                 }
                 if part >= 100 {
-                    guests.0[part - 100].push((meshes.add(src.mesh()), mat.clone()));
+                    let _ = src.mesh();
                     continue;
                 }
                 let mut entity =
@@ -237,9 +234,6 @@ pub fn load(
         }
     }
     assert!(count > 0 && src.0.is_empty());
-    if matches!(layer, Layer::Park) {
-        commands.insert_resource(guests);
-    }
     if matches!(layer, Layer::Decor) {
         commands.insert_resource(library);
     }

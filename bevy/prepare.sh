@@ -19,4 +19,5 @@ mkdir -p data
 cp -r "$work/sound" data/
 cp "$work"/{temple.txt,speed[1-5].txt,track[1-5].txt,parts.txt,park.bin,park[1-7].bin} data/
 cp ../font.otf data/
+python3 tools/people.py
 echo "Assets ready. Temporary files: $work"

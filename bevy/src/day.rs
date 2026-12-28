@@ -46,10 +46,17 @@ pub struct Guest {
     patience: f32,
     route: Vec<Vec3>,
 }
-fn car(seat: usize, extra: bool) -> f32 {
+pub(crate) fn car(seat: usize, extra: bool) -> f32 {
     OFFSETS[seat / 2 + usize::from(!extra)]
 }
 impl Guest {
+    pub(crate) fn walking(&self) -> bool {
+        if self.place == Place::Waiting {
+            self.lane.moving()
+        } else {
+            !self.route.is_empty()
+        }
+    }
     pub fn board(&mut self, extra: bool) {
         self.place = Place::Boarding;
         self.route
@@ -702,78 +709,6 @@ pub fn operate(
     day.tick(time.delta_secs(), &mut r);
 }
 
-#[derive(Component)]
-pub struct Person(usize, bool);
-pub fn show_guests(
-    site: Res<crate::temple::Temple>,
-    second: Res<crate::second::Second>,
-    mut commands: Commands,
-    day: Res<Day>,
-    r: Res<Ride>,
-    t: Res<Track>,
-    models: Res<crate::park::Guests>,
-    mut people: Query<(&Person, &mut Transform, &mut Visibility)>,
-    mut created: Local<usize>,
-) {
-    while *created < day.visitors() {
-        let i = *created;
-        for seated in [false, true] {
-            for (mesh, material) in &models.0[i % 6 * 2 + seated as usize] {
-                commands.spawn((
-                    Person(i, seated),
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(material.clone()),
-                    Visibility::Hidden,
-                ));
-            }
-        }
-        *created += 1;
-    }
-    for (person, mut xf, mut visible) in &mut people {
-        let other = person.0 >= day.people.len();
-        let guest = if other {
-            day.annex
-                .as_ref()
-                .and_then(|a| a.people.get(person.0 - day.people.len()))
-        } else {
-            day.people.get(person.0)
-        };
-        let Some(g) = guest else {
-            *visible = Visibility::Hidden;
-            continue;
-        };
-        if (!other && !g.second && r.front && !r.pedal && person.1 && g.seat < 2)
-            || g.place == Place::Gone
-            || (g.place == Place::Seated) != person.1
-        {
-            *visible = Visibility::Hidden;
-            continue;
-        }
-        *visible = Visibility::Visible;
-        *xf = if person.1 {
-            let pose = if other {
-                site.track
-                    .as_ref()
-                    .unwrap()
-                    .pose(site.ride.distance + car(g.seat, true))
-            } else {
-                t.pose(
-                    (if g.second {
-                        second.distance
-                    } else {
-                        r.distance
-                    }) + car(g.seat, day.office.extra),
-                )
-            };
-            pose * Transform::from_xyz(if g.seat % 2 == 0 { -0.36 } else { 0.36 }, 0.84, 0.44)
-        } else {
-            Transform::from_translation(g.pos).with_rotation(Quat::from_rotation_y(g.yaw))
-        };
-        if other {
-            xf.translation += crate::temple::OFFSET;
-        }
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;

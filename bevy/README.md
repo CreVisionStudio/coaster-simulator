@@ -33,7 +33,7 @@ PC版では走行距離が全長の52%を超えたときの画面をライド写
 
 tools/startup.py は専用の 1280×720 X11 画面で使用します。引数は実行ファイルと PNG 出力先です。プロセス起動から背景と上部表示と右側パネルの検出までを測ります。入力可能になる時刻や FPS は測っていません。別の [静的比較](../benchmark/) と直接比較できません。
 
-元版との差分には、簡易人物モデル、最大辺 512 px のテクスチャ、下降部の石門の高さと位置、先頭視点での先頭車と乗客の非表示、簡略化した天候、接客・経営と UI があります。骨格アニメーションなどは未移植です。
+元版との差分には、最大辺 512 px のテクスチャ、下降部の石門の高さと位置、先頭視点での先頭車と乗客の非表示、簡略化した天候、接客・経営と UI があります。季節の小物、プレイヤーの全身表示、車体の塗装などは未移植です。
 
 ## 自作コース
 
@@ -74,3 +74,7 @@ tools/startup.py は専用の 1280×720 X11 画面で使用します。引数は
 開園前または管理画面の「音量・言語設定」から English / 日本語 を切り替えます。言語選択は音量と合わせて保存します。3D 看板や人名には日本語が残ります。
 
 Choose English under 音量・言語設定 before opening or in park management. Launch with --lang=en or --lang=ja to override the saved language. Use T for the test run, Space to pedal, WASD to walk and Enter to open. Press E to guide groups and check bars. Tab opens park information.
+
+## 乗客とスタッフ
+
+同梱の Microsoft Rocketbox（MIT）の乗客28体とスタッフ2体を tools/people.py で変換し、Bevy の SkinnedMesh で表示します。待機・歩行・着席の動作を状況に合わせて切り替えます。手振り・会話のクリップは変換のみです。人物ごとの服装・身長や元版の全アクセサリーは再現していません。待ち列の画面確認には COASTER_SHOT と CHECK_QUEUE=1、乗車場はさらに CHECK_BOARDING=1 を指定します。

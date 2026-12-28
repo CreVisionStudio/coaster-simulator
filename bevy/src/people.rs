@@ -1,0 +1,418 @@
+//! Shared Rocketbox skins with local-space motion and the original 18m animation LOD.
+use crate::{
+    day::{Day, Place, car},
+    park::Reader,
+    ride::{Ride, Track},
+    second::Second,
+    temple::{OFFSET, Temple},
+};
+use bevy::{
+    mesh::{
+        Indices, VertexAttributeValues,
+        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    },
+    prelude::*,
+    render::render_resource::PrimitiveTopology,
+};
+use std::{collections::HashMap, fs};
+
+struct Motion {
+    parents: Vec<usize>,
+    clips: Vec<Vec<Transform>>,
+}
+impl Motion {
+    fn load(sex: usize) -> Self {
+        let name = ["female", "male"][sex];
+        let data = fs::read(format!("data/people/{name}.pose"))
+            .expect("Run prepare.sh to pack Rocketbox models");
+        let mut src = Reader(&data);
+        let n = src.int() as usize;
+        let parents = (0..n).map(|_| src.int() as usize).collect();
+        let clips = (0..5)
+            .map(|_| {
+                let count = src.int() as usize * n;
+                (0..count)
+                    .map(|_| {
+                        Transform::from_translation(src.vector::<3>().into())
+                            .with_rotation(Quat::from_array(src.vector()).normalize())
+                    })
+                    .collect()
+            })
+            .collect();
+        assert!(src.0.is_empty());
+        Self { parents, clips }
+    }
+    fn sample(&self, clip: usize, elapsed: f32, bone: usize) -> Transform {
+        let frames = &self.clips[clip];
+        let n = self.parents.len();
+        let at = elapsed * 24.;
+        let i = (at as usize * n + bone) % frames.len();
+        blend(frames[i], frames[(i + n) % frames.len()], at.fract())
+    }
+}
+fn blend(a: Transform, b: Transform, t: f32) -> Transform {
+    Transform::from_translation(a.translation.lerp(b.translation, t))
+        .with_rotation(a.rotation.slerp(b.rotation, t))
+}
+struct Model {
+    sex: usize,
+    bones: Vec<usize>,
+    inverse: Handle<SkinnedMeshInverseBindposes>,
+    parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+}
+impl Model {
+    fn load(
+        index: usize,
+        meshes: &mut Assets<Mesh>,
+        mats: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+        binds: &mut Assets<SkinnedMeshInverseBindposes>,
+    ) -> Self {
+        let data =
+            fs::read(format!("data/people/{index}.skin")).expect("Run prepare.sh for guest models");
+        let mut src = Reader(&data);
+        let sex = src.int() as usize;
+        let n = src.int() as usize;
+        let count = src.int();
+        let bones = (0..n).map(|_| src.int() as usize).collect();
+        let matrices: Vec<_> = (0..n)
+            .map(|_| Mat4::from_cols_array(&src.vector()))
+            .collect();
+        let inverse = binds.add(SkinnedMeshInverseBindposes::from(matrices));
+        let mut parts = vec![];
+        for _ in 0..count {
+            let n = src.int() as usize;
+            let k = src.int();
+            let mask = src.int() != 0;
+            let mat = mats.add(StandardMaterial {
+                base_color_texture: Some(images.add(src.texture())),
+                alpha_mode: if mask {
+                    AlphaMode::Mask(0.42)
+                } else {
+                    AlphaMode::Opaque
+                },
+                cull_mode: None,
+                perceptual_roughness: 0.78,
+                ..default()
+            });
+            let mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
+                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, src.vectors::<3>(n))
+                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, src.vectors::<3>(n))
+                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, src.vectors::<2>(n))
+                .with_inserted_attribute(
+                    Mesh::ATTRIBUTE_JOINT_INDEX,
+                    VertexAttributeValues::Uint16x4(
+                        (0..n)
+                            .map(|_| {
+                                std::array::from_fn(|_| {
+                                    u16::from_le_bytes(src.bytes(2).try_into().unwrap())
+                                })
+                            })
+                            .collect(),
+                    ),
+                )
+                .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, src.vectors::<4>(n))
+                .with_inserted_indices(Indices::U32((0..k).map(|_| src.int()).collect()));
+            parts.push((meshes.add(mesh), mat));
+        }
+        assert!(src.0.is_empty());
+        Self {
+            sex,
+            bones,
+            inverse,
+            parts,
+        }
+    }
+}
+struct Actor {
+    root: Entity,
+    joints: Vec<Entity>,
+    clip: usize,
+    elapsed: f32,
+    wait: f32,
+    transition: f32,
+    seen: bool,
+    model: usize,
+}
+impl Actor {
+    fn spawn(
+        cmd: &mut Commands,
+        model: &Model,
+        motion: &Motion,
+        id: usize,
+        xf: Transform,
+        clip: usize,
+        elapsed: f32,
+    ) -> Self {
+        let root = cmd.spawn((xf, Visibility::Visible)).id();
+        let mut joints = vec![root; motion.parents.len()];
+        for i in (0..joints.len()).rev() {
+            let parent = joints.get(motion.parents[i]).copied().unwrap_or(root);
+            joints[i] = cmd
+                .spawn((ChildOf(parent), motion.sample(clip, elapsed, i)))
+                .id();
+        }
+        let skin = SkinnedMesh {
+            inverse_bindposes: model.inverse.clone(),
+            joints: model.bones.iter().map(|&i| joints[i]).collect(),
+        };
+        for (mesh, mat) in &model.parts {
+            cmd.spawn((
+                ChildOf(root),
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(mat.clone()),
+                skin.clone(),
+            ));
+        }
+        Self {
+            root,
+            joints,
+            clip,
+            elapsed,
+            wait: 0.,
+            transition: 0.,
+            seen: true,
+            model: id,
+        }
+    }
+    fn pose(
+        &mut self,
+        motion: &Motion,
+        transforms: &mut Query<&mut Transform, Without<Camera3d>>,
+        xf: Transform,
+        clip: usize,
+        dt: f32,
+        far: bool,
+    ) {
+        self.seen = true;
+        if self.clip != clip {
+            self.clip = clip;
+            self.elapsed = 0.;
+            self.transition = 0.18;
+            self.wait = 0.;
+        }
+        if let Ok(mut root) = transforms.get_mut(self.root) {
+            root.set_if_neq(xf);
+        }
+        self.elapsed += dt * if clip == 1 { 1.15 } else { 1. };
+        self.wait += dt;
+        if (far || clip == 0) && self.wait < 0.1 && self.transition <= 0. {
+            return;
+        }
+        let weight = if self.transition > 0. {
+            (self.wait / self.transition).min(1.)
+        } else {
+            1.
+        };
+        self.transition -= self.wait;
+        self.wait = 0.;
+        for (i, &joint) in self.joints.iter().enumerate() {
+            let mut bone = transforms.get_mut(joint).unwrap();
+            let sampled = motion.sample(clip, self.elapsed, i);
+            let next = if weight < 1. {
+                blend(*bone, sampled, weight)
+            } else {
+                sampled
+            };
+            bone.set_if_neq(next);
+        }
+    }
+}
+#[derive(Default)]
+pub struct Cast {
+    models: HashMap<usize, Model>,
+    motions: HashMap<usize, Motion>,
+    actors: HashMap<(usize, usize), Actor>,
+}
+fn staff(post: usize, n: usize, t: f32) -> Transform {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (x, y, z, a) = [
+        (-6.2, 3.2, 8.25, PI),
+        (5.05, 3.2, 4.15, PI),
+        (10.6, 0., 17., 0.7),
+        (-9.85, 3.2, 4.35, PI),
+        (-8.2, 0., 10.9, 0.45),
+        (-13.55, 0., 13.15, FRAC_PI_2),
+        (11.2, 3.2, 5.95, -FRAC_PI_2),
+    ][post];
+    Transform::from_translation(
+        Vec3::new(x, y + (1.6 * t).sin().abs() * 0.02, z)
+            + Vec3::new(a.cos(), 0., -a.sin()) * n as f32 * 0.9,
+    )
+    .with_rotation(Quat::from_rotation_y(a + (0.45 * t).sin() * 0.14))
+}
+pub fn update(
+    mut cmd: Commands,
+    day: Res<Day>,
+    site: Res<Temple>,
+    r: Res<Ride>,
+    track: Res<Track>,
+    second: Res<Second>,
+    time: Res<Time>,
+    cam: Single<&Transform, With<Camera3d>>,
+    mut transforms: Query<&mut Transform, Without<Camera3d>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut cast: Local<Cast>,
+) {
+    let Cast {
+        models,
+        motions,
+        actors,
+    } = &mut *cast;
+    for a in actors.values_mut() {
+        a.seen = false;
+    }
+    let mut show = |slot, i, id, xf: Transform, clip| {
+        let model = models
+            .entry(id)
+            .or_insert_with(|| Model::load(id, &mut meshes, &mut mats, &mut images, &mut binds));
+        let motion = motions
+            .entry(model.sex)
+            .or_insert_with(|| Motion::load(model.sex));
+        let key = (slot, i);
+        if let Some(a) = actors.get_mut(&key) {
+            if a.model == id {
+                a.pose(
+                    motion,
+                    &mut transforms,
+                    xf,
+                    clip,
+                    time.delta_secs(),
+                    xf.translation.distance_squared(cam.translation) > 324.,
+                );
+                return;
+            }
+            cmd.entity(a.root).despawn();
+        }
+        actors.insert(
+            key,
+            Actor::spawn(
+                &mut cmd,
+                model,
+                motion,
+                id,
+                xf,
+                clip,
+                (i as f32 * 0.431) % 1.5,
+            ),
+        );
+    };
+    for (slot, d) in std::iter::once(&*day)
+        .chain(day.annex.as_deref())
+        .enumerate()
+    {
+        let other = slot == 1;
+        for (i, g) in d.people.iter().enumerate() {
+            let seated = g.place == Place::Seated;
+            if g.place == Place::Gone
+                || (!other && !g.second && r.front && !r.pedal && seated && g.seat < 2)
+            {
+                continue;
+            }
+            let (mut xf, clip) = if seated {
+                let pose = if other {
+                    let Some(t) = &site.track else { continue };
+                    t.pose(site.ride.distance + car(g.seat, true))
+                } else {
+                    track.pose(
+                        if g.second {
+                            second.distance
+                        } else {
+                            r.distance
+                        } + car(g.seat, d.office.extra),
+                    )
+                };
+                (
+                    pose * Transform::from_xyz(
+                        if g.seat % 2 == 0 { -0.36 } else { 0.36 },
+                        0.50,
+                        0.44,
+                    )
+                    .with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+                    2,
+                )
+            } else {
+                (
+                    Transform::from_translation(g.pos).with_rotation(Quat::from_rotation_y(g.yaw)),
+                    usize::from(g.walking()),
+                )
+            };
+            if other {
+                xf.translation += OFFSET
+            }
+            show(slot, i, (i * 13 + slot * 3) % 28, xf, clip)
+        }
+    }
+    let mut posts = [0; 7];
+    for (i, e) in day.office.staff.iter().enumerate() {
+        let xf = staff(e.post, posts[e.post], time.elapsed_secs() + i as f32 * 1.37);
+        posts[e.post] += 1;
+        show(2, i, 28 + i % 2, xf, 0);
+    }
+    actors.retain(|_, a| {
+        if !a.seen {
+            cmd.entity(a.root).despawn();
+        }
+        a.seen
+    });
+}
+#[test]
+fn skins_and_animation_are_compatible() {
+    let motions = [Motion::load(0), Motion::load(1)];
+    for m in &motions {
+        for (i, p) in m.parents.iter().enumerate() {
+            assert!(i < *p && *p <= m.parents.len())
+        }
+        for (i, clip) in m.clips.iter().enumerate() {
+            assert!(
+                clip.iter()
+                    .all(|xf| xf.translation.is_finite() && xf.rotation.is_normalized())
+            );
+            assert!(m.sample(i, 100., 0).rotation.is_normalized());
+        }
+    }
+    for i in 0..30 {
+        let model = Model::load(
+            i,
+            &mut default(),
+            &mut default(),
+            &mut default(),
+            &mut default(),
+        );
+        assert!(
+            model
+                .bones
+                .iter()
+                .all(|&j| j < motions[model.sex].parents.len())
+        );
+        assert!(!model.parts.is_empty());
+    }
+}
+
+#[test]
+fn walking_uses_game_motion_without_root_drift() {
+    for sex in 0..2 {
+        let motion = Motion::load(sex);
+        let stride = &motion.clips[1];
+        let n = motion.parents.len();
+        let hip = motion.parents.iter().position(|&p| p == n - 1).unwrap();
+        assert!(
+            stride
+                .chunks_exact(n)
+                .all(|pose| pose[hip].translation.z.abs() < 1e-5)
+        );
+        assert!((0..n).any(|bone| {
+            motion
+                .sample(1, 0., bone)
+                .rotation
+                .angle_between(motion.sample(1, 0.5, bone).rotation)
+                > 0.3
+        }));
+        assert!(
+            motion.sample(2, 0., hip).translation.y < motion.sample(0, 0., hip).translation.y - 0.2
+        );
+    }
+}

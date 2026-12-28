@@ -40,6 +40,9 @@ pub struct Lane {
 }
 
 impl Lane {
+    pub fn moving(&self) -> bool {
+        self.distance < self.target
+    }
     fn path(&self) -> &'static [Vec3] {
         if self.fast { FASTPASS_PATH } else { QUEUE_PATH }
     }
@@ -101,9 +104,11 @@ fn priority_holds_normal_lane_until_merge() {
     let mut lane = Lane::default();
     lane.set(false, 0, 0., true, false);
     lane.advance(1.);
+    assert!(lane.moving());
     assert_eq!(lane.distance, 1.45);
     lane.advance(50.);
     assert_eq!(lane.distance, 55.4);
+    assert!(!lane.moving());
     lane.set(false, 0, 0., false, false);
     lane.advance(10.);
     assert!(lane.distance > 55.4);
