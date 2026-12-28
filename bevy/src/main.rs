@@ -1,0 +1,78 @@
+mod park;
+mod walk;
+use bevy::{
+    core_pipeline::tonemapping::Tonemapping,
+    prelude::*,
+    render::{
+        RenderPlugin,
+        view::screenshot::{Screenshot, save_to_disk},
+    },
+    window::{PresentMode, WindowResolution},
+};
+fn main() {
+    App::new()
+        .insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
+        .insert_resource(GlobalAmbientLight {
+            color: Color::srgb(0.88, 0.93, 1.),
+            brightness: 800.,
+            ..default()
+        })
+        .init_resource::<walk::Walker>()
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "遺跡探検トロッコ".into(),
+                        resolution: WindowResolution::new(1280, 720),
+                        present_mode: PresentMode::AutoNoVsync,
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .set(RenderPlugin {
+                    synchronous_pipeline_compilation: true,
+                    ..default()
+                }),
+        )
+        .add_systems(Startup, (park::setup, scene))
+        .add_systems(Update, walk::walk)
+        .add_systems(Last, verify)
+        .run();
+}
+fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
+    commands.spawn((
+        Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection {
+            fov: 72f32.to_radians(),
+            near: 0.05,
+            far: 700.,
+            ..default()
+        }),
+        Tonemapping::ReinhardLuminance,
+        Msaa::Off,
+        walker.view(),
+    ));
+    commands.spawn((
+        DirectionalLight {
+            color: Color::srgb(1., 0.9, 0.77),
+            illuminance: 13500.,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_xyz(-24., 35., 13.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+}
+fn verify(mut commands: Commands, mut exit: MessageWriter<AppExit>, mut frame: Local<u32>) {
+    let Ok(path) = std::env::var("COASTER_SHOT") else {
+        return;
+    };
+    *frame += 1;
+    if *frame == 5 {
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+    if *frame == 12 {
+        exit.write(AppExit::Success);
+    }
+}

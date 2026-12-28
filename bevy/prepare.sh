@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+export BAKE_DIR="$work"
+godot --version | grep '^4\.8\.stable'
+(cd .. && cp -a assets third_party *.gd *.uid *.tscn *.png* *.otf* project.godot "$work/")
+cp tools/*.gd "$work/"
+python3 tools/adapt.py "$work"
+sed 's/profile.gd/bake.gd/' ../benchmark/profile.tscn >"$work/bake.tscn"
+sed -i 's@res://main.tscn@res://bake.tscn@' "$work/project.godot"
+export XDG_DATA_HOME="$work/user"
+godot --headless --path "$work" --editor --import --quit
+godot --headless --path "$work" --fixed-fps 60 -- --quality=high | tee "$work/bake.log"
+grep -q '^BAKED ' "$work/bake.log"
+python3 tools/pack.py "$work"
+mkdir -p data
+cp "$work"/{track.txt,parts.txt,park.bin} data/
+cp ../font.otf data/
+echo "Assets ready. Temporary files: $work"
