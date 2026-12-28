@@ -8,6 +8,12 @@ use crate::{
 use bevy::prelude::*;
 #[derive(Clone, Copy)]
 pub enum Edit {
+    Mode,
+    Panel(Option<usize>),
+    Append(usize),
+    Undo,
+    Clear,
+    Preset(usize),
     Catalogue(Option<usize>),
     Place(usize),
     Delete(usize),
@@ -33,6 +39,9 @@ pub struct Trial {
     passed: bool,
 }
 pub struct Editor {
+    parts: Vec<usize>,
+    assembly: bool,
+    panel: Option<usize>,
     page: Option<usize>,
     pub temple: bool,
     pub plan: Plan,
@@ -75,6 +84,9 @@ impl Day {
                 return;
             }
             self.editor = Some(Editor {
+                parts: vec![],
+                assembly: false,
+                panel: None,
                 page: None,
                 temple,
                 plan,
@@ -92,6 +104,49 @@ impl Day {
         let i = e.selected;
         let pts = &mut e.plan.pts;
         match op {
+            Edit::Mode => {
+                e.assembly = !e.assembly;
+                e.drag = false;
+                if e.assembly {
+                    if e.parts.is_empty() {
+                        e.parts = crate::parts::START.to_vec()
+                    }
+                    e.plan = crate::parts::compose(&e.parts, e.plan.steel);
+                    e.selected = 0;
+                }
+            }
+            Edit::Panel(p) => {
+                e.panel = p;
+                return;
+            }
+            Edit::Preset(id) => {
+                e.plan = crate::parts::preset(id, e.plan.steel);
+                e.panel = None;
+                e.selected = 0;
+            }
+            Edit::Clear | Edit::Undo | Edit::Append(_) if e.assembly => {
+                if let Edit::Append(id) = op {
+                    if id >= 14
+                        || e.parts.len() >= 18
+                        || crate::parts::feature(id).is_some_and(|n| {
+                            let x = &crate::elements::DEFS[n];
+                            x.level > level || x.steel && !e.plan.steel
+                        })
+                    {
+                        return;
+                    }
+                    e.parts.push(id);
+                } else {
+                    if matches!(op, Edit::Clear) {
+                        e.parts.clear();
+                    } else {
+                        e.parts.pop();
+                    }
+                }
+                e.plan = crate::parts::compose(&e.parts, e.plan.steel);
+                e.selected = e.plan.pts.len().saturating_sub(5);
+            }
+
             Edit::Catalogue(p) => {
                 e.page = p;
                 return;
@@ -261,16 +316,66 @@ impl Editor {
         let i = self.selected;
         let p = self.plan.pts[i];
         let mut row = |label: String, op: Option<Edit>| rows.push((label, op.map(Action::Edit)));
+        if let Some(page) = self.panel {
+            if self.assembly {
+                row(format!("パーツ追加　{} / 18", self.parts.len()), None);
+                for (id, name) in crate::parts::NAMES
+                    .iter()
+                    .enumerate()
+                    .skip(page * 7)
+                    .take(7)
+                {
+                    let lock = crate::parts::feature(id)
+                        .map(|n| &crate::elements::DEFS[n])
+                        .map_or(String::new(), |x| {
+                            if x.level > level {
+                                format!("Lv{}", x.level)
+                            } else if x.steel && !self.plan.steel {
+                                "鋼鉄専用".into()
+                            } else {
+                                String::new()
+                            }
+                        });
+                    row(
+                        format!("{name}　{lock}"),
+                        (lock.is_empty() && self.parts.len() < 18).then_some(Edit::Append(id)),
+                    );
+                }
+                row(
+                    format!("次のページ　{}/2", page + 1),
+                    Some(Edit::Panel(Some(1 - page))),
+                );
+                row(
+                    "1つ戻す".into(),
+                    (!self.parts.is_empty()).then_some(Edit::Undo),
+                );
+                row(
+                    "最初から".into(),
+                    (!self.parts.is_empty()).then_some(Edit::Clear),
+                );
+            } else {
+                row("プリセット".into(), None);
+                for (id, name) in ["丘", "カーブ", "ドロップ"].iter().enumerate() {
+                    row(name.to_string(), Some(Edit::Preset(id)))
+                }
+            }
+            row("編集に戻る".into(), Some(Edit::Panel(None)));
+            return rows;
+        }
         if let Some(page) = self.page {
             let defs = crate::elements::DEFS;
             row(
-                format!("ギミック　区間 {}　合計 {}/8", i, self.plan.features.len()),
+                format!(
+                    "ギミック　点 {}　合計 {}/8",
+                    i + 1,
+                    self.plan.features.len()
+                ),
                 None,
             );
             if page == 4 {
                 for (n, x) in self.plan.features.iter().enumerate() {
                     row(
-                        format!("区間 {}　{}を外す", x.seg, defs[x.id].name),
+                        format!("点 {}　{}を外す", x.seg + 1, defs[x.id].name),
                         Some(Edit::Delete(n)),
                     )
                 }
@@ -320,28 +425,56 @@ impl Editor {
             Some(Edit::Catalogue(Some(0))),
         );
         row(
-            if self.temple {
-                "神殿トロッコ　点をドラッグ"
-            } else {
-                "自作コース　点をドラッグ"
-            }
-            .into(),
-            None,
+            format!(
+                "{}　{}",
+                if self.temple {
+                    "神殿トロッコ"
+                } else {
+                    "自作コース"
+                },
+                if self.assembly {
+                    "点編集へ"
+                } else {
+                    "パーツ式へ"
+                }
+            ),
+            Some(Edit::Mode),
         );
-        row(
-            format!("点 {}/{}　高さ {:.1} m", i + 1, self.plan.pts.len(), p[1]),
-            None,
-        );
-        row("高さ ＋0.5 m".into(), Some(Edit::Height(0.5)));
-        row("高さ −0.5 m".into(), Some(Edit::Height(-0.5)));
-        row(
-            "選択点の後に追加".into(),
-            (self.plan.pts.len() < 24).then_some(Edit::Insert),
-        );
-        row(
-            "選択点を削除".into(),
-            (i > 3 && self.plan.pts.len() > 8).then_some(Edit::Remove),
-        );
+        if self.assembly {
+            row(
+                format!("パーツを追加　{} / 18", self.parts.len()),
+                Some(Edit::Panel(Some(0))),
+            );
+            row(
+                format!(
+                    "最後のパーツ　{}",
+                    self.parts
+                        .last()
+                        .map_or("なし", |i| crate::parts::NAMES[*i])
+                ),
+                None,
+            );
+            row(
+                "1つ戻す".into(),
+                (!self.parts.is_empty()).then_some(Edit::Undo),
+            );
+        } else {
+            row("プリセット".into(), Some(Edit::Panel(Some(0))));
+            row(
+                format!("点 {}/{}　高さ {:.1} m", i + 1, self.plan.pts.len(), p[1]),
+                None,
+            );
+            row("高さ ＋0.5 m".into(), Some(Edit::Height(0.5)));
+            row("高さ −0.5 m".into(), Some(Edit::Height(-0.5)));
+            row(
+                "選択点の後に追加".into(),
+                (self.plan.pts.len() < 24).then_some(Edit::Insert),
+            );
+            row(
+                "選択点を削除".into(),
+                (i > 3 && self.plan.pts.len() > 8).then_some(Edit::Remove),
+            );
+        }
         row(
             format!(
                 "素材変更　{}",
@@ -362,7 +495,13 @@ impl Editor {
             None,
         );
         let mut pass = false;
-        let status = if !self.plan.valid() {
+        let status = if !(8..=24).contains(&self.plan.pts.len()) {
+            "点は8〜24個にしてください".into()
+        } else if self.plan.features.iter().any(|x| x.seg == 0) {
+            "最初の点には配置できません".into()
+        } else if self.plan.features.len() > 8 {
+            "ギミックは8個までです".into()
+        } else if !self.plan.valid() {
             "高さ上限または点の間隔を確認".into()
         } else if let Some(t) = &self.trial {
             pass = t.passed;
@@ -449,7 +588,7 @@ pub fn update(
                     if dist < best {
                         best = dist;
                         e.selected = i;
-                        e.drag = true
+                        e.drag = !e.assembly
                     }
                 }
             }
@@ -634,4 +773,26 @@ fn placement_limits_and_reindex() {
     d.editor.as_mut().unwrap().selected = 5;
     d.edit(Edit::Remove);
     assert!(d.editor.unwrap().plan.features.is_empty());
+}
+
+#[test]
+fn undo_and_switch_modes() {
+    let mut d = Day::default();
+    d.phase = Phase::Management;
+    d.add_rep(1100., false);
+    d.edit(Edit::Open);
+    d.edit(Edit::Mode);
+    let base = d.editor.as_ref().unwrap().plan.clone();
+    d.edit(Edit::Append(0));
+    assert_ne!(d.editor.as_ref().unwrap().plan, base);
+    d.edit(Edit::Undo);
+    d.edit(Edit::Mode);
+    assert_eq!(d.editor.as_ref().unwrap().plan, base);
+    d.edit(Edit::Mode);
+    for _ in 0..22 {
+        d.edit(Edit::Append(0));
+    }
+    assert_eq!(d.editor.as_ref().unwrap().parts.len(), 18);
+    d.edit(Edit::Clear);
+    assert!(d.editor.unwrap().parts.is_empty());
 }

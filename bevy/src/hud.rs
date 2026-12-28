@@ -545,7 +545,7 @@ pub fn menu(
                 top: px(68),
                 width: px(400),
                 padding: UiRect::all(px(20)),
-                row_gap: px(6),
+                row_gap: px(if d.editor.is_some() { 4 } else { 6 }),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
@@ -555,7 +555,7 @@ pub fn menu(
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let mut item = parent.spawn((
                     Node {
-                        min_height: px(37),
+                        min_height: px(if d.editor.is_some() { 34 } else { 37 }),
                         align_items: AlignItems::Center,
                         justify_content: if action.is_some() {
                             JustifyContent::Center

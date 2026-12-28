@@ -7,6 +7,7 @@ mod lane;
 mod light;
 mod office;
 mod park;
+mod parts;
 mod photo;
 mod ride;
 mod second;
@@ -159,6 +160,10 @@ fn check_view(
         day.coins = 300000;
         day.add_rep(1100., false);
         day.edit(editor::Edit::Open);
+        if std::env::var_os("CHECK_PARTS").is_some() {
+            day.edit(editor::Edit::Mode);
+            day.edit(editor::Edit::Panel(Some(1)));
+        }
         if std::env::var_os("CHECK_LOOP").is_some() {
             editor::check_loop(&mut day);
         }

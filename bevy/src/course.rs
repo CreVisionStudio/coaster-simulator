@@ -76,7 +76,7 @@ impl Plan {
             && self.pts.iter().all(|&[x, y, z]| {
                 x.abs() <= 32.
                     && (-40.0..=0.).contains(&z)
-                    && (3.19..=if self.steel { 22. } else { 14. }).contains(&y)
+                    && (1.59..=if self.steel { 22. } else { 14. }).contains(&y)
             })
             && self
                 .pts
