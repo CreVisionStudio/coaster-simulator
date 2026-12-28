@@ -127,6 +127,7 @@ fn check_view(
         walker.yaw = 2.85;
         walker.pitch = -0.35;
         day.selected = Some(0);
+        day.office.extra = std::env::var_os("CHECK_EXTRA").is_some();
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_RIDE").is_some() {
         r.dispatch();

@@ -32,7 +32,9 @@ enum Joint {
     Park,
     Car(usize),
     Bar(usize, Vec3),
-    Gate(f32, Vec3),
+    Gate(f32, Vec3, bool),
+    Layout(bool),
+    Motor,
 }
 impl Default for Track {
     fn default() -> Self {
@@ -88,7 +90,9 @@ impl Track {
             parts.push(match row[0] {
                 "car" => Joint::Car(f(2) as usize),
                 "bar" => Joint::Bar(f(2) as usize, point(4)),
-                "gate" => Joint::Gate(f(3), point(4)),
+                "gate" => Joint::Gate(f(3), point(4), f(2) > 0.),
+                "layout" => Joint::Layout(f(2) > 0.),
+                "motor" => Joint::Motor,
                 _ => panic!("unknown joint"),
             });
         }
@@ -298,8 +302,9 @@ pub fn drive(
     if ride.pedal {
         **cam = Transform::from_xyz(7.4, 4.85, 5.6).looking_at(Vec3::new(11.6, 4., -1.5), Vec3::Y);
     } else if ride.front {
-        let p = t.pose(ride.distance + 4.05);
-        let next = t.pose(ride.distance + 13.05);
+        let eye = ride.distance + if day.office.extra { 6.45 } else { 4.05 };
+        let p = t.pose(eye);
+        let next = t.pose(eye + 9.);
         **cam = Transform::from_translation(p.translation + p.up() * 1.28)
             .looking_at(next.translation + next.up() * 0.55, p.up());
     }
@@ -308,6 +313,7 @@ fn pivot(p: Vec3, q: Quat) -> Transform {
     Transform::from_translation(p - q * p).with_rotation(q)
 }
 pub fn animate(
+    day: Res<crate::day::Day>,
     t: Res<Track>,
     r: Res<Ride>,
     mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
@@ -322,20 +328,32 @@ pub fn animate(
         Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
     });
     for (id, mut xf, mut visibility) in &mut parts {
-        if matches!(t.parts[id.0], Joint::Car(1) | Joint::Bar(2 | 3, _)) {
-            visibility.set_if_neq(if r.front && !r.pedal {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            });
+        let extra = day.office.extra;
+        let show_car = |i: usize| {
+            (extra || (1..=4).contains(&i)) && !(r.front && !r.pedal && i == usize::from(!extra))
+        };
+        let show = match t.parts[id.0] {
+            Joint::Park => continue,
+            Joint::Layout(long) | Joint::Gate(_, _, long) => long == extra,
+            Joint::Motor => day.office.levels[0] > 0,
+            Joint::Car(i) => show_car(i),
+            Joint::Bar(i, _) => show_car(i / 2),
+        };
+        visibility.set_if_neq(if show {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if !show {
+            continue;
         }
         match t.parts[id.0] {
-            Joint::Park => continue,
+            Joint::Park | Joint::Layout(_) | Joint::Motor => continue,
             Joint::Car(i) => *xf = cars[i],
             Joint::Bar(i, p) => {
                 *xf = cars[i / 2] * pivot(p, Quat::from_rotation_z(1.05 * r.bars[i]))
             }
-            Joint::Gate(sign, p) => {
+            Joint::Gate(sign, p, _) => {
                 *xf = pivot(
                     p,
                     Quat::from_rotation_y(sign * r.gate * r.gate * (3. - 2. * r.gate) * 1.78),

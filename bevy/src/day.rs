@@ -45,8 +45,8 @@ pub struct Guest {
     patience: f32,
     route: Vec<Vec3>,
 }
-fn car(seat: usize) -> f32 {
-    OFFSETS[seat / 2 + 1]
+fn car(seat: usize, extra: bool) -> f32 {
+    OFFSETS[seat / 2 + usize::from(!extra)]
 }
 impl Guest {
     fn walk(&mut self, dt: f32) {
@@ -79,7 +79,7 @@ pub struct Day {
     pub elapsed: f32,
     pub people: Vec<Guest>,
     pub selected: Option<usize>,
-    pub checked: [bool; 8],
+    pub checked: [bool; 12],
     pub loose: Option<usize>,
     pub priority: bool,
     pub target: usize,
@@ -108,7 +108,7 @@ impl Default for Day {
             elapsed: 0.,
             people: vec![],
             selected: None,
-            checked: [false; 8],
+            checked: [false; 12],
             loose: None,
             priority: true,
             target: 0,
@@ -120,6 +120,13 @@ impl Default for Day {
     }
 }
 impl Day {
+    pub fn capacity(&self) -> usize {
+        if self.office.extra { 12 } else { 8 }
+    }
+    pub fn bar_index(&self, seat: usize) -> usize {
+        seat + if self.office.extra { 0 } else { 2 }
+    }
+
     pub fn level(&self) -> i32 {
         self.office.unlocked.max(
             [0., 80., 220., 420., 700., 1100., 1650., 2300., 3100., 4000.]
@@ -264,7 +271,7 @@ impl Day {
             .count()
     }
     fn free(&self, start: usize) -> Vec<usize> {
-        (start * 2..8)
+        (start * 2..self.capacity())
             .filter(|&s| {
                 !self
                     .people
@@ -291,7 +298,7 @@ impl Day {
         ) {
             g.seat = s;
             g.place = Place::Staged;
-            let x = car(s);
+            let x = car(s, self.office.extra);
             g.route = vec![
                 Vec3::new(x, 3.2, 1.8 + 0.9 * (s % 2) as f32),
                 Vec3::new(x, 3.2, 3.55),
@@ -323,11 +330,15 @@ impl Day {
         let eye = w.view();
         let mut score = 0.55f32.cos();
         let mut best = None;
-        for s in 0..8 {
+        for s in 0..self.capacity() {
             if self.checked[s] && self.loose != Some(s) {
                 continue;
             }
-            let p = Vec3::new(car(s) - 0.36 + 0.72 * (s % 2) as f32, 4.25, 0.);
+            let p = Vec3::new(
+                car(s, self.office.extra) - 0.36 + 0.72 * (s % 2) as f32,
+                4.25,
+                0.,
+            );
             let dot = eye.forward().dot((p - eye.translation).normalize());
             if w.pos.distance(p) < 3.1 && dot > score {
                 best = Some(s);
@@ -347,7 +358,7 @@ impl Day {
             self.loose = None;
         }
         self.checked[s] = true;
-        if self.checked.iter().all(|v| *v) && self.mode == Boarding::Check {
+        if self.checked[..self.capacity()].iter().all(|v| *v) && self.mode == Boarding::Check {
             self.mode = Boarding::Signal
         }
     }
@@ -362,14 +373,17 @@ impl Day {
                 self.selected = None;
                 for g in self.people.iter_mut().filter(|g| g.place == Place::Staged) {
                     g.place = Place::Boarding;
-                    g.route.insert(0, Vec3::new(car(g.seat) - 0.3, 3.2, 0.98));
+                    g.route.insert(
+                        0,
+                        Vec3::new(car(g.seat, self.office.extra) - 0.3, 3.2, 0.98),
+                    );
                 }
             }
             (Boarding::Close, "gate_close") => {
                 self.mode = Boarding::Check;
                 self.office.auto = if self.office.levels[2] > 0 { 0.55 } else { 0.8 };
                 r.gate_target = 0.;
-                self.checked = [false; 8];
+                self.checked = [false; 12];
                 let occupied: Vec<_> = self
                     .people
                     .iter()
@@ -420,7 +434,7 @@ impl Day {
                 for g in self.people.iter_mut().filter(|g| g.place == Place::Seated) {
                     self.satisfied += (base - (g.wait / 15.).min(12.) * wait).clamp(10., 100.);
                     g.place = Place::Exit;
-                    g.pos = Vec3::new(car(g.seat) - 0.3, 3.2, -0.98);
+                    g.pos = Vec3::new(car(g.seat, self.office.extra) - 0.3, 3.2, -0.98);
                     g.route = vec![
                         Vec3::new(20., 0., -3.4),
                         Vec3::new(12.8, 3.2, -3.4),
@@ -483,7 +497,7 @@ impl Day {
         if self.mode == Boarding::Moving && r.fault == 0. {
             self.loose = None;
         }
-        for i in 0..8 {
+        for i in 0..self.capacity() {
             let target = if matches!(
                 self.mode,
                 Boarding::Check | Boarding::Signal | Boarding::Dispatch | Boarding::Moving
@@ -496,7 +510,8 @@ impl Day {
             } else {
                 0.
             };
-            r.bars[i + 2] = approach(r.bars[i + 2], target, dt * 2.2);
+            let idx = self.bar_index(i);
+            r.bars[idx] = approach(r.bars[idx], target, dt * 2.2);
         }
         if self.elapsed >= 360.
             && self.mode == Boarding::Guide
@@ -565,7 +580,7 @@ pub fn operate(
         if day.mode == Boarding::Guide {
             day.selected = day.aim(&w);
         } else if let Some(i) = day.bar_aim(&w) {
-            if r.bars[i + 2] >= 0.7 {
+            if r.bars[day.bar_index(i)] >= 0.7 {
                 day.inspect(i);
             }
         }
@@ -615,7 +630,7 @@ pub fn show_guests(
         }
         *visible = Visibility::Visible;
         *xf = if person.1 {
-            let pose = t.pose(r.distance + car(g.seat));
+            let pose = t.pose(r.distance + car(g.seat, day.office.extra));
             pose * Transform::from_xyz(if g.seat % 2 == 0 { -0.36 } else { 0.36 }, 0.84, 0.44)
         } else {
             Transform::from_translation(g.pos).with_rotation(Quat::from_rotation_y(g.yaw))

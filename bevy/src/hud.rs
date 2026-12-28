@@ -86,9 +86,10 @@ pub fn status(
     if d.phase == Phase::Open {
         hint = match d.mode {
             Boarding::Guide => format!(
-                "待ち列 {}人　案内済 {}/8　{}",
+                "待ち列 {}人　案内済 {}/{}　{}",
                 d.waiting(),
                 d.staged(),
+                d.capacity(),
                 if d.aim(&w).is_some() {
                     "E 案内"
                 } else if d.staged() > 0 {
@@ -100,8 +101,9 @@ pub fn status(
             Boarding::Boarding => "乗車中".into(),
             Boarding::Close => "全員乗車　ゲートを閉める".into(),
             Boarding::Check => format!(
-                "E バー確認 {}/8　{}",
+                "E バー確認 {}/{}　{}",
                 d.checked.iter().filter(|v| **v).count(),
+                d.capacity(),
                 if d.bar_aim(&w).is_some() {
                     "確認可能"
                 } else {
@@ -148,6 +150,7 @@ pub struct Panel;
 pub enum Action {
     Test,
     Course(usize),
+    Extra,
     Enter,
     Fare(i32),
     Guide(usize),
@@ -178,6 +181,7 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Extra => d.extend_train(),
             Action::Test => r.dispatch(),
             Action::Course(level) => d.replace_track(level),
             Action::Enter => d.enter(&mut r),
@@ -229,7 +233,7 @@ pub fn menu(
             ),
             None,
         ));
-        for i in 0..4 {
+        for i in 0..d.capacity() / 2 {
             rows.push((format!("{} 号車", i + 1), Some(Action::Guide(i))));
         }
         rows.push(("やめる".into(), Some(Action::Cancel)));
@@ -294,6 +298,15 @@ pub fn menu(
                                 price.filter(|&p| d.coins >= p).map(|_| Action::Buy(i)),
                             ));
                         }
+                        let cost = crate::office::EXTRA_COST;
+                        rows.push((
+                            if d.office.extra {
+                                "車両増結　購入済み".into()
+                            } else {
+                                format!("車両増結　{cost} コイン")
+                            },
+                            (!d.office.extra && d.coins >= cost).then_some(Action::Extra),
+                        ));
                     }
                     2 => {
                         rows.push((

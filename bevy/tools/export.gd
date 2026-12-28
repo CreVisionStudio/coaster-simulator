@@ -11,7 +11,18 @@ func bake(park, dest):
 	for b in park.bars:
 		register(b.pivot, "bar", b.car * 2 + b.seat, 0)
 	for g in park.gate_pivots:
-		register(g.pivot, "gate", g.side, g.sign)
+		register(g.pivot, "gate", int(g.pivot.is_visible_in_tree() == false), g.sign)
+	for config in park.gate_config_roots:
+		register(config[0], "layout", int(config[1]), 0)
+		config[0].visible = true
+	for lane in park.gate_lane_roots:
+		if lane[1] == 0 or lane[1] == 5:
+			register(lane[0], "layout", 1, 0)
+			lane[0].visible = true
+	for car in park.cars: car.visible = true
+	if park.motor_node:
+		register(park.motor_node, "motor", 0, 0)
+		park.motor_node.visible = true
 	for kind in park.panel_buttons:
 		var p: Vector3 = park.panel_buttons[kind].pos
 		metadata.store_line("button %s %f %f %f" % [kind,p.x,p.y,p.z])

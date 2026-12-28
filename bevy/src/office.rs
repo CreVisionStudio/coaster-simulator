@@ -47,6 +47,8 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(default)]
+    pub extra: bool,
     #[serde(default = "first_course")]
     pub prefab: usize,
     #[serde(default)]
@@ -230,7 +232,9 @@ impl Day {
         let operator = self.office.power(1);
         match self.mode {
             Boarding::Check if self.office.levels[2] > 0 || operator > 0. => {
-                if let Some(s) = (0..8).find(|&s| !self.checked[s] && r.bars[s + 2] > 0.7) {
+                if let Some(s) = (0..self.capacity())
+                    .find(|&s| !self.checked[s] && r.bars[self.bar_index(s)] > 0.7)
+                {
                     if self.loose == Some(s) {
                         self.loose = None;
                     }
@@ -457,4 +461,33 @@ fn rebuild_requires_unlock_and_deducts_net_cost_once() {
     assert_eq!(restored.coins, 0);
     assert_eq!(restored.office.prefab, 2);
     assert_eq!(restored.standard(), 45);
+}
+
+pub const EXTRA_COST: i32 = 4000 * 17;
+impl Day {
+    pub fn extend_train(&mut self) {
+        if self.phase == Phase::Management && !self.office.extra && self.coins >= EXTRA_COST {
+            self.coins -= EXTRA_COST;
+            self.office.extra = true;
+        }
+    }
+}
+#[test]
+fn extra_cars_add_four_checks() {
+    let mut d = Day::default();
+    assert_eq!(d.bar_index(0), 2);
+    d.coins = EXTRA_COST * 2;
+    d.phase = Phase::Management;
+    d.extend_train();
+    d.extend_train();
+    assert_eq!(d.coins, EXTRA_COST);
+    assert_eq!(d.capacity(), 12);
+    assert_eq!(d.bar_index(11), 11);
+    d.mode = Boarding::Check;
+    for s in 0..11 {
+        d.inspect(s)
+    }
+    assert_eq!(d.mode, Boarding::Check);
+    d.inspect(11);
+    assert_eq!(d.mode, Boarding::Signal);
 }
