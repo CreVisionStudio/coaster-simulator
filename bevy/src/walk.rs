@@ -72,7 +72,8 @@ pub fn walk(
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
     }
-    if day.selected.is_some()
+    if day.office.complaint > 0.
+        || day.selected.is_some()
         || matches!(
             day.phase,
             crate::day::Phase::Summary | crate::day::Phase::Management

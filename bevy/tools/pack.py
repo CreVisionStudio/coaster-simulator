@@ -39,13 +39,22 @@ def bake(folder):
         for (part,tex,mask,_),meshes in groups.items():
             n = sum(len(m[0])//12 for m in meshes)
             k = sum(m[4].size for m in meshes)
-            dest.write(pack('<6I',2,part,tex,mask,n,k))
-            for stream in range(4):
-                for mesh in meshes:
-                    dest.write(mesh[stream])
+            # Weld only byte-identical vertices, preserving UV seams, hard edges
+            # and triangle order. Retain first-use order for vertex fetch locality.
+            streams = [np.frombuffer(b''.join(m[i] for m in meshes), 'u1').reshape(n, size)
+                       for i, size in enumerate((12, 3, 8, 4))]
+            vertices = np.concatenate(streams, axis=1).view('V27').ravel()
+            _, first, inverse = np.unique(vertices, return_index=True, return_inverse=True)
+            order = first.argsort()
+            keep = first[order]
+            remap = order.argsort()[inverse.ravel()].astype('<u4')
+            assert np.array_equal(vertices[keep][remap], vertices)
+            dest.write(pack('<6I',2,part,tex,mask,len(keep),k))
+            for stream in streams:
+                dest.write(stream[keep].tobytes())
             base = 0
             for mesh in meshes:
-                dest.write((mesh[4]+np.uint32(base)).astype('<u4').tobytes())
+                dest.write(remap[mesh[4]+np.uint32(base)].tobytes())
                 base += len(mesh[0])//12
         dest.write(bytes(4))
     print(len(groups), 'mesh batches')

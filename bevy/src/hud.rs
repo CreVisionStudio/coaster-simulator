@@ -145,6 +145,7 @@ pub enum Action {
     Complaint(usize),
 }
 pub fn click(
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut d: ResMut<Day>,
     mut r: ResMut<Ride>,
     items: Query<
@@ -156,6 +157,7 @@ pub fn click(
         if *state != bevy::ui::DeprecatedInteraction::Pressed {
             continue;
         }
+        mouse.clear_just_pressed(MouseButton::Left);
         match *a {
             Action::Test => r.dispatch(),
             Action::Enter => d.enter(&mut r),
