@@ -658,7 +658,7 @@ pub fn operate(
     buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
 ) {
-    if day.editor.is_some() {
+    if day.editor.is_some() || day.office.page >= 10 {
         return;
     }
     if day.office.complaint > 0. {

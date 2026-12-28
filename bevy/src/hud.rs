@@ -148,6 +148,8 @@ pub fn status(
 pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
+    Brush(usize),
+    Radius(i32),
     TempleFare(i32),
     TempleGoods(i32),
     TemplePhoto(i32),
@@ -190,6 +192,8 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Brush(i) => d.office.tools.tool = i,
+            Action::Radius(i) => d.office.tools.radius = (d.office.tools.radius + i).clamp(2, 9),
             Action::TempleFare(v) => {
                 d.office.temple_price = (d.office.temple_price + v).clamp(10, 300)
             }
@@ -320,6 +324,7 @@ pub fn menu(
             Phase::Management => {
                 use crate::office::{ITEMS, LABELS, POSTS};
                 match d.office.page {
+                    10 => d.office.tools.rows(&mut rows),
                     0 => {
                         fare();
                         rows.insert(0, ("閉園後　管理".into(), None));
@@ -331,6 +336,7 @@ pub fn menu(
                         {
                             rows.push((label.to_string(), Some(Action::Page(i + 1))));
                         }
+                        rows.push(("地形編集".into(), Some(Action::Page(10))));
                         rows.push(("コースター".into(), Some(Action::Page(6))));
                         if d.office.temple.is_some() {
                             rows.push((
@@ -568,7 +574,11 @@ pub fn menu(
                 top: px(68),
                 width: px(400),
                 padding: UiRect::all(px(20)),
-                row_gap: px(if d.editor.is_some() { 4 } else { 6 }),
+                row_gap: px(if d.editor.is_some() || d.office.page >= 10 {
+                    4
+                } else {
+                    6
+                }),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
@@ -578,7 +588,11 @@ pub fn menu(
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let mut item = parent.spawn((
                     Node {
-                        min_height: px(if d.editor.is_some() { 34 } else { 37 }),
+                        min_height: px(if d.editor.is_some() || d.office.page >= 10 {
+                            34
+                        } else {
+                            37
+                        }),
                         align_items: AlignItems::Center,
                         justify_content: if action.is_some() {
                             JustifyContent::Center

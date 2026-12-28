@@ -56,6 +56,10 @@ impl Employee {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
     #[serde(default)]
+    pub land: crate::land::Land,
+    #[serde(skip)]
+    pub tools: crate::land::Tools,
+    #[serde(default)]
     pub temple_cost: i32,
     #[serde(default)]
     pub temple_item: usize,
@@ -335,6 +339,7 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || !self.office.land.valid()
             || self.office.temple_prefab > 5
             || (self.office.temple_prefab != 0
                 && (self.office.temple.is_none()

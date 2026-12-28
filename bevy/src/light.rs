@@ -37,12 +37,12 @@ pub fn update(
     mut sun: Single<(&mut DirectionalLight, &mut Transform)>,
     mut fog: Single<&mut DistanceFog>,
 ) {
-    let t = if day.editor.is_some() {
+    let t = if day.editor.is_some() || day.office.page >= 10 {
         0.5
     } else {
         fraction(&day)
     };
-    let w = if day.editor.is_some() {
+    let w = if day.editor.is_some() || day.office.page >= 10 {
         0
     } else {
         day.office.weather

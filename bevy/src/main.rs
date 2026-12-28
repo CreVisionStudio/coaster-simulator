@@ -3,6 +3,7 @@ mod day;
 mod editor;
 mod elements;
 mod hud;
+mod land;
 mod lane;
 mod light;
 mod office;
@@ -70,6 +71,7 @@ fn main() {
                 walk::walk,
                 ride::drive,
                 editor::update,
+                land::update,
                 park::change_track,
                 temple::rebuild,
                 temple::operate,
@@ -144,6 +146,21 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_LAND").is_some() {
+        day.phase = day::Phase::Management;
+        day.office.page = 10;
+        day.office.tools.focus = Vec3::new(33., 0., -21.);
+        day.office.tools.height = 22.;
+        for i in [2, 2, 2, 3] {
+            day.office.land.apply(
+                Vec2::new(if i == 3 { 28. } else { 37. }, -21.),
+                i,
+                5.,
+                &t,
+                None,
+            );
+        }
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_FLASH").is_some() {
         walker.pos = Vec3::new(7., 1., -14.);
         walker.yaw = 0.;
