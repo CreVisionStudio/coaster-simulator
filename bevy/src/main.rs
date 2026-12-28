@@ -1,5 +1,6 @@
 mod day;
 mod hud;
+mod lane;
 mod light;
 mod office;
 mod park;

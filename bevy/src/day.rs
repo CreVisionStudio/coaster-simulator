@@ -41,6 +41,7 @@ pub struct Guest {
     pub pos: Vec3,
     pub yaw: f32,
     pub wait: f32,
+    lane: crate::lane::Lane,
     patience: f32,
     route: Vec<Vec3>,
 }
@@ -195,6 +196,7 @@ impl Day {
                     pos: Vec3::ZERO,
                     yaw: 0.,
                     wait: 0.,
+                    lane: crate::lane::Lane::default(),
                     patience,
                     route: vec![],
                 });
@@ -204,8 +206,12 @@ impl Day {
         self.line_up();
     }
     fn line_up(&mut self) {
-        let mut row = 0;
+        let priority_waiting = self
+            .people
+            .iter()
+            .any(|g| g.priority && g.place == Place::Waiting);
         for fast in [true, false] {
+            let mut row = 0;
             let mut i = 0;
             while i < self.people.len() {
                 let group = self.people[i].group;
@@ -219,7 +225,6 @@ impl Day {
                 }
                 let n = i - start;
                 for (j, g) in self.people[start..i].iter_mut().enumerate() {
-                    let d = 3. + (row + j / 2) as f32 * 1.05;
                     let off = if j == n - 1 && n % 2 == 1 {
                         0.
                     } else if j % 2 == 0 {
@@ -227,15 +232,9 @@ impl Day {
                     } else {
                         0.36
                     };
-                    let (x, z, yaw) = if d <= 9. {
-                        (-11. + off, 8.3 + d - 2.1, std::f32::consts::PI)
-                    } else if d <= 12. {
-                        (-11. + d - 9., 16.9 + off, -std::f32::consts::FRAC_PI_2)
-                    } else {
-                        (-8. + off, 16.9 - (d - 12.).min(5.), 0.)
-                    };
-                    g.pos = Vec3::new(x, crate::walk::floor(x, z), z);
-                    g.yaw = yaw;
+                    g.lane
+                        .set(fast, row + j / 2, off, priority_waiting, self.elapsed == 0.);
+                    (g.pos, g.yaw) = g.lane.advance(0.);
                 }
                 row += n.div_ceil(2);
             }
@@ -284,10 +283,10 @@ impl Day {
             let x = car(s);
             g.route = vec![
                 Vec3::new(x, 3.2, 1.8 + 0.9 * (s % 2) as f32),
-                Vec3::new(x, 3.2, 5.4),
-                Vec3::new(-9.4, 3.2, 6.9),
-                Vec3::new(-11., 3.2, 8.3),
+                Vec3::new(x, 3.2, 3.55),
+                Vec3::new(x, 3.2, 4.15),
             ];
+            g.lane.approach(&mut g.route);
         }
         self.line_up();
         self.selected = None;
@@ -439,6 +438,7 @@ impl Day {
         let mut changed = false;
         for g in &mut self.people {
             if g.place == Place::Waiting {
+                (g.pos, g.yaw) = g.lane.advance(dt);
                 g.wait += dt;
                 if g.wait >= g.patience {
                     g.place = Place::Gone;
