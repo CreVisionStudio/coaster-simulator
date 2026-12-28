@@ -1,4 +1,5 @@
-//! Play the original game's offline-rendered WAVs with Bevy's audio backend.
+use crate::locale::text as tr;
+// Play the original game's offline-rendered WAVs with Bevy's audio backend.
 use crate::{
     day::{Boarding, Day, Phase, Place},
     hud::Action,
@@ -17,6 +18,8 @@ const MUSIC: [&str; 3] = ["bgm0", "bgm1", "bgm2"];
 const NAMES: [&str; 3] = ["朝の園路", "遺跡の昼下がり", "夕方の観覧車"];
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(default)]
+    pub english: bool,
     pub volume: u8,
     muted: bool,
     #[serde(skip)]
@@ -30,6 +33,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             volume: 80,
+            english: false,
             muted: false,
             open: false,
             next: false,
@@ -39,6 +43,7 @@ impl Default for Settings {
 }
 #[derive(Clone, Copy)]
 pub enum Op {
+    Language,
     Toggle,
     Next,
     Mute,
@@ -47,6 +52,7 @@ pub enum Op {
 impl Settings {
     pub fn act(&mut self, op: Op) {
         match op {
+            Op::Language => self.english = !self.english,
             Op::Toggle => self.open = !self.open,
             Op::Next => self.next = true,
             Op::Mute => self.muted = !self.muted,
@@ -66,24 +72,32 @@ impl Settings {
         })
     }
     pub fn rows(&self, rows: &mut Vec<(String, Option<Action>)>) {
-        rows.push((format!("音量設定　{}%", self.volume), None));
+        let en = self.english;
+        rows.push((
+            if self.english { "日本語" } else { "English" }.into(),
+            Some(Action::Sound(Op::Language)),
+        ));
+        rows.push((
+            local_fmt!(en, "音量設定　{}%", "Volume   {}%", self.volume),
+            None,
+        ));
         for (name, op) in [
-            ("音量 -", Op::Volume(-10)),
-            ("音量 +", Op::Volume(10)),
+            (tr(en, "音量 -"), Op::Volume(-10)),
+            (tr(en, "音量 +"), Op::Volume(10)),
             (
                 if self.muted {
-                    "ミュート中　M"
+                    tr(en, "ミュート中　M")
                 } else {
-                    "ミュート　M"
+                    tr(en, "ミュート　M")
                 },
                 Op::Mute,
             ),
         ] {
             rows.push((name.into(), Some(Action::Sound(op))))
         }
-        rows.push((format!("BGM　{}", NAMES[self.index]), None));
-        rows.push(("次の曲".into(), Some(Action::Sound(Op::Next))));
-        rows.push(("戻る".into(), Some(Action::Sound(Op::Toggle))));
+        rows.push((format!("BGM　{}", tr(en, NAMES[self.index])), None));
+        rows.push((tr(en, "次の曲").into(), Some(Action::Sound(Op::Next))));
+        rows.push((tr(en, "戻る").into(), Some(Action::Sound(Op::Toggle))));
     }
 }
 #[derive(Component)]
@@ -445,19 +459,24 @@ fn mixer_transitions() {
 
 // Settings may be changed before opening. Do not advance the day when saving them.
 pub fn restore(mut d: ResMut<Day>) {
-    if std::env::var_os("COASTER_SHOT").is_some() {
-        return;
-    }
-    if let Ok(bytes) = std::fs::read(crate::office::path().with_file_name("sound.json"))
+    if std::env::var_os("COASTER_SHOT").is_none()
+        && let Ok(bytes) = std::fs::read(crate::office::path().with_file_name("sound.json"))
         && let Ok(s) = serde_json::from_slice::<Settings>(&bytes)
         && s.volume <= 100
     {
         d.office.sound = s
     }
+    for arg in std::env::args() {
+        match arg.as_str() {
+            "--lang=en" => d.office.sound.english = true,
+            "--lang=ja" => d.office.sound.english = false,
+            _ => {}
+        }
+    }
 }
-pub fn persist(d: Res<Day>, mut last: Local<Option<(u8, bool)>>) {
+pub fn persist(d: Res<Day>, mut last: Local<Option<(u8, bool, bool)>>) {
     let s = &d.office.sound;
-    let values = (s.volume, s.muted);
+    let values = (s.volume, s.muted, s.english);
     if last
         .replace(values)
         .is_none_or(|previous| previous == values)

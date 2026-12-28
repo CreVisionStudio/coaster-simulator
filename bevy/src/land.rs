@@ -1,3 +1,4 @@
+use crate::locale::text as tr;
 use crate::{
     day::Day,
     hud::Action,
@@ -134,11 +135,25 @@ impl Default for Tools {
     }
 }
 impl Tools {
-    pub fn rows(&self, rows: &mut Vec<(String, Option<Action>)>) {
-        rows.push((format!("地形編集　ブラシ {}m", self.radius), None));
-        for (i, name) in ["土を足す", "下げる", "丘", "水辺", "平らに"]
-            .iter()
-            .enumerate()
+    pub fn rows(&self, en: bool, rows: &mut Vec<(String, Option<Action>)>) {
+        rows.push((
+            local_fmt!(
+                en,
+                "地形編集　ブラシ {}m",
+                "Terrain   Brush {}m",
+                self.radius
+            ),
+            None,
+        ));
+        for (i, name) in [
+            tr(en, "土を足す"),
+            tr(en, "下げる"),
+            tr(en, "丘"),
+            tr(en, "水辺"),
+            tr(en, "平らに"),
+        ]
+        .iter()
+        .enumerate()
         {
             rows.push((
                 name.to_string(),
@@ -146,11 +161,14 @@ impl Tools {
             ))
         }
         for i in [-1, 1] {
-            rows.push((format!("ブラシ {i:+}m"), Some(Action::Radius(i))))
+            rows.push((
+                local_fmt!(en, "ブラシ {i:+}m", "Brush {i:+}m"),
+                Some(Action::Radius(i)),
+            ))
         }
-        rows.push(("WASD 移動　Q/E 回転　Esc 終了".into(), None));
+        rows.push((tr(en, "WASD 移動　Q/E 回転　Esc 終了").into(), None));
         if self.blocked {
-            rows.push(("ここは変更できません".into(), None))
+            rows.push((tr(en, "ここは変更できません").into(), None))
         }
     }
 }

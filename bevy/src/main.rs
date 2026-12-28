@@ -1,3 +1,5 @@
+#[macro_use]
+mod locale;
 mod course;
 mod day;
 mod decor;
@@ -28,6 +30,7 @@ use bevy::{
     window::{PresentMode, WindowResolution},
 };
 fn main() {
+    let day = office::load();
     App::new()
         .insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
         .insert_resource(GlobalAmbientLight {
@@ -42,7 +45,7 @@ fn main() {
         .init_resource::<walk::Walker>()
         .init_resource::<ride::Track>()
         .init_resource::<ride::Ride>()
-        .insert_resource(office::load())
+        .insert_resource(day)
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -91,7 +94,7 @@ fn main() {
                 day::show_guests,
                 hud::status,
                 (hud::info, guide::update).chain(),
-                (hud::menu, touch::draw).chain(),
+                (hud::menu, touch::draw, locale::title).chain(),
                 office::save,
             )
                 .chain(),

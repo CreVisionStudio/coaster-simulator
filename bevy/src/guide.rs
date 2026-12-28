@@ -1,4 +1,5 @@
-//! First-day guide. The furthest reached step survives later dispatch cycles.
+use crate::locale::text as tr;
+// First-day guide. The furthest reached step survives later dispatch cycles.
 use crate::{
     day::{Boarding, Day, Phase},
     hud::{Action, Info},
@@ -22,25 +23,26 @@ fn step(d: &Day, r: &Ride) -> usize {
     }
 }
 fn body(i: usize, d: &Day, r: &Ride) -> String {
+    let en = d.office.sound.english;
     match i{
- 0 if r.state==State::Arrived=>"操作盤でゲートを開けて、テスト走行を完了します。",
- 0 if r.state==State::Running=>"坂では Space を連打して巻き上げます。到着後は操作盤でゲートを開けます。",
- 0=>"まず T でテスト走行。坂では Space を連打してペダルをこぎます。WASD で移動できます。",
- 1=>"Z / X で料金を変更し、Enter で開園します。Tab で園内のデータを確認できます。",
- 2=>"待ち列のグループに照準を合わせて E で号車を選びます。案内後、操作盤でゲートを開けます。",
- 3=>"乗車中です。全員が座って安全バーを下げるまで待ちます。",
- 4=>"全員乗車しました。操作盤でゲートを閉めます。",
- 5=>return format!("列車の横で各席に近づき E で安全バーを確認。ロックされていない席ではもう一度 E。　{} / {}",d.checked[..d.capacity()].iter().filter(|v|**v).count(),d.capacity()),
- 6 if d.loose.is_some()=>"ロックされていない席があります。E でもう一度確認してください。",
- 6 if d.mode==Boarding::Dispatch=>"シグナル完了。操作盤の発車ボタンを押します。",
- 6=>"操作盤でシグナルを出してから発車します。",
- 7 if r.pedal=>"坂では Space を連打してペダルをこぎ、上まで巻き上げます。",
- 7=>"発車しました。坂では Space を連打します。C で先頭車両の視点に変更できます。",
- 8 if d.mode==Boarding::Moving&&r.state==State::Arrived=>"到着しました。操作盤でゲートを開けて降車を案内します。",
- 8 if d.mode==Boarding::Exit=>"降車中です。出口ショップのグッズと写真が売上になります。",
- 8=>"1回の運行が完了しました。閉園まで同じ流れで運行しましょう。",
- _ if d.phase==Phase::Summary=>"閉園しました。売上や評判を確認し、Enter で管理画面へ進みます。",
- _=>"料金・強化・スタッフ・装飾を管理できます。Enter で次の日へ進みます。",
+ 0 if r.state==State::Arrived=>tr(en,"操作盤でゲートを開けて、テスト走行を完了します。"),
+ 0 if r.state==State::Running=>tr(en,"坂では Space を連打して巻き上げます。到着後は操作盤でゲートを開けます。"),
+ 0=>tr(en,"まず T でテスト走行。坂では Space を連打してペダルをこぎます。WASD で移動できます。"),
+ 1=>tr(en,"Z / X で料金を変更し、Enter で開園します。Tab で園内のデータを確認できます。"),
+ 2=>tr(en,"待ち列のグループに照準を合わせて E で号車を選びます。案内後、操作盤でゲートを開けます。"),
+ 3=>tr(en,"乗車中です。全員が座って安全バーを下げるまで待ちます。"),
+ 4=>tr(en,"全員乗車しました。操作盤でゲートを閉めます。"),
+ 5=>return local_fmt!(en,"列車の横で各席に近づき E で安全バーを確認。ロックされていない席ではもう一度 E。　{} / {}","Walk alongside the train and press E at each seat. Press E again for an unlocked bar.  {} / {}",d.checked[..d.capacity()].iter().filter(|v|**v).count(),d.capacity()),
+ 6 if d.loose.is_some()=>tr(en,"ロックされていない席があります。E でもう一度確認してください。"),
+ 6 if d.mode==Boarding::Dispatch=>tr(en,"シグナル完了。操作盤の発車ボタンを押します。"),
+ 6=>tr(en,"操作盤でシグナルを出してから発車します。"),
+ 7 if r.pedal=>tr(en,"坂では Space を連打してペダルをこぎ、上まで巻き上げます。"),
+ 7=>tr(en,"発車しました。坂では Space を連打します。C で先頭車両の視点に変更できます。"),
+ 8 if d.mode==Boarding::Moving&&r.state==State::Arrived=>tr(en,"到着しました。操作盤でゲートを開けて降車を案内します。"),
+ 8 if d.mode==Boarding::Exit=>tr(en,"降車中です。出口ショップのグッズと写真が売上になります。"),
+ 8=>tr(en,"1回の運行が完了しました。閉園まで同じ流れで運行しましょう。"),
+ _ if d.phase==Phase::Summary=>tr(en,"閉園しました。売上や評判を確認し、Enter で管理画面へ進みます。"),
+ _=>tr(en,"料金・強化・スタッフ・装飾を管理できます。Enter で次の日へ進みます。"),
  }.into()
 }
 fn target(i: usize, d: &Day, r: &Ride) -> Option<Vec3> {
@@ -128,6 +130,7 @@ pub fn update(
     children: Query<&Children>,
     mut text: Query<&mut Text>,
 ) {
+    let en = d.office.sound.english;
     *pointer.0 = Visibility::Hidden;
     if d.number == 1 && keys.just_pressed(KeyCode::KeyY) {
         d.office.tutorial_done = true
@@ -144,11 +147,17 @@ pub fn update(
     *progress = (*progress).max(step(&d, &r));
     let i = *progress;
     *card.0 = Visibility::Visible;
-    let message = format!("チュートリアル　{} / 10\n{}", i + 1, body(i, &d, &r));
+    let message = local_fmt!(
+        en,
+        "チュートリアル　{} / 10\n{}",
+        "Tutorial  {} / 10\n{}",
+        i + 1,
+        body(i, &d, &r)
+    );
     let skip = if i == 9 {
-        "完了　Y"
+        tr(en, "完了　Y")
     } else {
-        "スキップ　Y"
+        tr(en, "スキップ　Y")
     };
     for (e, s) in [
         (card.1[0], message.as_str()),

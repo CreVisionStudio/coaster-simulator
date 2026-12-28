@@ -1,4 +1,5 @@
 use crate::day::{Boarding, Day, Phase};
+use crate::locale::text as tr;
 use crate::{
     ride::{Ride, State, Track},
     walk::Walker,
@@ -69,71 +70,78 @@ pub fn status(
     w: Res<Walker>,
     mut label: Single<&mut Text, With<Status>>,
 ) {
+    let en = d.office.sound.english;
     let message = match r.state {
-        State::Waiting if r.done => "試走完了",
-        State::Waiting => "開園前　 T  テスト走行",
-        State::Running if r.stopped => "停止中　Space 連打で再開",
-        State::Running if r.pedal => "巻き上げ中　Space 連打",
-        State::Running => "走行中　 C  先頭車両視点",
-        State::Arrived => "到着　操作盤でゲートを開けてください",
+        State::Waiting if r.done => tr(en, "試走完了"),
+        State::Waiting => tr(en, "開園前　 T  テスト走行"),
+        State::Running if r.stopped => tr(en, "停止中　Space 連打で再開"),
+        State::Running if r.pedal => tr(en, "巻き上げ中　Space 連打"),
+        State::Running => tr(en, "走行中　 C  先頭車両視点"),
+        State::Arrived => tr(en, "到着　操作盤でゲートを開けてください"),
     };
     let target = match t.button(&w) {
-        "gate_open" => "ゲート開",
-        "gate_close" => "ゲート閉",
-        "dispatch" => "発車",
-        "signal" => "シグナル",
+        "gate_open" => tr(en, "ゲート開"),
+        "gate_close" => tr(en, "ゲート閉"),
+        "dispatch" => tr(en, "発車"),
+        "signal" => tr(en, "シグナル"),
         _ => "",
     };
     let mut hint = message.to_owned();
     if d.phase == Phase::Open {
         hint = match d.mode {
-            Boarding::Guide => format!(
+            Boarding::Guide => local_fmt!(
+                en,
                 "待ち列 {}人　案内済 {}/{}　{}",
+                "Queue {}   Guided {}/{}   {}",
                 d.waiting(),
                 d.staged(),
                 d.capacity(),
                 if d.aim(&w).is_some() {
-                    "E 案内"
+                    tr(en, "E 案内")
                 } else if d.staged() > 0 {
-                    "ゲートを開ける"
+                    tr(en, "ゲートを開ける")
                 } else {
-                    "待ち列のグループに照準を合わせて E"
+                    tr(en, "待ち列のグループに照準を合わせて E")
                 }
             ),
-            Boarding::Boarding => "乗車中".into(),
-            Boarding::Close => "全員乗車　ゲートを閉める".into(),
-            Boarding::Check => format!(
+            Boarding::Boarding => tr(en, "乗車中").into(),
+            Boarding::Close => tr(en, "全員乗車　ゲートを閉める").into(),
+            Boarding::Check => local_fmt!(
+                en,
                 "E バー確認 {}/{}　{}",
+                "E  Check bars {}/{}   {}",
                 d.checked.iter().filter(|v| **v).count(),
                 d.capacity(),
                 if d.bar_aim(&w).is_some() {
-                    "確認可能"
+                    tr(en, "確認可能")
                 } else {
                     ""
                 }
             ),
-            Boarding::Signal => "操作盤でシグナル".into(),
-            Boarding::Dispatch => "シグナル済み　発車".into(),
+            Boarding::Signal => tr(en, "操作盤でシグナル").into(),
+            Boarding::Dispatch => tr(en, "シグナル済み　発車").into(),
             Boarding::Moving => {
                 if r.fault > 0. && r.distance > 5. {
-                    "安全バーのロック未確認で一時停止".into()
+                    tr(en, "安全バーのロック未確認で一時停止").into()
                 } else {
                     message.into()
                 }
             }
-            Boarding::Exit => "降車中".into(),
+            Boarding::Exit => tr(en, "降車中").into(),
         };
         if d.loose.is_some_and(|s| d.checked[s]) {
-            hint.push_str("　ロック未確認 もう一度 E");
+            hint.push_str(tr(en, "　ロック未確認 もう一度 E"));
         }
     } else if d.phase != Phase::Before {
         hint.clear();
     }
     let minutes = clock(&d);
     let (month, date) = crate::light::date(d.number);
-    let value = format!(
+    let value = local_fmt!(
+        en,
         "{month}月{date}日 {}　{}日目　{:02}:{:02}　{} コイン　評判 Lv{}　｜　{}　{}",
-        ["晴れ", "曇り", "雨"][d.office.weather],
+        "{month}/{date} {}  Day {}  {:02}:{:02}   {} coins   Rep Lv{}　｜　{}   {}",
+        [tr(en, "晴れ"), tr(en, "曇り"), tr(en, "雨")][d.office.weather],
         d.number,
         minutes / 60,
         minutes % 60,
@@ -267,10 +275,17 @@ pub fn menu(
     old: Query<Entity, With<Panel>>,
     mut previous: Local<String>,
 ) {
+    let en = d.office.sound.english;
     let mut rows: Vec<(String, Option<Action>)> = vec![];
     let mut fare = || {
         rows.push((
-            format!("乗車料金　{} コイン　（標準 {}）", d.price, d.standard()),
+            local_fmt!(
+                en,
+                "乗車料金　{} コイン　（標準 {}）",
+                "Fare  {} coins  (standard {})",
+                d.price,
+                d.standard()
+            ),
             None,
         ));
         rows.push(("− 5".into(), Some(Action::Fare(-5))));
@@ -279,32 +294,56 @@ pub fn menu(
     if d.office.sound.open {
         d.office.sound.rows(&mut rows);
     } else if let Some(e) = &d.editor {
-        rows = e.rows(d.coins, d.level());
+        rows = e.rows(en, d.coins, d.level());
     } else if let Some(id) = d.selected {
-        rows.push(("グループ案内".into(), None));
+        rows.push((tr(en, "グループ案内").into(), None));
         rows.push((
-            format!(
+            local_fmt!(
+                en,
                 "{}人を何号車に案内しますか？",
+                "Which car for {} guests?",
                 d.people.iter().filter(|g| g.group == id).count()
             ),
             None,
         ));
         for i in 0..d.capacity() / 2 {
-            rows.push((format!("{} 号車", i + 1), Some(Action::Guide(i))));
+            rows.push((
+                local_fmt!(en, "{} 号車", "Car {}", i + 1),
+                Some(Action::Guide(i)),
+            ));
         }
-        rows.push(("やめる".into(), Some(Action::Cancel)));
+        rows.push((tr(en, "やめる").into(), Some(Action::Cancel)));
     } else {
         match d.phase {
             Phase::Before if r.state == State::Waiting => {
                 fare();
-                rows.insert(0, (format!("{}日目　開園前", d.number), None));
+                rows.insert(
+                    0,
+                    (
+                        local_fmt!(en, "{}日目　開園前", "Day {}   Before opening", d.number),
+                        None,
+                    ),
+                );
                 rows.insert(
                     1,
-                    (format!("本日の来客見込み　約 {} 人", d.expected()), None),
+                    (
+                        local_fmt!(
+                            en,
+                            "本日の来客見込み　約 {} 人",
+                            "About {} visitors expected",
+                            d.expected()
+                        ),
+                        None,
+                    ),
                 );
                 if d.office.temple.is_some() {
                     rows.push((
-                        format!("神殿トロッコ　{} コイン", d.office.temple_price),
+                        local_fmt!(
+                            en,
+                            "神殿トロッコ　{} コイン",
+                            "Temple Cart   {} coins",
+                            d.office.temple_price
+                        ),
                         None,
                     ));
                     for v in [-5, 5] {
@@ -312,74 +351,111 @@ pub fn menu(
                     }
                 }
                 if !r.done {
-                    rows.push(("テスト走行する　T".into(), Some(Action::Test)));
+                    rows.push((tr(en, "テスト走行する　T").into(), Some(Action::Test)));
                 }
                 rows.push((
                     if r.done && d.office.temple.is_some() && !d.temple_ready {
-                        "神殿トロッコ　試走中"
+                        tr(en, "神殿トロッコ　試走中")
                     } else if r.done {
-                        "開園する　Enter"
+                        tr(en, "開園する　Enter")
                     } else {
-                        "開園する（テスト走行が先です）"
+                        tr(en, "開園する（テスト走行が先です）")
                     }
                     .into(),
                     (r.done && (d.office.temple.is_none() || d.temple_ready))
                         .then_some(Action::Enter),
                 ));
                 rows.push((
-                    "音量設定".into(),
+                    tr(en, "音量・言語設定").into(),
                     Some(Action::Sound(crate::sound::Op::Toggle)),
                 ));
             }
             Phase::Summary => {
-                rows.push((format!("{}日目　閉園", d.number), None));
                 rows.push((
-                    format!("来客 {} 人　乗車 {} 人", d.visitors(), d.riders),
+                    local_fmt!(en, "{}日目　閉園", "Day {}   Closed", d.number),
                     None,
                 ));
-                rows.push((format!("本日の収入　{} コイン", d.income), None));
-                rows.push(("管理へ進む　Enter".into(), Some(Action::Enter)));
+                rows.push((
+                    local_fmt!(
+                        en,
+                        "来客 {} 人　乗車 {} 人",
+                        "Visitors {}   Riders {}",
+                        d.visitors(),
+                        d.riders
+                    ),
+                    None,
+                ));
+                rows.push((
+                    local_fmt!(
+                        en,
+                        "本日の収入　{} コイン",
+                        "Income today   {} coins",
+                        d.income
+                    ),
+                    None,
+                ));
+                rows.push((tr(en, "管理へ進む　Enter").into(), Some(Action::Enter)));
             }
             Phase::Management => {
                 use crate::office::{ITEMS, LABELS, POSTS};
                 match d.office.page {
-                    10 => d.office.tools.rows(&mut rows),
+                    10 => d.office.tools.rows(en, &mut rows),
                     11..=15 => d.decor_rows(&mut rows),
                     0 => {
                         fare();
-                        rows.insert(0, ("閉園後　管理".into(), None));
+                        rows.insert(0, (tr(en, "閉園後　管理").into(), None));
                         rows.push((
-                            format!("優先パス　{}", if d.priority { "販売中" } else { "停止中" }),
+                            local_fmt!(
+                                en,
+                                "優先パス　{}",
+                                "Fast pass   {}",
+                                if d.priority {
+                                    tr(en, "販売中")
+                                } else {
+                                    tr(en, "停止中")
+                                }
+                            ),
                             Some(Action::Priority),
                         ));
-                        for (i, label) in ["強化", "スタッフ", "物販", "統計"].iter().enumerate()
+                        for (i, label) in [
+                            tr(en, "強化"),
+                            tr(en, "スタッフ"),
+                            tr(en, "物販"),
+                            tr(en, "統計"),
+                        ]
+                        .iter()
+                        .enumerate()
                         {
                             rows.push((label.to_string(), Some(Action::Page(i + 1))));
                         }
                         rows.push((
-                            "音量設定".into(),
+                            tr(en, "音量・言語設定").into(),
                             Some(Action::Sound(crate::sound::Op::Toggle)),
                         ));
-                        rows.push(("装飾".into(), Some(Action::Page(11))));
-                        rows.push(("地形編集".into(), Some(Action::Page(10))));
-                        rows.push(("コースター".into(), Some(Action::Page(6))));
+                        rows.push((tr(en, "装飾").into(), Some(Action::Page(11))));
+                        rows.push((tr(en, "地形編集").into(), Some(Action::Page(10))));
+                        rows.push((tr(en, "コースター").into(), Some(Action::Page(6))));
                         if d.office.temple.is_some() {
                             rows.push((
-                                "神殿トロッコ　料金・物販・撤去".into(),
+                                tr(en, "神殿トロッコ　料金・物販・撤去").into(),
                                 Some(Action::Page(7)),
                             ))
                         }
-                        rows.push(("次の日へ　Enter".into(), Some(Action::Enter)));
+                        rows.push((tr(en, "次の日へ　Enter").into(), Some(Action::Enter)));
                     }
                     1 => {
-                        rows.push(("設備・スタッフ強化".into(), None));
+                        rows.push((tr(en, "設備・スタッフ強化").into(), None));
                         for (i, name) in LABELS.iter().enumerate() {
                             let price = d.office.cost(i);
                             rows.push((
                                 format!(
                                     "{}　{}",
-                                    name,
-                                    price.map_or("購入済み".into(), |p| format!("{p} コイン"))
+                                    tr(en, name),
+                                    price.map_or(tr(en, "購入済み").into(), |p| local_fmt!(
+                                        en,
+                                        "{p} コイン",
+                                        "{p} coins"
+                                    ))
                                 ),
                                 price.filter(|&p| d.coins >= p).map(|_| Action::Buy(i)),
                             ));
@@ -387,140 +463,237 @@ pub fn menu(
                         let cost = crate::office::EXTRA_COST;
                         rows.push((
                             if d.office.extra {
-                                "車両増結　購入済み".into()
+                                tr(en, "車両増結　購入済み").into()
                             } else {
-                                format!("車両増結　{cost} コイン")
+                                local_fmt!(
+                                    en,
+                                    "車両増結　{cost} コイン",
+                                    "Extra cars   {cost} coins"
+                                )
                             },
                             (!d.office.extra && d.coins >= cost).then_some(Action::Extra),
                         ));
                         let price = crate::second::PRICE;
                         rows.push((
                             if d.office.second {
-                                "2編成化　購入済み".into()
+                                tr(en, "2編成化　購入済み").into()
                             } else {
-                                format!("2編成化　{price} コイン")
+                                local_fmt!(
+                                    en,
+                                    "2編成化　{price} コイン",
+                                    "Second train   {price} coins"
+                                )
                             },
                             (!d.office.second && d.coins >= price).then_some(Action::Second),
                         ));
                     }
                     2 => {
                         rows.push((
-                            format!(
+                            local_fmt!(
+                                en,
                                 "スタッフ　{} / {}",
+                                "Staff  {} / {}",
                                 d.office.staff.len(),
                                 (d.level() - 2).max(0)
                             ),
                             None,
                         ));
                         if d.level() < 3 {
-                            rows.push(("評判 Lv3 で雇用できます".into(), None));
+                            rows.push((tr(en, "評判 Lv3 で雇用できます").into(), None));
                         }
                         for (i, person) in d.office.staff.iter().enumerate() {
                             rows.push((
-                                format!("{}　{}　配置を変更", person.name, POSTS[person.post]),
+                                local_fmt!(
+                                    en,
+                                    "{}　{}　配置を変更",
+                                    "{}  {}  Change post",
+                                    person.name,
+                                    tr(en, POSTS[person.post])
+                                ),
                                 Some(Action::Rotate(i)),
                             ));
                         }
-                        rows.push(("雇用・解雇".into(), Some(Action::Page(5))));
+                        rows.push((tr(en, "雇用・解雇").into(), Some(Action::Page(5))));
                     }
                     3 => {
-                        rows.push(("出口ショップ".into(), None));
+                        rows.push((tr(en, "出口ショップ").into(), None));
                         rows.push((
-                            format!("グッズ　{}", ITEMS[d.office.item].0),
+                            local_fmt!(
+                                en,
+                                "グッズ　{}",
+                                "Item   {}",
+                                tr(en, ITEMS[d.office.item].0)
+                            ),
                             Some(Action::Item),
                         ));
-                        rows.push((format!("グッズ　{} コイン", d.office.goods), None));
+                        rows.push((
+                            local_fmt!(en, "グッズ　{} コイン", "Goods   {} coins", d.office.goods),
+                            None,
+                        ));
                         for delta in [-5, 5] {
                             rows.push((format!("{delta:+}"), Some(Action::Goods(delta))));
                         }
-                        rows.push((format!("ライド写真　{} コイン", d.office.photo), None));
+                        rows.push((
+                            local_fmt!(
+                                en,
+                                "ライド写真　{} コイン",
+                                "Ride photo   {} coins",
+                                d.office.photo
+                            ),
+                            None,
+                        ));
                         for delta in [-5, 5] {
                             rows.push((format!("{delta:+}"), Some(Action::Photo(delta))));
                         }
                     }
                     4 => {
-                        rows.push(("統計　直近の営業日".into(), None));
+                        rows.push((tr(en, "統計　直近の営業日").into(), None));
                         for [n, v, r, total] in d.office.history.iter().rev().take(8) {
-                            rows.push((format!("{n}日目　来客 {v}　乗車 {r}　収支 {total}"), None));
+                            rows.push((
+                                local_fmt!(
+                                    en,
+                                    "{n}日目　来客 {v}　乗車 {r}　収支 {total}",
+                                    "Day {n}   Guests {v}   Riders {r}   Net {total}"
+                                ),
+                                None,
+                            ));
                         }
                     }
                     7 => {
-                        rows.push(("神殿トロッコ".into(), None));
-                        rows.push((format!("乗車料金　{} コイン", d.office.temple_price), None));
+                        rows.push((tr(en, "神殿トロッコ").into(), None));
+                        rows.push((
+                            local_fmt!(
+                                en,
+                                "乗車料金　{} コイン",
+                                "Fare   {} coins",
+                                d.office.temple_price
+                            ),
+                            None,
+                        ));
                         for v in [-5, 5] {
                             rows.push((format!("{v:+}"), Some(Action::TempleFare(v))))
                         }
                         rows.push((
-                            format!("グッズ変更　{}", ITEMS[d.office.temple_item].0),
+                            local_fmt!(
+                                en,
+                                "グッズ変更　{}",
+                                "Change item   {}",
+                                tr(en, ITEMS[d.office.temple_item].0)
+                            ),
                             Some(Action::TempleItem),
                         ));
-                        rows.push((format!("グッズ　{} コイン", d.office.temple_goods), None));
+                        rows.push((
+                            local_fmt!(
+                                en,
+                                "グッズ　{} コイン",
+                                "Goods   {} coins",
+                                d.office.temple_goods
+                            ),
+                            None,
+                        ));
                         for v in [-5, 5] {
                             rows.push((format!("{v:+}"), Some(Action::TempleGoods(v))))
                         }
-                        rows.push((format!("写真　{} コイン", d.office.temple_photo), None));
+                        rows.push((
+                            local_fmt!(
+                                en,
+                                "写真　{} コイン",
+                                "Photo   {} coins",
+                                d.office.temple_photo
+                            ),
+                            None,
+                        ));
                         for v in [-5, 5] {
                             rows.push((format!("{v:+}"), Some(Action::TemplePhoto(v))))
                         }
-                        rows.push(("2台目を撤去".into(), Some(Action::Page(8))));
+                        rows.push((tr(en, "2台目を撤去").into(), Some(Action::Page(8))));
                     }
                     8 => {
-                        rows.push(("神殿トロッコを撤去しますか？".into(), None));
+                        rows.push((tr(en, "神殿トロッコを撤去しますか？").into(), None));
                         rows.push((
-                            format!("撤去　+{} コイン", d.office.temple_cost / 2),
+                            local_fmt!(
+                                en,
+                                "撤去　+{} コイン",
+                                "Remove for +{} coins",
+                                d.office.temple_cost / 2
+                            ),
                             Some(Action::RemoveTemple),
                         ));
-                        rows.push(("キャンセル".into(), Some(Action::Page(7))));
+                        rows.push((tr(en, "キャンセル").into(), Some(Action::Page(7))));
                     }
                     9 => {
-                        rows.push(("2台目　既製コース　下取り 50%".into(), None));
+                        rows.push((tr(en, "2台目　既製コース　下取り 50%").into(), None));
                         for level in 1..=5 {
                             let cost = d.temple_quote(level);
                             let (text, action) = if d.office.temple_prefab == level {
-                                ("選択中".into(), None)
+                                (tr(en, "選択中").into(), None)
                             } else if level as i32 > d.level() {
-                                (format!("評判 Lv{level} で解放"), None)
+                                (
+                                    local_fmt!(
+                                        en,
+                                        "評判 Lv{level} で解放",
+                                        "Unlock at rep Lv{level}"
+                                    ),
+                                    None,
+                                )
                             } else {
                                 (
-                                    format!("{cost} コイン"),
+                                    local_fmt!(en, "{cost} コイン", "{cost} coins"),
                                     (d.coins >= cost).then_some(Action::TempleCourse(level)),
                                 )
                             };
                             rows.push((format!("Lv{level}　{text}"), action));
                         }
-                        rows.push(("コースターに戻る".into(), Some(Action::Page(6))));
+                        rows.push((tr(en, "コースターに戻る").into(), Some(Action::Page(6))));
                     }
                     6 => {
-                        rows.push(("既製コース　下取り 50%".into(), None));
+                        rows.push((tr(en, "既製コース　下取り 50%").into(), None));
                         rows.push((
-                            "自作コース編集　評判 Lv6".into(),
+                            tr(en, "自作コース編集　評判 Lv6").into(),
                             (d.level() >= 6).then_some(Action::Edit(crate::editor::Edit::Open)),
                         ));
                         let minimum = crate::temple::initial_price();
                         let (caption, enabled) = if d.office.temple.is_some() {
-                            ("2台目　自作コース編集".into(), true)
+                            (tr(en, "2台目　自作コース編集").into(), true)
                         } else if !d.temple_allowed() {
-                            ("2台目　評判 Lv6・1台目の完全自動化が必要".into(), false)
+                            (
+                                tr(en, "2台目　評判 Lv6・1台目の完全自動化が必要").into(),
+                                false,
+                            )
                         } else {
-                            (format!("2台目を建設　{minimum} コイン"), d.coins >= minimum)
+                            (
+                                local_fmt!(
+                                    en,
+                                    "2台目を建設　{minimum} コイン",
+                                    "Build coaster 2   {minimum} coins"
+                                ),
+                                d.coins >= minimum,
+                            )
                         };
                         rows.push((
                             caption,
                             enabled.then_some(Action::Edit(crate::editor::Edit::Temple)),
                         ));
                         if d.office.temple.is_some() {
-                            rows.push(("2台目　既製コース".into(), Some(Action::Page(9))));
+                            rows.push((tr(en, "2台目　既製コース").into(), Some(Action::Page(9))));
                         }
                         for level in 1..=5 {
                             let cost = d.quote(level);
                             let (text, action) =
                                 if level == d.office.prefab && d.office.custom.is_none() {
-                                    ("選択中".into(), None)
+                                    (tr(en, "選択中").into(), None)
                                 } else if level as i32 > d.level() {
-                                    (format!("評判 Lv{level} で解放"), None)
+                                    (
+                                        local_fmt!(
+                                            en,
+                                            "評判 Lv{level} で解放",
+                                            "Unlock at rep Lv{level}"
+                                        ),
+                                        None,
+                                    )
                                 } else {
                                     (
-                                        format!("{cost} コイン"),
+                                        local_fmt!(en, "{cost} コイン", "{cost} coins"),
                                         (d.coins >= cost).then_some(Action::Course(level)),
                                     )
                                 };
@@ -528,18 +701,31 @@ pub fn menu(
                         }
                     }
                     5 => {
-                        rows.push(("雇用・解雇".into(), None));
+                        rows.push((tr(en, "雇用・解雇").into(), None));
                         if d.office.staff.len() < (d.level() - 2).max(0) as usize {
                             for (i, c) in d.office.candidates.iter().enumerate() {
                                 rows.push((
-                                    format!("雇用　{}　★{}　日給 {}", c.name, c.stars, c.wage()),
+                                    local_fmt!(
+                                        en,
+                                        "雇用　{}　★{}　日給 {}",
+                                        "Hire {}   ★{}   Daily wage {}",
+                                        c.name,
+                                        c.stars,
+                                        c.wage()
+                                    ),
                                     Some(Action::Hire(i)),
                                 ));
                             }
                         }
                         for (i, c) in d.office.staff.iter().enumerate() {
                             rows.push((
-                                format!("解雇　{}　日給 {}", c.name, c.wage()),
+                                local_fmt!(
+                                    en,
+                                    "解雇　{}　日給 {}",
+                                    "Dismiss {}   Daily wage {}",
+                                    c.name,
+                                    c.wage()
+                                ),
                                 Some(Action::Fire(i)),
                             ));
                         }
@@ -547,21 +733,27 @@ pub fn menu(
                     _ => {}
                 }
                 if d.office.page != 0 {
-                    rows.push(("管理に戻る".into(), Some(Action::Page(0))));
+                    rows.push((tr(en, "管理に戻る").into(), Some(Action::Page(0))));
                 }
             }
             Phase::Open if d.office.complaint > 0. => {
-                rows.push(("クレーム対応".into(), None));
+                rows.push((tr(en, "クレーム対応").into(), None));
                 rows.push((
                     if d.waiting() >= 8 {
-                        "待ち時間が長くて疲れちゃった…"
+                        tr(en, "待ち時間が長くて疲れちゃった…")
                     } else {
-                        "案内が分かりにくくて迷っちゃった"
+                        tr(en, "案内が分かりにくくて迷っちゃった")
                     }
                     .into(),
                     None,
                 ));
-                for (i, name) in ["1　謝罪", "2　返金して謝罪", "3　説明"].iter().enumerate()
+                for (i, name) in [
+                    tr(en, "1　謝罪"),
+                    tr(en, "2　返金して謝罪"),
+                    tr(en, "3　説明"),
+                ]
+                .iter()
+                .enumerate()
                 {
                     rows.push((name.to_string(), Some(Action::Complaint(i))));
                 }
@@ -681,6 +873,7 @@ pub fn info(
     mut ui: Single<(&mut Text, &mut Visibility), With<Info>>,
     mut open: Local<bool>,
 ) {
+    let en = d.office.sound.english;
     if pad.info
         || keys.just_pressed(KeyCode::Tab)
         || keys.just_pressed(KeyCode::KeyI)
@@ -700,31 +893,33 @@ pub fn info(
     }
     let (m, date) = crate::light::date(d.number);
     let season = match m {
-        3..=5 => "春",
-        6..=8 => "夏",
-        9..=11 => "秋",
-        _ => "冬",
+        3..=5 => tr(en, "春"),
+        6..=8 => tr(en, "夏"),
+        9..=11 => tr(en, "秋"),
+        _ => tr(en, "冬"),
     };
-    let weather = ["晴れ", "曇り", "雨"][d.office.weather];
+    let weather = [tr(en, "晴れ"), tr(en, "曇り"), tr(en, "雨")][d.office.weather];
     let mins = clock(&d);
     let phase = match d.phase {
-        Phase::Before => "開園前",
-        Phase::Open if d.elapsed >= 360. => "閉園間近",
-        Phase::Open => "営業中",
-        Phase::Summary => "閉園",
-        Phase::Management => "管理",
+        Phase::Before => tr(en, "開園前"),
+        Phase::Open if d.elapsed >= 360. => tr(en, "閉園間近"),
+        Phase::Open => tr(en, "営業中"),
+        Phase::Summary => tr(en, "閉園"),
+        Phase::Management => tr(en, "管理"),
     };
     let ratio = d.price as f32 / d.standard() as f32;
     let price = if ratio < 0.85 {
-        "安め"
+        tr(en, "安め")
     } else if ratio > 1.15 {
-        "高め"
+        tr(en, "高め")
     } else {
-        "標準"
+        tr(en, "標準")
     };
     let temple = if d.office.temple.is_some() {
-        format!(
+        local_fmt!(
+            en,
             "\n神殿トロッコ　料金 {}　待ち {}人\n台の評判 {} pt　乗車 {}人",
+            "\nTemple Cart   Fare {}   Queue {}\nRide reputation {} pt   Riders {}",
             d.office.temple_price,
             d.annex.as_ref().map_or(0, |a| a.waiting()),
             d.office.temple_rep as i32,
@@ -733,8 +928,10 @@ pub fn info(
     } else {
         String::new()
     };
-    let value = format!(
+    let value = local_fmt!(
+        en,
         "{}日目　{m}月{date}日　{:02}:{:02}　{phase}\nコイン {}　評判 Lv{}（{} pt）\n{weather}（{season}）　スタッフ {}人\n遺跡探検トロッコ　料金 {}（{price}）\n待ち {}人　台の評判 {} pt{temple}\n\nTab / I で閉じる。園内は歩いて回れます",
+        "Day {}  {m}/{date}  {:02}:{:02}  {phase}\nCoins {}   Rep Lv{} ({} pt)\n{weather} ({season})   Staff {}\nRuins Explorer   Fare {} ({price})\nQueue {}   Ride reputation {} pt{temple}\n\nTab / I to close. You can explore the park.",
         d.number,
         mins / 60,
         mins % 60,

@@ -1,3 +1,4 @@
+use crate::locale::text as tr;
 use crate::{
     course::Plan,
     day::{Day, Phase},
@@ -314,27 +315,36 @@ impl Trial {
     }
 }
 impl Editor {
-    pub fn rows(&self, coins: i32, level: i32) -> Vec<(String, Option<Action>)> {
+    pub fn rows(&self, en: bool, coins: i32, level: i32) -> Vec<(String, Option<Action>)> {
         let mut rows = vec![];
         let i = self.selected;
         let p = self.plan.pts[i];
         let mut row = |label: String, op: Option<Edit>| rows.push((label, op.map(Action::Edit)));
         if let Some(page) = self.panel {
             if self.assembly {
-                row(format!("パーツ追加　{} / 18", self.parts.len()), None);
+                row(
+                    local_fmt!(
+                        en,
+                        "パーツ追加　{} / 18",
+                        "Add parts  {} / 18",
+                        self.parts.len()
+                    ),
+                    None,
+                );
                 for (id, name) in crate::parts::NAMES
                     .iter()
                     .enumerate()
                     .skip(page * 7)
                     .take(7)
                 {
+                    let name = tr(en, name);
                     let lock = crate::parts::feature(id)
                         .map(|n| &crate::elements::DEFS[n])
                         .map_or(String::new(), |x| {
                             if x.level > level {
                                 format!("Lv{}", x.level)
                             } else if x.steel && !self.plan.steel {
-                                "スチールのみ".into()
+                                tr(en, "スチールのみ").into()
                             } else {
                                 String::new()
                             }
@@ -345,31 +355,36 @@ impl Editor {
                     );
                 }
                 row(
-                    format!("次のページ　{}/2", page + 1),
+                    local_fmt!(en, "次のページ　{}/2", "Next page  {}/2", page + 1),
                     Some(Edit::Panel(Some(1 - page))),
                 );
                 row(
-                    "1つ戻す".into(),
+                    tr(en, "1つ戻す").into(),
                     (!self.parts.is_empty()).then_some(Edit::Undo),
                 );
                 row(
-                    "最初から".into(),
+                    tr(en, "最初から").into(),
                     (!self.parts.is_empty()).then_some(Edit::Clear),
                 );
             } else {
-                row("プリセット".into(), None);
-                for (id, name) in ["丘", "カーブ", "ドロップ"].iter().enumerate() {
+                row(tr(en, "プリセット").into(), None);
+                for (id, name) in [tr(en, "丘"), tr(en, "カーブ"), tr(en, "ドロップ")]
+                    .iter()
+                    .enumerate()
+                {
                     row(name.to_string(), Some(Edit::Preset(id)))
                 }
             }
-            row("編集に戻る".into(), Some(Edit::Panel(None)));
+            row(tr(en, "編集に戻る").into(), Some(Edit::Panel(None)));
             return rows;
         }
         if let Some(page) = self.page {
             let defs = crate::elements::DEFS;
             row(
-                format!(
+                local_fmt!(
+                    en,
                     "ギミック　点 {}　合計 {}/8",
+                    "Elements  Point {}  Total {}/8",
                     i + 1,
                     self.plan.features.len()
                 ),
@@ -378,22 +393,31 @@ impl Editor {
             if page == 4 {
                 for (n, x) in self.plan.features.iter().enumerate() {
                     row(
-                        format!("点 {}　{}を外す", x.seg + 1, defs[x.id].name),
+                        local_fmt!(
+                            en,
+                            "点 {}　{}を外す",
+                            "Point {}  Remove {}",
+                            x.seg + 1,
+                            tr(en, defs[x.id].name)
+                        ),
                         Some(Edit::Delete(n)),
                     )
                 }
-                row("追加メニュー".into(), Some(Edit::Catalogue(Some(0))));
+                row(
+                    tr(en, "追加メニュー").into(),
+                    Some(Edit::Catalogue(Some(0))),
+                );
             } else {
                 let room = i > 0
                     && self.plan.features.len() < 8
                     && self.plan.features.iter().filter(|x| x.seg == i).count() < 2;
                 row(
                     if i == 0 {
-                        "2点目以降を選択してください"
+                        tr(en, "2点目以降を選択してください")
                     } else if !room {
-                        "配置上限です"
+                        tr(en, "配置上限です")
                     } else {
-                        "選択中の点から次の点まで"
+                        tr(en, "選択中の点から次の点まで")
                     }
                     .into(),
                     None,
@@ -402,96 +426,122 @@ impl Editor {
                     let lock = if x.level > level {
                         format!("Lv{}", x.level)
                     } else if x.steel && !self.plan.steel {
-                        "スチールのみ".into()
+                        tr(en, "スチールのみ").into()
                     } else {
                         String::new()
                     };
                     row(
-                        format!("{}　{} {}", x.name, x.fee, lock),
+                        format!("{}　{} {}", tr(en, x.name), x.fee, lock),
                         (room && lock.is_empty()).then_some(Edit::Place(n)),
                     );
                 }
                 row(
-                    format!("次のページ　{}/4", page + 1),
+                    local_fmt!(en, "次のページ　{}/4", "Next page  {}/4", page + 1),
                     Some(Edit::Catalogue(Some((page + 1) % 4))),
                 );
-                row("配置済みを確認".into(), Some(Edit::Catalogue(Some(4))));
+                row(
+                    tr(en, "配置済みを確認").into(),
+                    Some(Edit::Catalogue(Some(4))),
+                );
             }
-            row("編集に戻る".into(), Some(Edit::Catalogue(None)));
+            row(tr(en, "編集に戻る").into(), Some(Edit::Catalogue(None)));
             return rows;
         }
         row(
-            format!("ギミック　{} / 8", self.plan.features.len()),
+            local_fmt!(
+                en,
+                "ギミック　{} / 8",
+                "Elements  {} / 8",
+                self.plan.features.len()
+            ),
             Some(Edit::Catalogue(Some(0))),
         );
         row(
             format!(
                 "{}　{}",
                 if self.temple {
-                    "神殿トロッコ"
+                    tr(en, "神殿トロッコ")
                 } else {
-                    "自作コース"
+                    tr(en, "自作コース")
                 },
                 if self.assembly {
-                    "点編集へ"
+                    tr(en, "点編集へ")
                 } else {
-                    "パーツ編集へ"
+                    tr(en, "パーツ編集へ")
                 }
             ),
             Some(Edit::Mode),
         );
         if self.assembly {
             row(
-                format!("パーツを追加　{} / 18", self.parts.len()),
+                local_fmt!(
+                    en,
+                    "パーツを追加　{} / 18",
+                    "Add parts  {} / 18",
+                    self.parts.len()
+                ),
                 Some(Edit::Panel(Some(0))),
             );
             row(
-                format!(
+                local_fmt!(
+                    en,
                     "最後のパーツ　{}",
+                    "Last part  {}",
                     self.parts
                         .last()
-                        .map_or("なし", |i| crate::parts::NAMES[*i])
+                        .map_or(tr(en, "なし"), |i| tr(en, crate::parts::NAMES[*i]))
                 ),
                 None,
             );
             row(
-                "1つ戻す".into(),
+                tr(en, "1つ戻す").into(),
                 (!self.parts.is_empty()).then_some(Edit::Undo),
             );
         } else {
-            row("プリセット".into(), Some(Edit::Panel(Some(0))));
+            row(tr(en, "プリセット").into(), Some(Edit::Panel(Some(0))));
             row(
-                format!("点 {}/{}　高さ {:.1} m", i + 1, self.plan.pts.len(), p[1]),
+                local_fmt!(
+                    en,
+                    "点 {}/{}　高さ {:.1} m",
+                    "Point {}/{}   Height {:.1} m",
+                    i + 1,
+                    self.plan.pts.len(),
+                    p[1]
+                ),
                 None,
             );
-            row("高さ ＋0.5 m".into(), Some(Edit::Height(0.5)));
-            row("高さ −0.5 m".into(), Some(Edit::Height(-0.5)));
+            row(tr(en, "高さ ＋0.5 m").into(), Some(Edit::Height(0.5)));
+            row(tr(en, "高さ −0.5 m").into(), Some(Edit::Height(-0.5)));
             row(
-                "選択点の後に追加".into(),
+                tr(en, "選択点の後に追加").into(),
                 (self.plan.pts.len() < 24).then_some(Edit::Insert),
             );
             row(
-                "選択点を取り除く".into(),
+                tr(en, "選択点を取り除く").into(),
                 (i > 3 && self.plan.pts.len() > 8).then_some(Edit::Remove),
             );
         }
         row(
-            format!(
+            local_fmt!(
+                en,
                 "レール変更　{}",
+                "Rail material  {}",
                 if self.plan.steel {
-                    "スチール"
+                    tr(en, "スチール")
                 } else {
-                    "木"
+                    tr(en, "木")
                 }
             ),
             Some(Edit::Material),
         );
         row(
-            format!(
+            local_fmt!(
+                en,
                 "建設費　{} コイン　{}",
+                "Build  {} coins  {}",
                 self.charge,
                 if self.charge > coins {
-                    "コイン不足"
+                    tr(en, "コイン不足")
                 } else {
                     ""
                 }
@@ -500,37 +550,40 @@ impl Editor {
         );
         let mut pass = false;
         let status = if !(8..=24).contains(&self.plan.pts.len()) {
-            "点は8-24個にしてください".into()
+            tr(en, "点は8-24個にしてください").into()
         } else if self.plan.features.iter().any(|x| x.seg == 0) {
-            "最初の点には配置できません".into()
+            tr(en, "最初の点には配置できません").into()
         } else if self.plan.features.len() > 8 {
-            "ギミックは8個までです".into()
+            tr(en, "ギミックは8個までです").into()
         } else if !self.plan.valid() {
-            "高さ上限または点の距離を確認".into()
+            tr(en, "高さ上限または点の距離を確認").into()
         } else if let Some(t) = &self.trial {
             pass = t.passed;
             format!(
                 "{}　{:.1} km/h　{:.2} G",
                 if !t.done {
-                    "試走中"
+                    tr(en, "試走中")
                 } else if pass {
-                    "合格"
+                    tr(en, "合格")
                 } else {
-                    "不合格"
+                    tr(en, "不合格")
                 },
                 t.max_v * 3.6,
                 t.g
             )
         } else {
-            "建設前に試走してください".into()
+            tr(en, "建設前に試走してください").into()
         };
         row(status, None);
-        row("試走".into(), self.plan.valid().then_some(Edit::Test));
         row(
-            "建設を確定".into(),
+            tr(en, "試走").into(),
+            self.plan.valid().then_some(Edit::Test),
+        );
+        row(
+            tr(en, "建設を確定").into(),
             (pass && self.charge <= coins).then_some(Edit::Apply),
         );
-        row("キャンセル".into(), Some(Edit::Cancel));
+        row(tr(en, "キャンセル").into(), Some(Edit::Cancel));
         rows
     }
 }

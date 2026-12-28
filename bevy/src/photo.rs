@@ -1,3 +1,4 @@
+use crate::locale::text as tr;
 use crate::{
     day::{Day, Place},
     hud::Face,
@@ -83,6 +84,7 @@ pub fn update(
     mut images: ResMut<Assets<Image>>,
     font: Res<Face>,
 ) {
+    let en = day.office.sound.english;
     flash.intensity = album.flash.step(time.delta_secs());
     if album.panel.is_some() {
         album.remaining -= time.delta_secs();
@@ -150,9 +152,9 @@ pub fn update(
         std::mem::take(&mut day.office.buyers)
     };
     let name = if i == 2 {
-        "神殿トロッコ"
+        tr(en, "神殿トロッコ")
     } else {
-        "遺跡探検トロッコ"
+        tr(en, "遺跡探検トロッコ")
     };
     let number = day.number;
     if std::env::var_os("COASTER_SHOT").is_none() {
@@ -193,7 +195,11 @@ pub fn update(
             },
         ));
         parent.spawn((
-            Text::new(format!("{name}　写真 {n}人が購入")),
+            Text::new(local_fmt!(
+                en,
+                "{name}　写真 {n}人が購入",
+                "{name}  Photos sold to {n} guests"
+            )),
             TextFont {
                 font: font.0.clone().into(),
                 font_size: FontSize::Px(17.),

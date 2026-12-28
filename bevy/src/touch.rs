@@ -391,6 +391,7 @@ pub struct Overlay;
 #[derive(Component)]
 pub struct Stick(bool);
 pub fn draw(
+    mut last_lang: Local<bool>,
     mut commands: Commands,
     mut pad: ResMut<Pad>,
     d: Res<Day>,
@@ -453,13 +454,14 @@ pub fn draw(
         }
     }
     let layout = buttons(&d, &r, size, pad.radial);
-    if layout == pad.buttons {
+    if layout == pad.buttons && *last_lang == d.office.sound.english {
         return;
     }
     for e in &old {
         commands.entity(e).despawn()
     }
     pad.buttons = layout;
+    *last_lang = d.office.sound.english;
     for b in &pad.buttons {
         commands
             .spawn((
@@ -483,7 +485,7 @@ pub fn draw(
             ))
             .with_children(|p| {
                 p.spawn((
-                    Text::new(b.title),
+                    Text::new(crate::locale::text(*last_lang, b.title)),
                     TextFont {
                         font: font.0.clone().into(),
                         font_size: FontSize::Px(if b.title == "連打" { 36. } else { 16. }),

@@ -1,3 +1,4 @@
+use crate::locale::text as tr;
 use crate::{
     day::Day,
     hud::Action,
@@ -252,32 +253,57 @@ impl Day {
         }
     }
     pub fn decor_rows(&self, rows: &mut Vec<(String, Option<Action>)>) {
+        let en = self.office.sound.english;
         let a = &self.office.palette;
         let d = &self.office.decor;
         let mut add = |s: String, op: Option<Op>| rows.push((s, op.map(Action::Decor)));
         match self.office.page {
             12 => {
-                add(format!("装飾　{}/10", a.page + 1), None);
+                add(
+                    local_fmt!(en, "装飾　{}/10", "Decorations  {}/10", a.page + 1),
+                    None,
+                );
                 for i in a.page * 6..((a.page + 1) * 6).min(58) {
                     let (name, cost, _, cat) = ITEMS[i];
+                    let name = tr(en, name);
                     if d.allowed(i) {
-                        add(format!("{name}　{cost} コイン"), Some(Op::Select(i)))
+                        add(
+                            local_fmt!(en, "{name}　{cost} コイン", "{name}   {cost} coins"),
+                            Some(Op::Select(i)),
+                        )
                     } else {
-                        add(format!("{name}　{}テーマ", THEMES[cat]), None)
+                        add(
+                            local_fmt!(
+                                en,
+                                "{name}　{}テーマ",
+                                "{name}   {} theme",
+                                tr(en, THEMES[cat])
+                            ),
+                            None,
+                        )
                     }
                 }
-                add("次のページ".into(), Some(Op::Next));
+                add(tr(en, "次のページ").into(), Some(Op::Next));
             }
             13 | 14 => {
                 let s = self.office.page - 13;
-                add(format!("{}台目　自作コースのテーマ", s + 1), None);
+                add(
+                    local_fmt!(
+                        en,
+                        "{}台目　自作コースのテーマ",
+                        "Coaster {}   Custom theme",
+                        s + 1
+                    ),
+                    None,
+                );
                 for (i, n) in THEMES.iter().enumerate() {
+                    let n = tr(en, n);
                     let (lv, c) = d.fee(i);
                     if d.themes[s] == i {
-                        add(format!("{n}　選択中"), None)
+                        add(local_fmt!(en, "{n}　選択中", "{n}   In use"), None)
                     } else {
                         add(
-                            format!("{n}　Lv{lv}　{c} コイン"),
+                            local_fmt!(en, "{n}　Lv{lv}　{c} コイン", "{n}   Lv{lv}   {c} coins"),
                             (self.custom_slot(s) && self.level() >= lv && self.coins >= c)
                                 .then_some(Op::Theme(s, i)),
                         )
@@ -288,29 +314,49 @@ impl Day {
                 for s in 0..=usize::from(self.office.temple.is_some()) {
                     let l = d.levels[s];
                     add(
-                        format!("{}台目　装飾 Lv{l}　+{:.1}", s + 1, d.bonus(s)),
+                        local_fmt!(
+                            en,
+                            "{}台目　装飾 Lv{l}　+{:.1}",
+                            "Coaster {}   Decor Lv{l}   +{:.1}",
+                            s + 1,
+                            d.bonus(s)
+                        ),
                         None,
                     );
                     if let Some(c) = [17000, 42500, 85000].get(l) {
                         add(
-                            format!("強化　{c} コイン"),
+                            local_fmt!(en, "強化　{c} コイン", "Upgrade   {c} coins"),
                             (self.coins >= *c).then_some(Op::Upgrade(s)),
                         );
                     }
                 }
                 for s in 0..=usize::from(self.office.temple.is_some()) {
                     rows.push((
-                        format!("{}台目　テーマ変更", s + 1),
+                        local_fmt!(en, "{}台目　テーマ変更", "Coaster {}   Change theme", s + 1),
                         Some(Action::Page(13 + s)),
                     ))
                 }
             }
             _ => {
                 let (n, c, _, _) = ITEMS[a.item.id];
-                add(format!("{n}　{c} コイン　{}/120", d.items.len()), None);
-                for (m, n) in ["配置", "移動", "コピー", "色・サイズ変更"]
-                    .iter()
-                    .enumerate()
+                let n = tr(en, n);
+                add(
+                    local_fmt!(
+                        en,
+                        "{n}　{c} コイン　{}/120",
+                        "{n}   {c} coins   {}/120",
+                        d.items.len()
+                    ),
+                    None,
+                );
+                for (m, n) in [
+                    tr(en, "配置"),
+                    tr(en, "移動"),
+                    tr(en, "コピー"),
+                    tr(en, "色・サイズ変更"),
+                ]
+                .iter()
+                .enumerate()
                 {
                     add(
                         format!("{}{}", if m == a.mode { "● " } else { "" }, n),
@@ -318,48 +364,52 @@ impl Day {
                     )
                 }
                 add(
-                    format!(
+                    local_fmt!(
+                        en,
                         "色　{}",
+                        "Color   {}",
                         [
-                            "標準",
-                            "赤",
-                            "オレンジ",
-                            "黄",
-                            "緑",
-                            "青緑",
-                            "青",
-                            "紫",
-                            "桃",
-                            "白",
-                            "ブラウン",
-                            "ブラック",
-                            "金"
+                            tr(en, "標準"),
+                            tr(en, "赤"),
+                            tr(en, "オレンジ"),
+                            tr(en, "黄"),
+                            tr(en, "緑"),
+                            tr(en, "青緑"),
+                            tr(en, "青"),
+                            tr(en, "紫"),
+                            tr(en, "桃"),
+                            tr(en, "白"),
+                            tr(en, "ブラウン"),
+                            tr(en, "ブラック"),
+                            tr(en, "金")
                         ][a.item.color]
                     ),
                     Some(Op::Color),
                 );
                 add(
-                    format!("サイズ　{}%", [80, 100, 125][a.item.size]),
+                    local_fmt!(en, "サイズ　{}%", "Size   {}%", [80, 100, 125][a.item.size]),
                     Some(Op::Size),
                 );
                 add(
-                    format!(
+                    local_fmt!(
+                        en,
                         "スナップ {}　R 回転 {:.0}°",
+                        "Snap {}   R  Rotate {:.0}°",
                         if a.snap { "ON" } else { "OFF" },
                         a.item.angle.to_degrees()
                     ),
                     Some(Op::Snap),
                 );
                 if !a.msg.is_empty() {
-                    add(a.msg.into(), None)
+                    add(tr(en, a.msg).into(), None)
                 }
-                rows.push(("装飾を選択".into(), Some(Action::Page(12))));
-                rows.push(("強化・テーマ".into(), Some(Action::Page(15))));
-                rows.push(("地形編集".into(), Some(Action::Page(10))));
+                rows.push((tr(en, "装飾を選択").into(), Some(Action::Page(12))));
+                rows.push((tr(en, "強化・テーマ").into(), Some(Action::Page(15))));
+                rows.push((tr(en, "地形編集").into(), Some(Action::Page(10))));
                 return;
             }
         }
-        rows.push(("装飾に戻る".into(), Some(Action::Page(11))));
+        rows.push((tr(en, "装飾に戻る").into(), Some(Action::Page(11))));
     }
     pub fn decorate(&mut self, p: Vec2, remove: bool, t: &Track, b: Option<&Track>) {
         let a = &mut self.office.palette;
