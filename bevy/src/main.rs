@@ -15,6 +15,7 @@ mod office;
 mod park;
 mod parts;
 mod photo;
+mod render;
 mod ride;
 mod second;
 mod sound;
@@ -39,6 +40,7 @@ fn main() {
             brightness: 800.,
             ..default()
         })
+        .init_resource::<render::Quality>()
         .init_resource::<photo::Album>()
         .init_resource::<touch::Pad>()
         .init_resource::<temple::Temple>()
@@ -90,7 +92,7 @@ fn main() {
                 second::update,
                 ride::duplicate,
                 (photo::update, sound::update, sound::persist).chain(),
-                light::update,
+                (light::update, render::update).chain(),
                 ride::animate,
                 people::update,
                 hud::status,
@@ -124,6 +126,7 @@ fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
             shadow_maps_enabled: true,
             ..default()
         },
+        bevy::light::CascadeShadowConfig::default(),
         Transform::from_xyz(-24., 35., 13.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 }
