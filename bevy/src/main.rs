@@ -48,6 +48,7 @@ fn main() {
             Update,
             (
                 hud::click,
+                park::change_track,
                 walk::walk,
                 ride::drive,
                 day::operate,
@@ -106,8 +107,14 @@ fn check_view(
     mut day: ResMut<day::Day>,
     mut walker: ResMut<walk::Walker>,
     mut r: ResMut<ride::Ride>,
-    t: Res<ride::Track>,
+    mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some()
+        && let Ok(value) = std::env::var("CHECK_COURSE")
+    {
+        day.office.prefab = value.parse().unwrap();
+        *t = ride::Track::load(day.office.prefab);
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_OFFICE").is_some() {
         day.phase = day::Phase::Management;
         day.office.page = 1;
@@ -123,7 +130,8 @@ fn check_view(
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_RIDE").is_some() {
         r.dispatch();
-        while r.distance < 50.0 {
+        let target = if t.level == 5 { 78. } else { 50. };
+        while r.distance < target {
             r.motor = true;
             r.tick(&t, 1. / 120.);
         }

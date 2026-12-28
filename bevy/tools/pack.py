@@ -7,9 +7,9 @@ import numpy as np
 from PIL import Image
 
 
-def bake(folder):
+def bake(folder, suffix):
     groups = defaultdict(list)
-    with (folder/'scene.raw').open('rb') as src, (folder/'park.bin').open('wb') as dest:
+    with (folder/f'scene{suffix}.raw').open('rb') as src, (folder/f'park{suffix}.bin').open('wb') as dest:
         dest.write(b'CV01')
         while True:
             tag, = unpack('<I', src.read(4))
@@ -61,4 +61,5 @@ def bake(folder):
 
 
 if __name__ == '__main__':
-    bake(Path(sys.argv[1]))
+    for suffix in ['', 1, 2, 3, 4, 5]:
+        bake(Path(sys.argv[1]), suffix)

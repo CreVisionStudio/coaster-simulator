@@ -47,6 +47,8 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(default = "first_course")]
+    pub prefab: usize,
     #[serde(default)]
     pub unlocked: i32,
     #[serde(default)]
@@ -285,6 +287,7 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || !(1..=5).contains(&self.office.prefab)
             || !(0..=10).contains(&self.office.unlocked)
             || self.day == 0
             || self.office.item >= ITEMS.len()
@@ -413,4 +416,45 @@ fn unlocked_level_survives_loss_and_save() {
     assert_eq!(next.office.coaster_rep, 215.);
     assert_eq!(next.level(), 3);
     assert_eq!(next.standard(), 50);
+}
+
+fn first_course() -> usize {
+    1
+}
+const COURSE_COST: [i32; 6] = [0, 4500, 6500, 14000, 30000, 60000];
+impl Day {
+    pub fn quote(&self, level: usize) -> i32 {
+        COURSE_COST[level] * 17 - COURSE_COST[self.office.prefab] * 17 / 2
+    }
+    pub fn replace_track(&mut self, level: usize) {
+        if self.phase != Phase::Management
+            || !(1..=5).contains(&level)
+            || level == self.office.prefab
+            || self.level() < level as i32
+            || self.coins < self.quote(level)
+        {
+            return;
+        }
+        self.coins -= self.quote(level);
+        self.office.prefab = level;
+    }
+}
+
+#[test]
+fn rebuild_requires_unlock_and_deducts_net_cost_once() {
+    let mut d = Day::default();
+    d.phase = Phase::Management;
+    d.coins = 72000;
+    d.replace_track(2);
+    assert_eq!(d.office.prefab, 1);
+    d.add_rep(80., false);
+    d.replace_track(2);
+    assert_eq!(d.office.prefab, 1);
+    d.coins = 72250;
+    d.replace_track(2);
+    d.replace_track(2);
+    let restored = Save::from_day(&d).restore().unwrap();
+    assert_eq!(restored.coins, 0);
+    assert_eq!(restored.office.prefab, 2);
+    assert_eq!(restored.standard(), 45);
 }

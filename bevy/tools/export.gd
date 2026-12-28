@@ -5,15 +5,6 @@ var metadata: FileAccess
 
 func bake(park, dest):
 	camera = park.camera
-	metadata = FileAccess.open(dest + "/track.txt", FileAccess.WRITE)
-	var length: float = park.track_length
-	metadata.store_line("%f %f %f %f" % [length, fposmod(park.lift_start_s-park.station_s,length), fposmod(park.lift_top_s-park.station_s,length), camera.fov])
-	for i in 2048:
-		var frame = park._frame_at(0, park.station_s + length * i/2048.0)
-		var p: Vector3 = frame.pos
-		var q: Quaternion = frame.basis.get_rotation_quaternion()
-		metadata.store_line("%.7f %.7f %.7f %.7f %.7f %.7f %.7f" % [p.x,p.y,p.z,q.x,q.y,q.z,q.w])
-	metadata.close()
 	metadata = FileAccess.open(dest + "/parts.txt", FileAccess.WRITE)
 	for i in park.cars.size():
 		register(park.cars[i], "car", i, 0)
@@ -26,7 +17,9 @@ func bake(park, dest):
 		metadata.store_line("button %s %f %f %f" % [kind,p.x,p.y,p.z])
 	metadata.close()
 	file = FileAccess.open(dest + "/scene.raw",FileAccess.WRITE)
+	park.track_root.visible = false
 	visit(park)
+	park.track_root.visible = true
 	# Use the original rigid standing/seated rigs until skin animation is ported.
 	park.char_mode = "procedural"
 	for i in 6:
@@ -40,6 +33,14 @@ func bake(park, dest):
 			visit(guest.node)
 	file.store_32(0)
 	file.close()
+	part = 0
+	for level in range(1, 6):
+		if level > 1:
+			park.c_lv[0] = level
+			park.c_material[0] = park._prefab_material(level)
+			park._build_track_curve()
+			park._build_track_mesh()
+		save_track(park, dest, level)
 	print("BAKED ", surfaces, " surfaces ", triangles, " triangles")
 
 func register(node, kind, slot, direction):
@@ -53,3 +54,26 @@ func visit(node):
 	if groups.has(node): part = groups[node]
 	super.visit(node)
 	part = previous
+
+
+func save_track(park, dest, level):
+	metadata = FileAccess.open(dest + "/track%d.txt" % level, FileAccess.WRITE)
+	var length: float = park.track_length
+	var frames = park.track_frames[0]
+	var spans := FileAccess.open(dest + "/speed%d.txt" % level, FileAccess.WRITE)
+	for kind in ["launch_spans","inversion_spans","splash_spans"]:
+		for span in frames[kind]:
+			spans.store_line("%s %f %f %f" % [kind, fposmod(span.s0-park.station_s,length), fposmod(span.s1-park.station_s,length), span.get("speed",14.0)])
+	spans.close()
+	metadata.store_line("%f %f %f %f" % [length, fposmod(park.lift_start_s-park.station_s,length), fposmod(park.lift_top_s-park.station_s,length), camera.fov])
+	for i in 2048:
+		var frame = park._frame_at(0, park.station_s + length * i/2048.0)
+		var p: Vector3 = frame.pos
+		var q: Quaternion = frame.basis.get_rotation_quaternion()
+		metadata.store_line("%.7f %.7f %.7f %.7f %.7f %.7f %.7f" % [p.x,p.y,p.z,q.x,q.y,q.z,q.w])
+	metadata.close()
+	textures.clear()
+	file = FileAccess.open(dest + "/scene%d.raw" % level, FileAccess.WRITE)
+	visit(park.track_root)
+	file.store_32(0)
+	file.close()

@@ -89,7 +89,56 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let data = fs::read("data/park.bin").expect("Run ./prepare.sh from bevy first");
+    load(
+        "data/park.bin",
+        false,
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &mut images,
+    );
+}
+#[derive(Component)]
+pub struct Rails;
+pub fn change_track(
+    day: Res<crate::day::Day>,
+    mut track: ResMut<crate::ride::Track>,
+    rails: Query<Entity, With<Rails>>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut current: Local<Option<usize>>,
+) {
+    let level = day.office.prefab;
+    if *current == Some(level) {
+        return;
+    }
+    if track.level != level {
+        *track = crate::ride::Track::load(level);
+    }
+    load(
+        &format!("data/park{level}.bin"),
+        true,
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &mut images,
+    );
+    for e in &rails {
+        commands.entity(e).despawn();
+    }
+    *current = Some(level);
+}
+fn load(
+    path: &str,
+    rails: bool,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
+) {
+    let data = fs::read(path).expect("Run ./prepare.sh from bevy first");
     let mut src = Reader(&data);
     assert_eq!(src.bytes(4), b"CV01");
     let mut textures = vec![None];
@@ -121,17 +170,22 @@ pub fn setup(
                     guests.0[part - 100].push((meshes.add(src.mesh()), mat.clone()));
                     continue;
                 }
-                commands.spawn((
+                let mut entity = commands.spawn((
                     Part(part),
                     Mesh3d(meshes.add(src.mesh())),
                     MeshMaterial3d(mat.clone()),
                 ));
+                if rails {
+                    entity.insert(Rails);
+                }
                 count += 1;
             }
             tag => panic!("unknown record {tag}"),
         }
     }
     assert!(count > 0 && src.0.is_empty());
-    commands.insert_resource(guests);
+    if !rails {
+        commands.insert_resource(guests);
+    }
     println!("SURFACES {count}");
 }

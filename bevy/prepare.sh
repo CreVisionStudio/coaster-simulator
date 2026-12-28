@@ -15,6 +15,6 @@ godot --headless --path "$work" --fixed-fps 60 -- --quality=high | tee "$work/ba
 grep -q '^BAKED ' "$work/bake.log"
 python3 tools/pack.py "$work"
 mkdir -p data
-cp "$work"/{track.txt,parts.txt,park.bin} data/
+cp "$work"/{speed[1-5].txt,track[1-5].txt,parts.txt,park.bin,park[1-5].bin} data/
 cp ../font.otf data/
 echo "Assets ready. Temporary files: $work"

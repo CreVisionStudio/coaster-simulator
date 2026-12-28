@@ -147,6 +147,7 @@ pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
     Test,
+    Course(usize),
     Enter,
     Fare(i32),
     Guide(usize),
@@ -178,6 +179,7 @@ pub fn click(
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
             Action::Test => r.dispatch(),
+            Action::Course(level) => d.replace_track(level),
             Action::Enter => d.enter(&mut r),
             Action::Fare(n) => d.fare(n),
             Action::Guide(n) => d.assign(n),
@@ -276,6 +278,7 @@ pub fn menu(
                         {
                             rows.push((label.to_string(), Some(Action::Page(i + 1))));
                         }
+                        rows.push(("コースター".into(), Some(Action::Page(6))));
                         rows.push(("次の日へ　Enter".into(), Some(Action::Enter)));
                     }
                     1 => {
@@ -331,6 +334,23 @@ pub fn menu(
                         rows.push(("統計　直近の営業日".into(), None));
                         for [n, v, r, total] in d.office.history.iter().rev().take(8) {
                             rows.push((format!("{n}日目　来客 {v}　乗車 {r}　収支 {total}"), None));
+                        }
+                    }
+                    6 => {
+                        rows.push(("既製コース　下取り 50%".into(), None));
+                        for level in 1..=5 {
+                            let cost = d.quote(level);
+                            let (text, action) = if level == d.office.prefab {
+                                ("使用中".into(), None)
+                            } else if level as i32 > d.level() {
+                                (format!("評判 Lv{level} で解放"), None)
+                            } else {
+                                (
+                                    format!("{cost} コイン"),
+                                    (d.coins >= cost).then_some(Action::Course(level)),
+                                )
+                            };
+                            rows.push((format!("Lv{level}　{text}"), action));
                         }
                     }
                     5 => {

@@ -93,6 +93,7 @@ impl Default for Day {
         Self {
             phase: Phase::Before,
             office: crate::office::Office {
+                prefab: 1,
                 goods: 20,
                 photo: 25,
                 ..default()
@@ -136,7 +137,7 @@ impl Day {
         self.office.unlocked = self.level();
     }
     pub fn standard(&self) -> i32 {
-        20 + 10 * self.level()
+        20 + 10 * self.level() + [0, 0, 5, 10, 10, 10][self.office.prefab]
     }
     pub fn expected(&self) -> usize {
         let ratio = self.price as f32 / self.standard() as f32;
@@ -605,7 +606,10 @@ pub fn show_guests(
             *visible = Visibility::Hidden;
             continue;
         };
-        if g.place == Place::Gone || (g.place == Place::Seated) != person.1 {
+        if (r.front && !r.pedal && person.1 && g.seat < 2)
+            || g.place == Place::Gone
+            || (g.place == Place::Seated) != person.1
+        {
             *visible = Visibility::Hidden;
             continue;
         }

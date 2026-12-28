@@ -4,12 +4,29 @@ use std::fs;
 pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
 #[derive(Resource)]
 pub struct Track {
+    pub level: usize,
     pub length: f32,
     start: f32,
     end: f32,
+    zones: Vec<Zone>,
     frames: Vec<(Vec3, Quat)>,
     parts: Vec<Joint>,
     buttons: Vec<(String, Vec3)>,
+}
+struct Zone {
+    start: f32,
+    end: f32,
+    limit: f32,
+    splash: bool,
+}
+impl Zone {
+    fn contains(&self, d: f32) -> bool {
+        if self.start <= self.end {
+            d >= self.start && d <= self.end
+        } else {
+            d >= self.start || d <= self.end
+        }
+    }
 }
 enum Joint {
     Park,
@@ -19,13 +36,36 @@ enum Joint {
 }
 impl Default for Track {
     fn default() -> Self {
-        let data = fs::read_to_string("data/track.txt").unwrap();
+        Self::load(1)
+    }
+}
+impl Track {
+    pub fn load(level: usize) -> Self {
+        let data = fs::read_to_string(format!("data/track{level}.txt")).unwrap();
         let mut rows = data.lines().map(|line| {
             line.split_whitespace()
                 .map(|n| n.parse::<f32>().unwrap())
                 .collect::<Vec<_>>()
         });
         let header = rows.next().unwrap();
+        let zones = fs::read_to_string(format!("data/speed{level}.txt"))
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let r: Vec<_> = line.split_whitespace().collect();
+                Zone {
+                    start: r[1].parse().unwrap(),
+                    end: r[2].parse().unwrap(),
+                    splash: r[0] == "splash_spans",
+                    limit: match r[0] {
+                        "launch_spans" => r[3].parse().unwrap(),
+                        "inversion_spans" => 6.8,
+                        "splash_spans" => 6.,
+                        _ => panic!("unknown track zone"),
+                    },
+                }
+            })
+            .collect();
         let frames = rows
             .map(|r| {
                 (
@@ -53,6 +93,8 @@ impl Default for Track {
             });
         }
         Self {
+            level,
+            zones,
             length: header[0],
             start: header[1],
             end: header[2],
@@ -63,6 +105,18 @@ impl Default for Track {
     }
 }
 impl Track {
+    fn speed_target(&self, d: f32, mut v: f32) -> f32 {
+        for zone in &self.zones {
+            if zone.splash {
+                if zone.contains(d) {
+                    v = v.min(zone.limit)
+                }
+            } else if zone.contains(d) || zone.contains((d + 8.).rem_euclid(self.length)) {
+                v = v.max(zone.limit)
+            }
+        }
+        v
+    }
     pub fn pose(&self, d: f32) -> Transform {
         let n = self.frames.len();
         let x = d.rem_euclid(self.length) * n as f32 / self.length;
@@ -165,12 +219,15 @@ impl Ride {
             (3.2 * factor, 1.5)
         } else {
             let height = t.pose(d).translation.y;
-            let v = (2. * 9.8 * 0.55 * (9.8 - height) + 9.).max(9.).sqrt() * factor;
+            let v = (2. * 9.8 * 0.55 * ([0., 9.8, 11.4, 14., 17.2, 20.4][t.level] - height) + 9.)
+                .max(9.)
+                .sqrt()
+                * factor;
             (
                 if remaining < 16. {
                     v.min((remaining * 0.3).max(0.9))
                 } else {
-                    v
+                    t.speed_target(d, v)
                 },
                 4.5,
             )
@@ -250,7 +307,11 @@ pub fn drive(
 fn pivot(p: Vec3, q: Quat) -> Transform {
     Transform::from_translation(p - q * p).with_rotation(q)
 }
-pub fn animate(t: Res<Track>, r: Res<Ride>, mut parts: Query<(&Part, &mut Transform)>) {
+pub fn animate(
+    t: Res<Track>,
+    r: Res<Ride>,
+    mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
+) {
     if !r.is_changed() {
         return;
     }
@@ -260,7 +321,14 @@ pub fn animate(t: Res<Track>, r: Res<Ride>, mut parts: Query<(&Part, &mut Transf
         let rot = b.rotation * a.rotation.inverse();
         Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
     });
-    for (id, mut xf) in &mut parts {
+    for (id, mut xf, mut visibility) in &mut parts {
+        if matches!(t.parts[id.0], Joint::Car(1) | Joint::Bar(2 | 3, _)) {
+            visibility.set_if_neq(if r.front && !r.pedal {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            });
+        }
         match t.parts[id.0] {
             Joint::Park => continue,
             Joint::Car(i) => *xf = cars[i],
@@ -308,5 +376,33 @@ mod tests {
         let t = Track::default();
         assert_eq!(t.pose(0.), t.pose(t.length));
         assert!((t.pose(-3.6).translation.x + 3.6).abs() < 0.005);
+    }
+}
+
+#[test]
+fn prefab_trains_return_to_station() {
+    for level in 1..=5 {
+        let t = Track::load(level);
+        assert!(t.start < t.end && t.end < t.length);
+        let mut r = Ride::default();
+        r.dispatch();
+        r.motor = true;
+        for _ in 0..18000 {
+            r.tick(&t, 1. / 120.);
+            assert!(t.pose(r.distance).translation.is_finite());
+            if r.state == State::Arrived {
+                break;
+            }
+        }
+        assert!(r.state == State::Arrived, "course {level}");
+    }
+}
+#[test]
+fn inversion_and_launch_speed_on_approach() {
+    let t = Track::load(5);
+    assert!(t.zones.iter().any(|z| z.limit > 6.8));
+    assert!(t.zones.iter().any(|z| z.limit == 6.8));
+    for z in &t.zones {
+        assert!(t.speed_target(z.start - 7.9, 3.) >= z.limit);
     }
 }
