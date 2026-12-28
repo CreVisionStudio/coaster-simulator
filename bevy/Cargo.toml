@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = [
-  "std", "async_executor", "multi_threaded", "bevy_asset", "bevy_log",
+  "std", "async_executor", "multi_threaded", "bevy_asset","bevy_audio","wav", "bevy_log",
   "bevy_winit", "x11", "bevy_pbr", "png", "bevy_ui_render", "bevy_text"
 ] }
 serde_json = "1"

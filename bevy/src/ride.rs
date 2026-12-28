@@ -329,6 +329,9 @@ pub fn drive(
     mut walker: ResMut<Walker>,
     mut cam: Single<&mut Transform, With<Camera3d>>,
 ) {
+    if day.office.sound.open {
+        return;
+    }
     ride.motor = day.office.levels[0] > 0;
     ride.maintenance = day.office.power(6);
     ride.speed_level = day.office.levels[4];

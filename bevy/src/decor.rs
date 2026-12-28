@@ -413,6 +413,12 @@ impl Day {
     }
 }
 impl Palette {
+    pub fn denied(&self) -> bool {
+        matches!(
+            self.msg,
+            "ここには配置できません" | "上限・コイン・テーマを確認"
+        )
+    }
     pub fn rotate(&mut self) {
         self.item.angle = (self.item.angle + if self.snap { 15f32 } else { 5f32 }.to_radians())
             % std::f32::consts::TAU

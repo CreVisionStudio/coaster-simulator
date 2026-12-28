@@ -18,7 +18,7 @@ use std::{
 #[derive(Resource, Default)]
 pub struct Album {
     flash: Pulse,
-    taken: [bool; 3],
+    pub taken: [bool; 3],
     frame: [Option<DynamicImage>; 3],
     panel: Option<Entity>,
     remaining: f32,

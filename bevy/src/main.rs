@@ -14,6 +14,7 @@ mod parts;
 mod photo;
 mod ride;
 mod second;
+mod sound;
 mod temple;
 mod walk;
 use bevy::{
@@ -60,6 +61,7 @@ fn main() {
             Startup,
             (
                 photo::setup_flash,
+                sound::restore,
                 park::setup,
                 scene,
                 hud::setup,
@@ -81,7 +83,7 @@ fn main() {
                 day::operate,
                 second::update,
                 ride::duplicate,
-                photo::update,
+                (photo::update, sound::update, sound::persist).chain(),
                 light::update,
                 ride::animate,
                 day::show_guests,
@@ -148,6 +150,9 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_SOUND").is_some() {
+        day.office.sound.open = true;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_DECOR").is_some() {
         decor::check(&mut day, &t);
     }

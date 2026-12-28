@@ -18,7 +18,7 @@ enum Stop {
 pub struct Second {
     pub distance: f32,
     pub bars: f32,
-    speed: f32,
+    pub speed: f32,
     stop: Stop,
     elapsed: f32,
     setup: Option<(u32, usize, bool)>,

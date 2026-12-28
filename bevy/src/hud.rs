@@ -149,6 +149,7 @@ pub fn status(
 pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
+    Sound(crate::sound::Op),
     Skip,
     Decor(crate::decor::Op),
     Brush(usize),
@@ -195,6 +196,7 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Sound(op) => d.office.sound.act(op),
             Action::Skip => d.office.tutorial_done = true,
             Action::Decor(op) => d.decor_op(op),
             Action::Brush(i) => d.office.tools.tool = i,
@@ -268,7 +270,9 @@ pub fn menu(
         rows.push(("− 5".into(), Some(Action::Fare(-5))));
         rows.push(("＋ 5".into(), Some(Action::Fare(5))));
     };
-    if let Some(e) = &d.editor {
+    if d.office.sound.open {
+        d.office.sound.rows(&mut rows);
+    } else if let Some(e) = &d.editor {
         rows = e.rows(d.coins, d.level());
     } else if let Some(id) = d.selected {
         rows.push(("グループ案内".into(), None));
@@ -316,6 +320,10 @@ pub fn menu(
                     (r.done && (d.office.temple.is_none() || d.temple_ready))
                         .then_some(Action::Enter),
                 ));
+                rows.push((
+                    "音量設定".into(),
+                    Some(Action::Sound(crate::sound::Op::Toggle)),
+                ));
             }
             Phase::Summary => {
                 rows.push((format!("{}日目　閉園", d.number), None));
@@ -342,6 +350,10 @@ pub fn menu(
                         {
                             rows.push((label.to_string(), Some(Action::Page(i + 1))));
                         }
+                        rows.push((
+                            "音量設定".into(),
+                            Some(Action::Sound(crate::sound::Op::Toggle)),
+                        ));
                         rows.push(("装飾".into(), Some(Action::Page(11))));
                         rows.push(("地形編集".into(), Some(Action::Page(10))));
                         rows.push(("コースター".into(), Some(Action::Page(6))));
@@ -584,11 +596,13 @@ pub fn menu(
                 top: px(68),
                 width: px(400),
                 padding: UiRect::all(px(20)),
-                row_gap: px(if d.editor.is_some() || d.office.page >= 10 {
-                    4
-                } else {
-                    6
-                }),
+                row_gap: px(
+                    if d.editor.is_some() || d.office.page >= 10 || d.phase == Phase::Management {
+                        4
+                    } else {
+                        6
+                    },
+                ),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
@@ -598,11 +612,16 @@ pub fn menu(
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let mut item = parent.spawn((
                     Node {
-                        min_height: px(if d.editor.is_some() || d.office.page >= 10 {
-                            34
-                        } else {
-                            37
-                        }),
+                        min_height: px(
+                            if d.editor.is_some()
+                                || d.office.page >= 10
+                                || d.phase == Phase::Management
+                            {
+                                34
+                            } else {
+                                37
+                            },
+                        ),
                         align_items: AlignItems::Center,
                         justify_content: if action.is_some() {
                             JustifyContent::Center

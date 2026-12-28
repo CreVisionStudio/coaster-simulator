@@ -56,6 +56,8 @@ impl Employee {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
     #[serde(default)]
+    pub sound: crate::sound::Settings,
+    #[serde(default)]
     pub tutorial_done: bool,
     #[serde(default)]
     pub decor: crate::decor::Decor,
@@ -345,6 +347,7 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || self.office.sound.volume > 100
             || !self.office.land.valid()
             || !self.office.decor.valid()
             || self.office.temple_prefab > 5
