@@ -20,6 +20,10 @@ func bake(park, dest):
 			register(lane[0], "layout", 1, 0)
 			lane[0].visible = true
 	for car in park.cars: car.visible = true
+	register(park.crank_node, "crank", 0, 0)
+	register(park.drum_node, "drum", 0, 0)
+	for pedal in park.pedal_nodes:
+		register(pedal, "pedal", 0, 0)
 	if park.motor_node:
 		register(park.motor_node, "motor", 0, 0)
 		park.motor_node.visible = true

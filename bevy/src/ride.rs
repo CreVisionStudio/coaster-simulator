@@ -37,6 +37,9 @@ enum Joint {
     Gate(f32, Vec3, bool),
     Layout(bool),
     Motor,
+    Crank(Vec3),
+    Drum(Vec3),
+    Pedal(Vec3),
 }
 impl Default for Track {
     fn default() -> Self {
@@ -111,6 +114,9 @@ impl Track {
                 "bar" => Joint::Bar(f(2) as usize, point(4)),
                 "gate" => Joint::Gate(f(3), point(4), f(2) > 0.),
                 "layout" => Joint::Layout(f(2) > 0.),
+                "crank" => Joint::Crank(point(4)),
+                "drum" => Joint::Drum(point(4)),
+                "pedal" => Joint::Pedal(point(4)),
                 "motor" => Joint::Motor,
                 _ => panic!("unknown joint"),
             });
@@ -220,6 +226,7 @@ pub struct Ride {
     pub done: bool,
     pub front: bool,
     pub pedal: bool,
+    pub crank: f32,
     pub stopped: bool,
     pub distance: f32,
     pub speed: f32,
@@ -299,6 +306,10 @@ impl Ride {
             )
         };
         self.speed = approach(self.speed, target, rate * dt);
+        if climbing {
+            self.crank =
+                (self.crank + self.speed * dt * 2.4).rem_euclid(std::f32::consts::TAU * 20.);
+        }
         if self.pedal && self.speed < 0.05 && target == 0. {
             if !self.stopped {
                 self.stops += 1;
@@ -421,6 +432,13 @@ pub fn animate(
             Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
         })
     };
+    let crank = t.parts.iter().find_map(|j| {
+        if let Joint::Crank(p) = j {
+            Some(pivot(*p, Quat::from_rotation_z(-r.crank)))
+        } else {
+            None
+        }
+    });
     let first = poses(r.distance);
     let next = poses(second.distance);
     for (id, mut xf, mut visibility, other) in &mut parts {
@@ -433,6 +451,7 @@ pub fn animate(
         let show = match t.parts[id.0] {
             Joint::Park => continue,
             Joint::Layout(long) | Joint::Gate(_, _, long) => long == extra,
+            Joint::Crank(_) | Joint::Drum(_) | Joint::Pedal(_) => true,
             Joint::Motor => day.office.levels[0] > 0,
             Joint::Car(i) => show_car(i),
             Joint::Bar(i, _) => show_car(i / 2),
@@ -447,6 +466,9 @@ pub fn animate(
         }
         match t.parts[id.0] {
             Joint::Park | Joint::Layout(_) | Joint::Motor => continue,
+            Joint::Crank(_) => *xf = crank.unwrap(),
+            Joint::Drum(p) => *xf = pivot(p, Quat::from_rotation_z(-r.crank * 0.55)),
+            Joint::Pedal(p) => *xf = crank.unwrap() * pivot(p, Quat::from_rotation_z(r.crank)),
             Joint::Car(i) => *xf = cars[i],
             Joint::Bar(i, p) => {
                 *xf = cars[i / 2]
@@ -476,11 +498,13 @@ mod tests {
             r.tick(&t, 1. / 120.)
         }
         assert!(r.pedal && r.stopped);
+        let angle = r.crank;
         let at = r.distance;
         for _ in 0..120 {
             r.tick(&t, 1. / 120.)
         }
         assert_eq!(at, r.distance);
+        assert_eq!(angle, r.crank);
         for i in 0..7200 {
             if i % 36 == 0 {
                 r.mash = 0.;
@@ -489,6 +513,7 @@ mod tests {
         }
         assert_eq!(r.state, State::Arrived);
         assert_eq!(r.distance, 0.);
+        assert_ne!(angle, r.crank);
         assert!(!r.done);
     }
     #[test]

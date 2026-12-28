@@ -352,6 +352,14 @@ pub fn update(
         posts[e.post] += 1;
         show(2, i, 28 + i % 2, xf, 0);
     }
+    if r.pedal {
+        let a = r.crank;
+        let xf = Transform::from_xyz(10.87, 3.36 + (2. * a).sin() * 0.012, 2.6).with_rotation(
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+                * Quat::from_euler(EulerRot::YXZ, 0., 0.06, a.sin() * 0.035),
+        );
+        show(3, 0, 28, xf, 2);
+    }
     actors.retain(|_, a| {
         if !a.seen {
             cmd.entity(a.root).despawn();

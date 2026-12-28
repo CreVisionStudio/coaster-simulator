@@ -302,6 +302,14 @@ fn check_view(
         }
         day.office.extra = std::env::var_os("CHECK_EXTRA").is_some();
     }
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_BIKE").is_some() {
+        day.office.tutorial_done = true;
+        r.dispatch();
+        r.distance = t.start + 1.;
+        r.speed = 2.5;
+        r.pedal = true;
+        r.mash = 0.;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_RIDE").is_some() {
         r.dispatch();
         let target = if t.level == 5 { 78. } else { 50. };
