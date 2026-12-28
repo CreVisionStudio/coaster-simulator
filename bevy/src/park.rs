@@ -140,7 +140,7 @@ fn load(
 ) {
     let data = fs::read(path).expect("Run ./prepare.sh from bevy first");
     let mut src = Reader(&data);
-    assert_eq!(src.bytes(4), b"CV01");
+    assert_eq!(src.bytes(4), b"CV02");
     let mut textures = vec![None];
     let mut cache = HashMap::new();
     let mut count = 0;
@@ -152,11 +152,13 @@ fn load(
             2 => {
                 let part = src.int() as usize;
                 let id = src.int() as usize;
-                let mask = src.int() != 0;
-                let mat = cache.entry((id, mask)).or_insert_with(|| {
+                let surface = src.int();
+                let (mask, roughness, metallic) = surface_properties(surface);
+                let mat = cache.entry((id, surface)).or_insert_with(|| {
                     materials.add(StandardMaterial {
                         base_color_texture: textures[id].clone(),
-                        perceptual_roughness: if id == 0 { 0.46 } else { 0.8 },
+                        perceptual_roughness: roughness,
+                        metallic,
                         cull_mode: None,
                         alpha_mode: if mask {
                             AlphaMode::Mask(0.5)
@@ -170,11 +172,11 @@ fn load(
                     guests.0[part - 100].push((meshes.add(src.mesh()), mat.clone()));
                     continue;
                 }
-                let mut entity = commands.spawn((
-                    Part(part),
-                    Mesh3d(meshes.add(src.mesh())),
-                    MeshMaterial3d(mat.clone()),
-                ));
+                let mut entity =
+                    commands.spawn((Mesh3d(meshes.add(src.mesh())), MeshMaterial3d(mat.clone())));
+                if part != 0 {
+                    entity.insert(Part(part));
+                }
                 if rails {
                     entity.insert(Rails);
                 }
@@ -188,4 +190,19 @@ fn load(
         commands.insert_resource(guests);
     }
     println!("SURFACES {count}");
+}
+
+fn surface_properties(key: u32) -> (bool, f32, f32) {
+    // Bit 0 is alpha cutout. The next two fields hold 5-bit material factors.
+    (
+        key & 1 != 0,
+        ((key >> 1) & 31) as f32 / 31.,
+        ((key >> 6) & 31) as f32 / 31.,
+    )
+}
+#[test]
+fn separate_alpha_and_material_channels() {
+    assert_eq!(surface_properties(63), (true, 1., 0.));
+    let (mask, rough, metal) = surface_properties((9 << 1) | (31 << 6));
+    assert!(!mask && (rough - 0.28).abs() < 0.02 && metal == 1.);
 }

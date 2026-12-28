@@ -14,6 +14,28 @@ source = source.replace('img.clear_mipmaps()', '''img.clear_mipmaps()
 	if maxi(img.get_width(),img.get_height()) > 512:
 		var ratio := 512.0 / maxi(img.get_width(),img.get_height())
 		img.resize(maxi(1,int(img.get_width()*ratio)),maxi(1,int(img.get_height()*ratio)),Image.INTERPOLATE_LANCZOS)''')
+# Preserve scalar PBR settings without changing the material record size.
+source = source.replace('file.store_32(int(mask))', 'file.store_32(surface_key(mat, mask))')
+source += """
+func scalar(mat, key, fallback: float) -> float:
+	var v = mat.get_shader_parameter(key)
+	return float(v) if v is float or v is int else fallback
+
+func surface_key(mat, masked: bool) -> int:
+	var rough := 0.8
+	var metal := 0.0
+	if mat is BaseMaterial3D:
+		rough = mat.roughness
+		metal = mat.metallic
+	elif mat is ShaderMaterial:
+		var fallback := 0.63 if mat.has_meta("wood_grain") else 0.71
+		rough = scalar(mat, "rough_base", fallback) * scalar(mat, "rough_mul", 1.0)
+		metal = scalar(mat, "metal_base", 0.0) * scalar(mat, "metal_mul", 1.0)
+	return int(masked) | (roundi(clampf(rough,0.04,1.0)*31) << 1) | (roundi(clampf(metal,0.0,1.0)*31) << 6)
+"""
+source = source.replace('var meters = mat.get_shader_parameter', '''var shift = mat.get_shader_parameter("uv_offset")
+		if shift is Vector2: offset = shift
+		var meters = mat.get_shader_parameter''')
 Path(sys.argv[1], 'capture.gd').write_text(source)
 
 # Rebuild the lintel around the actual descending track (z near -19).

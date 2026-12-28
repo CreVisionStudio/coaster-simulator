@@ -10,7 +10,7 @@ from PIL import Image
 def bake(folder, suffix):
     groups = defaultdict(list)
     with (folder/f'scene{suffix}.raw').open('rb') as src, (folder/f'park{suffix}.bin').open('wb') as dest:
-        dest.write(b'CV01')
+        dest.write(b'CV02')
         while True:
             tag, = unpack('<I', src.read(4))
             if tag == 0:
@@ -26,7 +26,7 @@ def bake(folder, suffix):
                     img = img.resize((max(1,img.width//2),max(1,img.height//2)),Image.Resampling.LANCZOS)
                 continue
             assert tag == 2
-            part,tex,mask,n,k = unpack('<5I',src.read(20))
+            part,tex,surface,n,k = unpack('<5I',src.read(20))
             pos = np.frombuffer(src.read(n*12),'<f4').reshape(-1,3)
             norm = np.frombuffer(src.read(n*12),'<f4').reshape(-1,3)
             uv = src.read(n*8)
@@ -34,9 +34,9 @@ def bake(folder, suffix):
             idx = np.frombuffer(src.read(k*4),'<u4').reshape(-1,3)
             # Godot and Bevy use opposite front-face winding.
             tile = (0,0) if part else tuple(np.floor(pos.mean(0)[[0,2]]/16))
-            groups[part,tex,mask,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
+            groups[part,tex,surface,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
                 uv, (color.clip(0,1)*255).round().astype('u1').tobytes(),idx[:,::-1]))
-        for (part,tex,mask,_),meshes in groups.items():
+        for (part,tex,surface,_),meshes in groups.items():
             n = sum(len(m[0])//12 for m in meshes)
             k = sum(m[4].size for m in meshes)
             # Weld only byte-identical vertices, preserving UV seams, hard edges
@@ -49,7 +49,7 @@ def bake(folder, suffix):
             keep = first[order]
             remap = order.argsort()[inverse.ravel()].astype('<u4')
             assert np.array_equal(vertices[keep][remap], vertices)
-            dest.write(pack('<6I',2,part,tex,mask,len(keep),k))
+            dest.write(pack('<6I',2,part,tex,surface,len(keep),k))
             for stream in streams:
                 dest.write(stream[keep].tobytes())
             base = 0
