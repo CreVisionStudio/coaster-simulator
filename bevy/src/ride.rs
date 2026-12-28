@@ -13,7 +13,7 @@ pub struct Track {
     pub spans: Vec<crate::elements::Span>,
     frames: Vec<(Vec3, Quat)>,
     parts: Vec<Joint>,
-    buttons: Vec<(String, Vec3)>,
+    pub(crate) buttons: Vec<(String, Vec3)>,
 }
 struct Zone {
     pub start: f32,
@@ -232,7 +232,7 @@ pub struct Ride {
     pub fault: f32,
     pub stops: u32,
     pub stall: f32,
-    mash: f32,
+    pub(crate) mash: f32,
     grace: f32,
 }
 pub fn approach(x: f32, target: f32, step: f32) -> f32 {

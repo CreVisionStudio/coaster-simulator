@@ -16,6 +16,7 @@ mod ride;
 mod second;
 mod sound;
 mod temple;
+mod touch;
 mod walk;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
@@ -35,6 +36,7 @@ fn main() {
             ..default()
         })
         .init_resource::<photo::Album>()
+        .init_resource::<touch::Pad>()
         .init_resource::<temple::Temple>()
         .init_resource::<second::Second>()
         .init_resource::<walk::Walker>()
@@ -71,7 +73,7 @@ fn main() {
         .add_systems(
             Update,
             (
-                hud::click,
+                (touch::input, hud::click).chain(),
                 walk::walk,
                 ride::drive,
                 editor::update,
@@ -89,7 +91,7 @@ fn main() {
                 day::show_guests,
                 hud::status,
                 (hud::info, guide::update).chain(),
-                hud::menu,
+                (hud::menu, touch::draw).chain(),
                 office::save,
             )
                 .chain(),

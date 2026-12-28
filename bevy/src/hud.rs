@@ -62,6 +62,7 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     }
 }
 pub fn status(
+    pad: Res<crate::touch::Pad>,
     d: Res<Day>,
     t: Res<Track>,
     r: Res<Ride>,
@@ -141,6 +142,11 @@ pub fn status(
         hint,
         target
     );
+    let value = if pad.enabled {
+        value.replace("　｜　", "\n")
+    } else {
+        value
+    };
     if label.0 != value {
         label.0 = value;
     }
@@ -669,12 +675,14 @@ fn clock(d: &Day) -> usize {
     }
 }
 pub fn info(
+    pad: Res<crate::touch::Pad>,
     d: Res<Day>,
     keys: Res<ButtonInput<KeyCode>>,
     mut ui: Single<(&mut Text, &mut Visibility), With<Info>>,
     mut open: Local<bool>,
 ) {
-    if keys.just_pressed(KeyCode::Tab)
+    if pad.info
+        || keys.just_pressed(KeyCode::Tab)
         || keys.just_pressed(KeyCode::KeyI)
         || (ui.0.0.is_empty()
             && std::env::var_os("COASTER_SHOT").is_some()

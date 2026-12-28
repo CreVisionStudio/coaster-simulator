@@ -537,6 +537,7 @@ impl Editor {
 #[derive(Component)]
 pub struct Marker;
 pub fn update(
+    pad: Res<crate::touch::Pad>,
     mut temple: ResMut<crate::temple::Temple>,
     mut d: ResMut<Day>,
     mut ride: ResMut<Ride>,
@@ -577,14 +578,15 @@ pub fn update(
         d.editor = None;
         return;
     }
-    if !buttons.pressed(MouseButton::Left) {
+    if !buttons.pressed(MouseButton::Left) && pad.edit.is_none() {
         e.drag = false
     }
-    if let Some(mouse) = window
-        .cursor_position()
-        .filter(|m| m.x < window.width() - 420.)
-    {
-        if buttons.just_pressed(MouseButton::Left) {
+    if let Some(mouse) = pad.edit.or_else(|| {
+        window
+            .cursor_position()
+            .filter(|m| m.x < window.width() - 420.)
+    }) {
+        if buttons.just_pressed(MouseButton::Left) || pad.start {
             let mut best = 24.;
             for (i, p) in e.plan.pts.iter().enumerate() {
                 if let Ok(pos) = camera.0.world_to_viewport(&world, offset + Vec3::from(*p)) {

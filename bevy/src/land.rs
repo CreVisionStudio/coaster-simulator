@@ -118,7 +118,7 @@ pub struct Tools {
     pub radius: i32,
     pub focus: Vec3,
     pub height: f32,
-    yaw: f32,
+    pub yaw: f32,
     blocked: bool,
 }
 impl Default for Tools {
@@ -157,6 +157,7 @@ impl Tools {
 #[derive(Component)]
 pub struct Ground;
 pub fn update(
+    pad: Res<crate::touch::Pad>,
     mut d: ResMut<Day>,
     t: Res<Track>,
     site: Res<Temple>,
@@ -197,9 +198,13 @@ pub fn update(
         .normalize_or_zero();
         a.focus = (a.focus + rot * dir * a.height * 0.55 * time.delta_secs())
             .clamp(Vec3::new(-24., 0., -46.), Vec3::new(80., 0., 24.));
-        let pos = window
-            .cursor_position()
-            .filter(|p| p.x < window.width() - 430.);
+        let pos = if pad.enabled {
+            pad.aim
+        } else {
+            window
+                .cursor_position()
+                .filter(|p| p.x < window.width() - 430.)
+        };
         if pos.is_some() {
             a.height = (a.height
                 * if wheel.delta.y > 0. {
@@ -226,8 +231,8 @@ pub fn update(
             } else {
                 raw
             };
-            let right = mouse.just_pressed(MouseButton::Right);
-            let left = mouse.just_pressed(MouseButton::Left);
+            let right = pad.remove || (!pad.enabled && mouse.just_pressed(MouseButton::Right));
+            let left = pad.place || (!pad.enabled && mouse.just_pressed(MouseButton::Left));
             if page == 11 {
                 d.preview_decor(p, &t, site.track.as_ref());
             }

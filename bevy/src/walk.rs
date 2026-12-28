@@ -68,6 +68,7 @@ impl Walker {
     }
 }
 pub fn walk(
+    pad: Res<crate::touch::Pad>,
     day: Res<crate::day::Day>,
     ride: Res<crate::ride::Ride>,
     mut walker: ResMut<Walker>,
@@ -91,14 +92,14 @@ pub fn walk(
     {
         return;
     }
-    if mouse.just_pressed(MouseButton::Left) {
+    if !pad.enabled && mouse.just_pressed(MouseButton::Left) {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }
     if ride.front || ride.pedal {
         return;
     }
-    if !cursor.visible {
+    if !cursor.visible && !pad.enabled {
         walker.yaw -= motion.delta.x * 0.0024;
         walker.pitch = (walker.pitch - motion.delta.y * 0.0024).clamp(-1.25, 1.25);
     }
@@ -114,7 +115,12 @@ pub fn walk(
     } else {
         2.9
     };
-    let v = Quat::from_rotation_y(walker.yaw) * dir * speed;
+    let v = Quat::from_rotation_y(walker.yaw)
+        * if pad.stick != Vec2::ZERO {
+            pad.velocity()
+        } else {
+            dir * speed
+        };
     let n = (time.delta_secs() * 60.).ceil().max(1.);
     for _ in 0..n as usize {
         walker.step(v, time.delta_secs() / n, day.office.temple.is_some());
