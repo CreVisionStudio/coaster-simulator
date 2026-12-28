@@ -48,6 +48,10 @@ impl Employee {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
     #[serde(default)]
+    pub temple: Option<crate::course::Plan>,
+    #[serde(default)]
+    pub temple_basis: i32,
+    #[serde(default)]
     pub custom: Option<crate::course::Plan>,
     #[serde(default)]
     pub basis: i32,
@@ -307,6 +311,11 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || self
+                .office
+                .temple
+                .as_ref()
+                .is_some_and(|p| !p.valid() || self.office.temple_basis != p.bake().cost(p.steel))
             || self
                 .office
                 .custom

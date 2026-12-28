@@ -9,6 +9,7 @@ mod park;
 mod photo;
 mod ride;
 mod second;
+mod temple;
 mod walk;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
@@ -28,6 +29,7 @@ fn main() {
             ..default()
         })
         .init_resource::<photo::Album>()
+        .init_resource::<temple::Temple>()
         .init_resource::<second::Second>()
         .init_resource::<walk::Walker>()
         .init_resource::<ride::Track>()
@@ -58,6 +60,8 @@ fn main() {
                 ride::drive,
                 editor::update,
                 park::change_track,
+                temple::rebuild,
+                temple::animate,
                 day::operate,
                 second::update,
                 ride::duplicate,
@@ -120,6 +124,14 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_TEMPLE").is_some() {
+        day.phase = day::Phase::Management;
+        day.office.page = 6;
+        day.coins = 450000;
+        day.add_rep(1100., false);
+        day.office.levels[..3].fill(1);
+        day.edit(editor::Edit::Temple);
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_EDITOR").is_some() {
         day.phase = day::Phase::Management;
         day.office.page = 6;

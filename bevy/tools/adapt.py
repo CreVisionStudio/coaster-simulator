@@ -49,3 +49,9 @@ arch = arch.replace('2.6, az', '4.1, az').replace('1.35, 5.2, 1.35', '1.35, 8.2,
 arch = arch.replace('5.35, az', '8.35, az').replace('5.6, az', '8.6, az')
 arch = arch.replace('5.95, -21.5', '8.95, -19.0')
 path.write_text(original[:start] + arch + original[end:])
+
+# The second station is exported independently from its replaceable track.
+text = path.read_text()
+a = text.index('\t_build_track_mesh_into(c2_root')
+b = text.index('\n', text.index('off, 1)', a))
+path.write_text(text[:a] + text[b:])

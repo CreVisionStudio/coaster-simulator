@@ -77,9 +77,25 @@ impl Track {
                 )
             })
             .collect();
+        let (parts, buttons) = Self::joints("data/parts.txt");
+        Self {
+            level,
+            zones,
+            length: header[0],
+            top: [0., 9.6, 11.2, 13.8, 17., 20.2][level],
+            start: header[1],
+            end: header[2],
+            frames,
+            parts,
+            buttons,
+        }
+    }
+}
+impl Track {
+    fn joints(path: &str) -> (Vec<Joint>, Vec<(String, Vec3)>) {
         let mut parts = vec![Joint::Park];
         let mut buttons = vec![];
-        for line in fs::read_to_string("data/parts.txt").unwrap().lines() {
+        for line in fs::read_to_string(path).unwrap().lines() {
             let row: Vec<_> = line.split_whitespace().collect();
             let f = |i: usize| row[i].parse::<f32>().unwrap();
             let point = |i| Vec3::new(f(i), f(i + 1), f(i + 2));
@@ -97,20 +113,32 @@ impl Track {
                 _ => panic!("unknown joint"),
             });
         }
-        Self {
-            level,
-            zones,
-            length: header[0],
-            top: [0., 9.6, 11.2, 13.8, 17., 20.2][level],
-            start: header[1],
-            end: header[2],
-            frames,
-            parts,
-            buttons,
+        (parts, buttons)
+    }
+    pub fn temple() -> Self {
+        let mut t = Self::default();
+        t.parts = Self::joints("data/temple.txt").0;
+        t
+    }
+    pub fn temple_part(&self, id: usize, distance: f32, gate: f32, bars: &[f32; 12]) -> Transform {
+        let car = |i: usize| {
+            let a = self.pose(OFFSETS[i]);
+            let b = self.pose(OFFSETS[i] + distance);
+            let rot = b.rotation * a.rotation.inverse();
+            let offset = crate::temple::OFFSET;
+            Transform::from_translation(offset + b.translation - rot * (offset + a.translation))
+                .with_rotation(rot)
+        };
+        match self.parts[id] {
+            Joint::Car(i) => car(i),
+            Joint::Bar(i, p) => car(i / 2) * pivot(p, Quat::from_rotation_z(1.05 * bars[i])),
+            Joint::Gate(sign, p, _) => pivot(
+                p,
+                Quat::from_rotation_y(sign * gate * gate * (3. - 2. * gate) * 1.78),
+            ),
+            _ => Transform::IDENTITY,
         }
     }
-}
-impl Track {
     pub fn install(&mut self, p: crate::course::Path) {
         self.start = p.start;
         self.end = p.end;

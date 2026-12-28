@@ -52,6 +52,7 @@ func bake(park, dest):
 			park._build_track_curve()
 			park._build_track_mesh()
 		save_track(park, dest, level)
+	save_temple(park, dest)
 	print("BAKED ", surfaces, " surfaces ", triangles, " triangles")
 
 func register(node, kind, slot, direction):
@@ -86,5 +87,25 @@ func save_track(park, dest, level):
 	textures.clear()
 	file = FileAccess.open(dest + "/scene%d.raw" % level, FileAccess.WRITE)
 	visit(park.track_root)
+	file.store_32(0)
+	file.close()
+
+func save_temple(park, dest):
+	park.c_lv[1] = 1
+	park._build_c2()
+	park._reset_c2()
+	textures.clear()
+	groups.clear()
+	metadata = FileAccess.open(dest + "/temple.txt", FileAccess.WRITE)
+	for i in 4:
+		register(park.c2_cars[i], "car", i, 0)
+	for b in park.c2_bars:
+		if b.car < 4: register(b.pivot, "bar", b.car*2+b.seat, 0)
+	for g in park.c2_gate_pivots:
+		register(g.pivot, "gate", 0, g.sign)
+	metadata.close()
+	file = FileAccess.open(dest + "/scene6.raw", FileAccess.WRITE)
+	visit(park.c2_root)
+	for i in 4: visit(park.c2_cars[i])
 	file.store_32(0)
 	file.close()

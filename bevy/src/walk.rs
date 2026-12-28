@@ -34,22 +34,32 @@ pub fn floor(x: f32, z: f32) -> f32 {
     }
 }
 impl Walker {
-    fn step(&mut self, dir: Vec3, dt: f32) {
+    fn step(&mut self, dir: Vec3, dt: f32, temple: bool) {
+        let local = |p: Vec3| {
+            if temple && p.x > 28. {
+                p - crate::temple::OFFSET
+            } else {
+                p
+            }
+        };
         for axis in [0, 2] {
             let mut p = self.pos;
             p[axis] += dir[axis] * dt;
-            p.x = p.x.clamp(-25., 27.);
-            p.z = p.z.clamp(-41., 27.);
+            p.x = p.x.clamp(-25., if temple { 84. } else { 27. });
+            p.z = p.z.clamp(if temple { -48. } else { -41. }, 27.);
+            let world = p;
+            let p = local(world);
             let shop = p.y < 2. && (-20.5..=-13.8).contains(&p.x) && (13.0..=18.6).contains(&p.z);
             let bed = p.y > 1. && p.x.abs() <= 13.2 && p.z.abs() <= 1.55;
             let machines = (p.y - 3.2).abs() < 1.5
                 && (p.xz().distance(Vec2::new(8.6, 2.6)) < 0.85
                     || p.xz().distance(Vec2::new(10.95, 2.6)) < 0.75);
             if !shop && !bed && !machines && floor(p.x, p.z) - p.y <= 0.65 {
-                self.pos = p;
+                self.pos = world;
             }
         }
-        let h = floor(self.pos.x, self.pos.z);
+        let p = local(self.pos);
+        let h = floor(p.x, p.z);
         self.pos.y += (h - self.pos.y).clamp(-7. * dt, 4.5 * dt);
     }
     pub fn view(&self) -> Transform {
@@ -107,7 +117,7 @@ pub fn walk(
     let v = Quat::from_rotation_y(walker.yaw) * dir * speed;
     let n = (time.delta_secs() * 60.).ceil().max(1.);
     for _ in 0..n as usize {
-        walker.step(v, time.delta_secs() / n);
+        walker.step(v, time.delta_secs() / n, day.office.temple.is_some());
     }
     **cam = walker.view();
 }
@@ -124,7 +134,7 @@ mod tests {
     fn bed_blocks_crossing() {
         let mut w = Walker::default();
         for _ in 0..150 {
-            w.step(Vec3::NEG_Z * 4.6, 1. / 60.)
+            w.step(Vec3::NEG_Z * 4.6, 1. / 60., false)
         }
         assert!((1.55..1.64).contains(&w.pos.z));
     }

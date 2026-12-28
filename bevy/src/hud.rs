@@ -378,6 +378,18 @@ pub fn menu(
                             "自作コース編集　評判 Lv6".into(),
                             (d.level() >= 6).then_some(Action::Edit(crate::editor::Edit::Open)),
                         ));
+                        let minimum = crate::temple::initial_price();
+                        let (caption, enabled) = if d.office.temple.is_some() {
+                            ("2台目　自作コース編集".into(), true)
+                        } else if !d.temple_allowed() {
+                            ("2台目　評判 Lv6・1台目の完全自動化が必要".into(), false)
+                        } else {
+                            (format!("2台目を建設　{minimum} コイン"), d.coins >= minimum)
+                        };
+                        rows.push((
+                            caption,
+                            enabled.then_some(Action::Edit(crate::editor::Edit::Temple)),
+                        ));
                         for level in 1..=5 {
                             let cost = d.quote(level);
                             let (text, action) =

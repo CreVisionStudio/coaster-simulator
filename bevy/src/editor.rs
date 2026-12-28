@@ -9,6 +9,7 @@ use bevy::prelude::*;
 #[derive(Clone, Copy)]
 pub enum Edit {
     Open,
+    Temple,
     Cancel,
     Insert,
     Remove,
@@ -28,6 +29,7 @@ pub struct Trial {
     passed: bool,
 }
 pub struct Editor {
+    pub temple: bool,
     pub plan: Plan,
     selected: usize,
     drag: bool,
@@ -36,17 +38,40 @@ pub struct Editor {
     pub charge: i32,
 }
 impl Day {
+    pub fn temple_allowed(&self) -> bool {
+        self.level() >= 6
+            && (self.office.temple.is_some() || self.office.levels[..3].iter().all(|n| *n > 0))
+    }
+
     pub fn edit(&mut self, op: Edit) {
         if self.phase != Phase::Management || self.level() < 6 {
             return;
         }
-        if matches!(op, Edit::Open) {
-            self.editor = Some(Editor {
-                plan: self
-                    .office
+        let temple = matches!(op, Edit::Temple);
+        if temple && !self.temple_allowed() {
+            return;
+        }
+        if temple || matches!(op, Edit::Open) {
+            let plan = if temple {
+                self.office
+                    .temple
+                    .clone()
+                    .unwrap_or_else(|| Plan::preset(1))
+            } else {
+                self.office
                     .custom
                     .clone()
-                    .unwrap_or_else(|| Plan::preset(self.office.prefab)),
+                    .unwrap_or_else(|| Plan::preset(self.office.prefab))
+            };
+            if temple
+                && self.office.temple.is_none()
+                && self.coins < plan.bake().cost(plan.steel) + 76500
+            {
+                return;
+            }
+            self.editor = Some(Editor {
+                temple,
+                plan,
                 selected: 0,
                 drag: false,
                 trial: None,
@@ -67,8 +92,13 @@ impl Day {
             Edit::Apply => {
                 if e.trial.as_ref().is_some_and(|t| t.passed) && self.coins >= e.charge {
                     self.coins -= e.charge;
-                    self.office.custom = Some(e.plan.clone());
-                    self.office.basis = e.cost;
+                    if e.temple {
+                        self.office.temple = Some(e.plan.clone());
+                        self.office.temple_basis = e.cost;
+                    } else {
+                        self.office.custom = Some(e.plan.clone());
+                        self.office.basis = e.cost;
+                    }
                     self.editor = None;
                 }
                 return;
@@ -99,8 +129,15 @@ impl Day {
         let e = self.editor.as_mut().unwrap();
         e.trial = None;
         e.cost = e.plan.bake().cost(e.plan.steel);
-        let diff = e.cost - self.office.basis;
-        e.charge = if self.office.custom.is_none() {
+        let diff = e.cost
+            - if e.temple {
+                self.office.temple_basis
+            } else {
+                self.office.basis
+            };
+        e.charge = if e.temple && self.office.temple.is_none() {
+            e.cost + 76500
+        } else if !e.temple && self.office.custom.is_none() {
             e.cost - crate::office::COURSE_COST[self.office.prefab] * 17 / 2
         } else if diff < 0 {
             diff / 2
@@ -151,7 +188,15 @@ impl Editor {
         let i = self.selected;
         let p = self.plan.pts[i];
         let mut row = |label: String, op: Option<Edit>| rows.push((label, op.map(Action::Edit)));
-        row("自作コース　点をドラッグ".into(), None);
+        row(
+            if self.temple {
+                "神殿トロッコ　点をドラッグ"
+            } else {
+                "自作コース　点をドラッグ"
+            }
+            .into(),
+            None,
+        );
         row(
             format!("点 {}/{}　高さ {:.1} m", i + 1, self.plan.pts.len(), p[1]),
             None,
@@ -218,6 +263,7 @@ impl Editor {
 #[derive(Component)]
 pub struct Marker;
 pub fn update(
+    mut temple: ResMut<crate::temple::Temple>,
     mut d: ResMut<Day>,
     mut ride: ResMut<Ride>,
     track: Res<Track>,
@@ -244,7 +290,12 @@ pub fn update(
         return;
     }
     let e = d.editor.as_mut().unwrap();
-    let focus = Vec3::new(13., 0., -12.);
+    let offset = if e.temple {
+        crate::temple::OFFSET
+    } else {
+        Vec3::ZERO
+    };
+    let focus = offset + Vec3::new(13., 0., -12.);
     *camera.1 =
         Transform::from_translation(focus + Vec3::new(0., 47., 14.)).looking_at(focus, Vec3::Y);
     let world = GlobalTransform::from(*camera.1);
@@ -262,7 +313,7 @@ pub fn update(
         if buttons.just_pressed(MouseButton::Left) {
             let mut best = 24.;
             for (i, p) in e.plan.pts.iter().enumerate() {
-                if let Ok(pos) = camera.0.world_to_viewport(&world, Vec3::from(*p)) {
+                if let Ok(pos) = camera.0.world_to_viewport(&world, offset + Vec3::from(*p)) {
                     let dist = mouse.distance(pos);
                     if dist < best {
                         best = dist;
@@ -275,7 +326,7 @@ pub fn update(
             && let Ok(ray) = camera.0.viewport_to_world(&world, mouse)
         {
             let p = &mut e.plan.pts[e.selected];
-            let pt = ray.get_point((p[1] - ray.origin.y) / ray.direction.y);
+            let pt = ray.get_point((p[1] - ray.origin.y) / ray.direction.y) - offset;
             p[0] = pt.x.clamp(-25., 25.);
             p[2] = pt.z.clamp(-32., -2.5);
         }
@@ -305,7 +356,7 @@ pub fn update(
                 } else {
                     other.clone()
                 }),
-                Transform::from_translation(Vec3::from(*p) + Vec3::Y * 0.4),
+                Transform::from_translation(offset + Vec3::from(*p) + Vec3::Y * 0.4),
             ));
         }
         *last = Some((e.plan.clone(), e.selected));
@@ -316,13 +367,26 @@ pub fn update(
         }
     }
     ride.distance = 0.;
+    temple.ride.distance = 0.;
     if let Some(t) = &mut e.trial {
         let steps = (time.delta_secs() * 120.).ceil().max(1.) as usize;
         for _ in 0..steps {
-            t.advance(&track, e.plan.steel, time.delta_secs() / steps as f32)
+            t.advance(
+                if e.temple {
+                    temple.track.as_ref().unwrap()
+                } else {
+                    &track
+                },
+                e.plan.steel,
+                time.delta_secs() / steps as f32,
+            )
         }
         if !t.done {
-            ride.distance = t.distance;
+            if e.temple {
+                temple.ride.distance = t.distance
+            } else {
+                ride.distance = t.distance;
+            }
         }
     }
 }
@@ -385,4 +449,26 @@ mod tests {
         p.steel = false;
         assert!(!p.valid());
     }
+}
+#[test]
+fn temple_requires_automation_and_charges_once() {
+    let mut d = Day::default();
+    d.phase = Phase::Management;
+    d.add_rep(1100., false);
+    d.coins = crate::temple::initial_price();
+    d.edit(Edit::Temple);
+    assert!(d.editor.is_none());
+    d.office.levels[..3].fill(1);
+    d.edit(Edit::Temple);
+    assert_eq!(d.editor.as_ref().unwrap().charge, d.coins);
+    d.editor.as_mut().unwrap().trial = Some(Trial {
+        passed: true,
+        done: true,
+        ..default()
+    });
+    d.edit(Edit::Apply);
+    assert_eq!(d.coins, 0);
+    assert!(d.office.custom.is_none() && d.office.temple.is_some());
+    d.edit(Edit::Temple);
+    assert_eq!(d.editor.as_ref().unwrap().charge, 0);
 }

@@ -61,5 +61,5 @@ def bake(folder, suffix):
 
 
 if __name__ == '__main__':
-    for suffix in ['', 1, 2, 3, 4, 5]:
+    for suffix in ['', 1, 2, 3, 4, 5, 6]:
         bake(Path(sys.argv[1]), suffix)

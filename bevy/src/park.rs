@@ -114,6 +114,7 @@ pub fn change_track(
     let design = day
         .editor
         .as_ref()
+        .filter(|e| !e.temple)
         .map(|e| &e.plan)
         .or(day.office.custom.as_ref());
     if current
@@ -154,7 +155,7 @@ pub fn change_track(
     }
     *current = Some((level, design.cloned()));
 }
-fn load(
+pub fn load(
     path: &str,
     rails: bool,
     commands: &mut Commands,
@@ -198,7 +199,9 @@ fn load(
                 }
                 let mut entity =
                     commands.spawn((Mesh3d(meshes.add(src.mesh())), MeshMaterial3d(mat.clone())));
-                if part != 0 {
+                if path == crate::temple::ASSET {
+                    entity.insert(crate::temple::Station(part));
+                } else if part != 0 {
                     entity.insert(Part(part));
                 }
                 if rails {
@@ -210,7 +213,7 @@ fn load(
         }
     }
     assert!(count > 0 && src.0.is_empty());
-    if !rails {
+    if !rails && path != crate::temple::ASSET {
         commands.insert_resource(guests);
     }
     println!("SURFACES {count}");
