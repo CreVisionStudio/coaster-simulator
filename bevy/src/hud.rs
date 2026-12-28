@@ -258,7 +258,7 @@ pub fn menu(
         rows.push(("＋ 5".into(), Some(Action::Fare(5))));
     };
     if let Some(e) = &d.editor {
-        rows = e.rows(d.coins);
+        rows = e.rows(d.coins, d.level());
     } else if let Some(id) = d.selected {
         rows.push(("グループ案内".into(), None));
         rows.push((

@@ -8,6 +8,9 @@ use crate::{
 use bevy::prelude::*;
 #[derive(Clone, Copy)]
 pub enum Edit {
+    Catalogue(Option<usize>),
+    Place(usize),
+    Delete(usize),
     Open,
     Temple,
     Cancel,
@@ -20,6 +23,7 @@ pub enum Edit {
 }
 #[derive(Default)]
 pub struct Trial {
+    slow_inversion: bool,
     distance: f32,
     v: f32,
     max_v: f32,
@@ -29,6 +33,7 @@ pub struct Trial {
     passed: bool,
 }
 pub struct Editor {
+    page: Option<usize>,
     pub temple: bool,
     pub plan: Plan,
     selected: usize,
@@ -70,6 +75,7 @@ impl Day {
                 return;
             }
             self.editor = Some(Editor {
+                page: None,
                 temple,
                 plan,
                 selected: 0,
@@ -79,12 +85,40 @@ impl Day {
                 charge: 0,
             });
         }
+        let level = self.level();
         let Some(e) = self.editor.as_mut() else {
             return;
         };
         let i = e.selected;
         let pts = &mut e.plan.pts;
         match op {
+            Edit::Catalogue(p) => {
+                e.page = p;
+                return;
+            }
+            Edit::Place(id) => {
+                let Some(def) = crate::elements::DEFS.get(id) else {
+                    return;
+                };
+                if i == 0
+                    || def.level > level
+                    || (def.steel && !e.plan.steel)
+                    || e.plan.features.len() >= 8
+                    || e.plan.features.iter().filter(|x| x.seg == i).count() >= 2
+                {
+                    return;
+                }
+                e.plan
+                    .features
+                    .push(crate::elements::Placement { seg: i, id });
+            }
+            Edit::Delete(n) => {
+                if n >= e.plan.features.len() {
+                    return;
+                }
+                e.plan.features.remove(n);
+            }
+
             Edit::Cancel => {
                 self.editor = None;
                 return;
@@ -115,13 +149,32 @@ impl Day {
                     i + 1,
                     Vec3::from(pts[i]).lerp(Vec3::from(b), 0.5).to_array(),
                 );
+                for f in &mut e.plan.features {
+                    if f.seg > i {
+                        f.seg += 1
+                    }
+                }
                 e.selected += 1;
             }
             Edit::Remove if i > 3 && pts.len() > 8 => {
                 pts.remove(i);
+                e.plan.features.retain(|x| x.seg != i);
+                for f in &mut e.plan.features {
+                    if f.seg > i {
+                        f.seg -= 1
+                    }
+                }
                 e.selected -= 1;
             }
-            Edit::Material => e.plan.steel = !e.plan.steel,
+            Edit::Material
+                if !e
+                    .plan
+                    .features
+                    .iter()
+                    .any(|f| crate::elements::DEFS[f.id].steel) =>
+            {
+                e.plan.steel = !e.plan.steel
+            }
             Edit::Height(dy) => pts[i][1] = (pts[i][1] + dy).clamp(3.2, 21.),
             Edit::Test if e.plan.valid() => {
                 e.trial = Some(Trial::default());
@@ -164,10 +217,15 @@ impl Trial {
         } else if s < track.end {
             2.6
         } else {
-            track.descent(s, 0)
+            (2. * 9.8 * 0.55 * (track.top + 0.2 - track.pose(s).translation.y) + 9.)
+                .max(0.)
+                .sqrt()
         };
         if remain < 16. {
             target = target.min((remain * 0.3).max(0.9))
+        }
+        if remain >= 16. && s >= track.end {
+            target = track.speed_target(s, target);
         }
         self.v = approach(self.v, target, dt * 4.5);
         let angle = track
@@ -175,6 +233,14 @@ impl Trial {
             .forward()
             .angle_between(*track.pose(s + 1.2).forward());
         self.g = self.g.max(1. + self.v * self.v * angle / (2.4 * 9.8));
+        if self.v < 5.
+            && track
+                .spans
+                .iter()
+                .any(|z| s >= z.start && s <= z.end && crate::elements::DEFS[z.id].inversion())
+        {
+            self.slow_inversion = true
+        }
         self.max_v = self.max_v.max(self.v);
         if s > track.end && remain > 6. && self.v < 0.8 {
             self.stall += dt
@@ -182,18 +248,77 @@ impl Trial {
         self.distance += self.v * dt;
         if self.stall > 2. || self.distance >= track.length - 0.6 {
             self.done = true;
-            self.passed = self.stall <= 2.
+            self.passed = !self.slow_inversion
+                && self.stall <= 2.
                 && self.g <= if steel { 6.5 } else { 5.5 }
                 && self.max_v <= if steel { 22. } else { 17. };
         }
     }
 }
 impl Editor {
-    pub fn rows(&self, coins: i32) -> Vec<(String, Option<Action>)> {
+    pub fn rows(&self, coins: i32, level: i32) -> Vec<(String, Option<Action>)> {
         let mut rows = vec![];
         let i = self.selected;
         let p = self.plan.pts[i];
         let mut row = |label: String, op: Option<Edit>| rows.push((label, op.map(Action::Edit)));
+        if let Some(page) = self.page {
+            let defs = crate::elements::DEFS;
+            row(
+                format!("ギミック　区間 {}　合計 {}/8", i, self.plan.features.len()),
+                None,
+            );
+            if page == 4 {
+                for (n, x) in self.plan.features.iter().enumerate() {
+                    row(
+                        format!("区間 {}　{}を外す", x.seg, defs[x.id].name),
+                        Some(Edit::Delete(n)),
+                    )
+                }
+                row("追加メニュー".into(), Some(Edit::Catalogue(Some(0))));
+            } else {
+                let room = i > 0
+                    && self.plan.features.len() < 8
+                    && self.plan.features.iter().filter(|x| x.seg == i).count() < 2;
+                row(
+                    if i == 0 {
+                        "2点目以降を選択してください"
+                    } else if !room {
+                        "配置上限です"
+                    } else {
+                        "選択中の点から次の点まで"
+                    }
+                    .into(),
+                    None,
+                );
+                for (n, x) in defs.iter().enumerate().skip(page * 6).take(6) {
+                    let lock = if x.level > level {
+                        format!("Lv{}", x.level)
+                    } else if x.steel && !self.plan.steel {
+                        "鋼鉄専用".into()
+                    } else {
+                        String::new()
+                    };
+                    row(
+                        format!("{}　{} {}", x.name, x.fee, lock),
+                        (room && lock.is_empty()).then_some(Edit::Place(n)),
+                    );
+                }
+                row(
+                    format!("次のページ　{}/4", page + 1),
+                    Some(Edit::Catalogue(Some((page + 1) % 4))),
+                );
+                row(
+                    "配置済みを確認・削除".into(),
+                    Some(Edit::Catalogue(Some(4))),
+                );
+            }
+            row("編集に戻る".into(), Some(Edit::Catalogue(None)));
+            return rows;
+        }
+        row(
+            format!("ギミック　{} / 8", self.plan.features.len()),
+            Some(Edit::Catalogue(Some(0))),
+        );
         row(
             if self.temple {
                 "神殿トロッコ　点をドラッグ"
@@ -477,4 +602,36 @@ fn temple_requires_automation_and_charges_once() {
     assert!(d.office.custom.is_none() && d.office.temple.is_some());
     d.edit(Edit::Temple);
     assert_eq!(d.editor.as_ref().unwrap().charge, 0);
+}
+
+pub fn check_loop(d: &mut Day) {
+    d.editor.as_mut().unwrap().selected = 5;
+    d.edit(Edit::Place(4));
+    d.edit(Edit::Catalogue(Some(0)));
+}
+#[test]
+fn placement_limits_and_reindex() {
+    let mut d = Day::default();
+    d.phase = Phase::Management;
+    d.add_rep(1100., false);
+    d.edit(Edit::Open);
+    check_loop(&mut d);
+    d.edit(Edit::Place(6));
+    assert_eq!(d.editor.as_ref().unwrap().plan.features.len(), 1);
+    d.edit(Edit::Material);
+    d.edit(Edit::Place(14));
+    assert_eq!(d.editor.as_ref().unwrap().plan.features.len(), 1);
+    d.edit(Edit::Place(6));
+    d.edit(Edit::Place(0));
+    d.edit(Edit::Material);
+    let e = d.editor.as_mut().unwrap();
+    assert!(e.plan.steel);
+    assert_eq!(e.plan.features.len(), 2);
+    e.selected = 4;
+    d.edit(Edit::Insert);
+    assert_eq!(d.editor.as_ref().unwrap().plan.features[1].seg, 6);
+    d.edit(Edit::Remove);
+    d.editor.as_mut().unwrap().selected = 5;
+    d.edit(Edit::Remove);
+    assert!(d.editor.unwrap().plan.features.is_empty());
 }

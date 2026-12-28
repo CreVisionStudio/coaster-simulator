@@ -3,10 +3,15 @@ use bevy::{mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology
 use serde::{Deserialize, Serialize};
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Plan {
+    #[serde(default)]
+    pub features: Vec<crate::elements::Placement>,
     pub pts: Vec<[f32; 3]>,
     pub steel: bool,
 }
 pub struct Path {
+    pub spans: Vec<crate::elements::Span>,
+    fees: i32,
+    price_height: f32,
     pub length: f32,
     pub top: f32,
     pub start: f32,
@@ -51,10 +56,23 @@ impl Plan {
         for p in &mut pts {
             p[1] += 2.3
         }
-        Self { pts, steel: l >= 3 }
+        Self {
+            features: vec![],
+            pts,
+            steel: l >= 3,
+        }
     }
     pub fn valid(&self) -> bool {
         (8..=24).contains(&self.pts.len())
+            && self.features.len() <= 8
+            && self.features.iter().all(|x| {
+                x.seg > 0
+                    && x.seg < self.pts.len()
+                    && crate::elements::DEFS
+                        .get(x.id)
+                        .is_some_and(|def| !def.steel || self.steel)
+                    && self.features.iter().filter(|f| f.seg == x.seg).count() <= 2
+            })
             && self.pts.iter().all(|&[x, y, z]| {
                 x.abs() <= 32.
                     && (-40.0..=0.).contains(&z)
@@ -69,7 +87,7 @@ impl Plan {
         let mut points: Vec<_> = [-13., -9., -4.5, 0., 4.5, 9., 13.]
             .map(|x| Vec3::new(x, 3.3, 0.))
             .to_vec();
-        points.extend(self.pts.iter().copied().map(Vec3::from));
+        let (base, ranges) = crate::elements::expand(self, &mut points);
         let n = points.len();
         let tangent = |i: usize| {
             if i <= 7 || i == n - 1 {
@@ -81,7 +99,15 @@ impl Plan {
             }
             t.try_normalize().unwrap_or(Vec3::X)
         };
+        let mut offsets = vec![0.; n];
         let mut path = Path {
+            spans: vec![],
+            fees: self
+                .features
+                .iter()
+                .map(|x| crate::elements::DEFS[x.id].fee)
+                .sum(),
+            price_height: points.iter().map(|p| p.y).fold(0., f32::max),
             length: 0.,
             start: 0.,
             end: 0.,
@@ -92,10 +118,11 @@ impl Plan {
         for k in 3..n + 3 {
             let i = k % n;
             let j = (i + 1) % n;
-            if i == 8 {
+            offsets[i] = path.length;
+            if i == base[1] {
                 path.start = path.length
             }
-            if i == 10 {
+            if i == base[3] {
                 path.end = path.length
             }
             let a = points[i];
@@ -129,23 +156,42 @@ impl Plan {
             let (b, q) = samples[i];
             p.lerp(q, (s - a) / (b - a))
         };
-        path.frames = (0..2048)
-            .map(|i| {
-                let s = i as f32 * path.length / 2048.;
-                (
-                    at(s),
-                    Transform::IDENTITY
-                        .looking_to(at(s + 0.35) - at(s - 0.35), Vec3::Y)
-                        .rotation,
-                )
-            })
-            .collect();
+        for (a, b, id) in ranges {
+            path.spans.push(crate::elements::Span {
+                start: offsets[a],
+                end: offsets[b % n],
+                id,
+            });
+        }
+        // Parallel transport retains a continuous up vector through vertical loops.
+        let mut side = Vec3::Z;
+        let mut axes = Vec::with_capacity(2048);
+        for i in 0..2048 {
+            let d = i as f32 * path.length / 2048.;
+            let t = (at(d + 0.35) - at(d - 0.35))
+                .try_normalize()
+                .unwrap_or(Vec3::X);
+            side = (side - t * t.dot(side))
+                .try_normalize()
+                .unwrap_or_else(|| t.any_orthonormal_vector());
+            axes.push((d, t, side));
+        }
+        let twist = side.y.atan2(side.z);
+        for (d, t, sd) in axes {
+            let roll = path.spans.iter().map(|span| span.roll(d)).sum::<f32>()
+                + twist * crate::elements::smooth((d / path.length - 0.82) / 0.18);
+            let axis = Quat::from_axis_angle(t, roll) * sd;
+            let rotation = Quat::from_mat3(&Mat3::from_cols(axis, axis.cross(t), -t)).normalize();
+            path.frames.push((at(d), rotation))
+        }
         path
     }
 }
 impl Path {
     pub fn cost(&self, steel: bool) -> i32 {
-        ((500. + self.length * 10. + self.top * 80.) * if steel { 1.6 } else { 1. }).round() as i32
+        ((500. + self.length * 10. + self.price_height * 80. + self.fees as f32)
+            * if steel { 1.6 } else { 1. })
+        .round() as i32
             * 17
     }
 }
@@ -191,6 +237,42 @@ pub fn mesh(track: &crate::ride::Track, steel: bool) -> Mesh {
     for i in 0..512 {
         let a = track.pose(track.length * i as f32 / 512.);
         let b = track.pose(track.length * (i + 1) as f32 / 512.);
+        for span in &track.spans {
+            let d = track.length * i as f32 / 512.;
+            if d < span.start || d > span.end {
+                continue;
+            }
+            match crate::elements::DEFS[span.id].kind {
+                "tunnel" => {
+                    for x in [-1.35, 1.35] {
+                        let p = Vec3::new(x, 2.7, 0.);
+                        m.beam(a.transform_point(p), b.transform_point(p), 0.12, tie);
+                        if i % 4 == 0 {
+                            m.beam(
+                                a.transform_point(Vec3::X * x),
+                                a.transform_point(p),
+                                0.12,
+                                tie,
+                            )
+                        }
+                    }
+                    m.beam(
+                        a.transform_point(Vec3::new(-1.5, 2.8, 0.)),
+                        a.transform_point(Vec3::new(1.5, 2.8, 0.)),
+                        0.21,
+                        tie,
+                    );
+                }
+                "launch" => m.beam(a.translation, b.translation, 0.14, [0.12, 0.26, 0.31, 1.]),
+                "splash" => m.beam(
+                    a.translation.with_y(-0.7),
+                    b.translation.with_y(-0.7),
+                    1.15,
+                    [0.03, 0.41, 0.66, 1.],
+                ),
+                _ => {}
+            }
+        }
         for x in [-0.53, 0.53] {
             let p = Vec3::new(x, 0.105, 0.);
             m.beam(

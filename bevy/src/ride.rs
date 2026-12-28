@@ -10,6 +10,7 @@ pub struct Track {
     pub start: f32,
     pub end: f32,
     zones: Vec<Zone>,
+    pub spans: Vec<crate::elements::Span>,
     frames: Vec<(Vec3, Quat)>,
     parts: Vec<Joint>,
     buttons: Vec<(String, Vec3)>,
@@ -81,6 +82,7 @@ impl Track {
         Self {
             level,
             zones,
+            spans: vec![],
             length: header[0],
             top: [0., 9.6, 11.2, 13.8, 17., 20.2][level],
             start: header[1],
@@ -146,6 +148,25 @@ impl Track {
         self.length = p.length;
         self.frames = p.frames;
         self.zones.clear();
+        self.spans = p.spans;
+        for span in &self.spans {
+            let def = &crate::elements::DEFS[span.id];
+            let limit = if def.inversion() {
+                6.8
+            } else if def.kind == "launch" {
+                def.speed
+            } else if def.kind == "splash" {
+                6.
+            } else {
+                continue;
+            };
+            self.zones.push(Zone {
+                start: span.start,
+                end: span.end,
+                limit,
+                splash: def.kind == "splash",
+            });
+        }
     }
     pub fn descent(&self, d: f32, level: usize) -> f32 {
         let height = self.pose(d).translation.y;

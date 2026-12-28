@@ -1,6 +1,7 @@
 mod course;
 mod day;
 mod editor;
+mod elements;
 mod hud;
 mod lane;
 mod light;
@@ -158,6 +159,9 @@ fn check_view(
         day.coins = 300000;
         day.add_rep(1100., false);
         day.edit(editor::Edit::Open);
+        if std::env::var_os("CHECK_LOOP").is_some() {
+            editor::check_loop(&mut day);
+        }
     }
     if std::env::var_os("COASTER_SHOT").is_some()
         && let Ok(value) = std::env::var("CHECK_COURSE")
