@@ -1,0 +1,397 @@
+//! Management and end-of-day accounting. Keep the original save untouched.
+use crate::{
+    day::{Boarding, Day, Phase, Place},
+    ride::Ride,
+};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::{fs, io, path::PathBuf};
+const COSTS: [[i32; 3]; 7] = [
+    [4000, 0, 0],
+    [4500, 0, 0],
+    [6000, 0, 0],
+    [2000, 5000, 10000],
+    [3000, 6000, 12000],
+    [2500, 5000, 10000],
+    [1500, 3000, 6000],
+];
+pub const LABELS: [&str; 7] = [
+    "モーター化",
+    "自動発車",
+    "自動バー確認",
+    "集客アップ",
+    "速度アップ",
+    "スタッフ研修",
+    "物販効率",
+];
+pub const POSTS: [&str; 7] = ["未配置", "運転", "案内", "苦情対応", "清掃", "物販", "整備"];
+pub const ITEMS: [(&str, i32, f32); 6] = [
+    ("遺跡キーホルダー", 20, 1.),
+    ("探検帽子", 35, 0.8),
+    ("トロッコ模型", 60, 0.55),
+    ("石像ぬいぐるみ", 45, 0.7),
+    ("探検マップ", 15, 1.15),
+    ("黄金コインチョコ", 10, 1.3),
+];
+pub const BOOST: [f32; 4] = [1., 1.10, 1.2, 1.35];
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Employee {
+    pub name: String,
+    pub stars: usize,
+    pub post: usize,
+}
+impl Employee {
+    pub fn wage(&self) -> i32 {
+        [0, 150, 250, 400][self.stars]
+    }
+}
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Office {
+    pub levels: [usize; 7],
+    pub staff: Vec<Employee>,
+    pub seen: u32,
+    pub item: usize,
+    pub goods: i32,
+    pub photo: i32,
+    pub history: Vec<[i32; 4]>,
+    #[serde(skip)]
+    pub page: usize,
+    #[serde(skip)]
+    pub candidates: Vec<Employee>,
+    #[serde(skip)]
+    pub timer: f32,
+    #[serde(skip)]
+    pub complaint: f32,
+    #[serde(skip)]
+    pub auto: f32,
+    #[serde(skip)]
+    pub weather: usize,
+}
+impl Office {
+    pub fn cost(&self, i: usize) -> Option<i32> {
+        COSTS[i]
+            .get(self.levels[i])
+            .filter(|&&n| n > 0)
+            .map(|n| n * 17)
+    }
+    pub fn power(&self, post: usize) -> f32 {
+        self.staff.iter().find(|s| s.post == post).map_or(0., |s| {
+            s.stars as f32 * [1., 1.25, 1.50, 1.8][self.levels[5]]
+        })
+    }
+    pub fn wages(&self) -> i32 {
+        self.staff.iter().map(Employee::wage).sum()
+    }
+    pub fn rotate(&mut self, i: usize) {
+        let post = self.staff[i].post;
+        let next = (post + 1) % POSTS.len();
+        if next > 0
+            && let Some(s) = self.staff.iter_mut().find(|s| s.post == next)
+        {
+            s.post = post;
+        }
+        self.staff[i].post = next;
+    }
+}
+impl Day {
+    pub fn buy(&mut self, i: usize) {
+        if self.phase == Phase::Management
+            && let Some(cost) = self.office.cost(i)
+            && self.coins >= cost
+        {
+            self.coins -= cost;
+            self.office.levels[i] += 1;
+        }
+    }
+    pub fn recruit(&mut self) {
+        self.office.candidates.clear();
+        let names = include_str!("../tools/names.txt")
+            .lines()
+            .collect::<Vec<_>>();
+        let mut seed = self.number * 7919 + 1357;
+        while self.office.candidates.len() < 3 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let name = names[(seed as usize >> 8) % names.len()];
+            if self
+                .office
+                .staff
+                .iter()
+                .chain(&self.office.candidates)
+                .any(|s| s.name == name)
+            {
+                continue;
+            }
+            let stars = match seed % 100 {
+                0..45 => 1,
+                45..80 => 2,
+                _ => 3,
+            };
+            self.office.candidates.push(Employee {
+                name: name.into(),
+                stars,
+                post: 0,
+            });
+        }
+    }
+    pub fn hire(&mut self, i: usize) {
+        if self.phase != Phase::Management
+            || i >= self.office.candidates.len()
+            || self.office.staff.len() >= (self.level() - 2).max(0) as usize
+        {
+            return;
+        }
+        let mut person = self.office.candidates.remove(i);
+        person.post = (1..=6).find(|&p| self.office.power(p) == 0.).unwrap_or(0);
+        self.office.staff.push(person);
+    }
+    pub fn sell(&mut self) {
+        let (_, base, pop) = ITEMS[self.office.item];
+        let skill = self.office.power(5);
+        let lv = self.office.levels[6];
+        let mult = [1., 1.15, 1.30, 1.50][lv];
+        let goods = (0.30 * pop * (base as f32 / self.office.goods as f32).powf(0.7)
+            + 0.05 * skill
+            + 0.02 * lv as f32)
+            .clamp(0.02, 0.92);
+        let photo =
+            (0.22 * (25. / self.office.photo as f32).powf(0.7) + 0.04 * skill + 0.02 * lv as f32)
+                .clamp(0., 0.9);
+        for _ in 0..self
+            .people
+            .iter()
+            .filter(|g| g.place == Place::Seated)
+            .count()
+        {
+            for (prob, price) in [(goods, self.office.goods), (photo, self.office.photo)] {
+                if self.roll() < prob {
+                    let income = (price as f32 * mult).round() as i32;
+                    self.income += income;
+                    self.coins += income;
+                }
+            }
+        }
+    }
+    pub fn resolve(&mut self, choice: usize) {
+        if self.office.complaint <= 0. {
+            return;
+        }
+        let gain = match choice {
+            0 => 2.,
+            1 => {
+                self.coins -= 2 * self.price;
+                5.
+            }
+            2 if self.roll() < (0.55 + 0.1 * self.office.power(3)).min(0.95) => 4.,
+            2 => {
+                self.penalty += 4.;
+                -3.
+            }
+            _ => {
+                self.penalty += 6.;
+                -6.
+            }
+        };
+        self.rep = (self.rep + gain).max(0.);
+        self.office.complaint = 0.;
+    }
+    pub fn manage(&mut self, r: &mut Ride, dt: f32) {
+        if self.office.complaint > 0. {
+            if self.office.seen != 1 && self.office.complaint <= dt {
+                self.resolve(3)
+            } else if self.office.seen != 1 {
+                self.office.complaint -= dt;
+            }
+        } else {
+            self.office.timer -= dt;
+            if self.office.timer <= 0. && self.elapsed < 360. {
+                self.office.timer =
+                    (55. + 40. * self.roll()) * if self.office.power(6) > 0. { 1.3 } else { 1. };
+                self.office.seen += 1;
+                if self.office.seen > 3
+                    && self.office.power(3) > 0.
+                    && self.roll() < (0.30 + 0.2 * self.office.power(3)).min(0.95)
+                {
+                    self.rep += 2.;
+                } else {
+                    self.office.complaint = if self.office.seen <= 3 { 90. } else { 45. };
+                }
+            }
+        }
+        self.office.auto -= dt;
+        if self.office.auto > 0. {
+            return;
+        }
+        let operator = self.office.power(1);
+        match self.mode {
+            Boarding::Check if self.office.levels[2] > 0 || operator > 0. => {
+                if let Some(s) = (0..8).find(|&s| !self.checked[s] && r.bars[s + 2] > 0.7) {
+                    if self.loose == Some(s) {
+                        self.loose = None;
+                    }
+                    self.inspect(s);
+                    self.office.auto = if self.office.levels[2] > 0 {
+                        0.32
+                    } else {
+                        (1.35 - 0.25 * operator).max(0.3)
+                    };
+                }
+            }
+            Boarding::Signal if self.office.levels[1] > 0 || operator > 0. => {
+                self.panel("signal", r);
+                self.office.auto = 0.9;
+            }
+            Boarding::Dispatch if self.office.levels[1] > 0 || operator > 0. => {
+                self.panel("dispatch", r)
+            }
+            _ => {}
+        }
+    }
+    pub fn next_weather(&mut self) {
+        let x = self.roll();
+        self.office.weather = if self.number == 1 || x < 0.55 {
+            0
+        } else if x < 0.85 {
+            1
+        } else {
+            2
+        };
+    }
+}
+#[derive(Serialize, Deserialize)]
+struct Save {
+    version: u32,
+    day: u32,
+    coins: i32,
+    rep_pt: f32,
+    ticket_price: i32,
+    priority_enabled: bool,
+    office: Office,
+}
+impl Save {
+    fn from_day(d: &Day) -> Self {
+        Self {
+            version: 1,
+            day: d.number + 1,
+            coins: d.coins,
+            rep_pt: d.rep,
+            ticket_price: d.price,
+            priority_enabled: d.priority,
+            office: d.office.clone(),
+        }
+    }
+    fn restore(self) -> Result<Day, &'static str> {
+        if self.version != 1
+            || self.day == 0
+            || self.office.item >= ITEMS.len()
+            || self.office.levels.iter().any(|&n| n > 3)
+            || self
+                .office
+                .staff
+                .iter()
+                .any(|s| s.post > 6 || !(1..=3).contains(&s.stars))
+        {
+            return Err("invalid Bevy save");
+        }
+        let mut d = Day::default();
+        d.number = self.day;
+        d.coins = self.coins;
+        d.rep = self.rep_pt;
+        d.price = self.ticket_price;
+        d.priority = self.priority_enabled;
+        d.office = self.office;
+        d.next_weather();
+        Ok(d)
+    }
+}
+fn path() -> PathBuf {
+    let base = ["XDG_DATA_HOME", "APPDATA"]
+        .into_iter()
+        .find_map(std::env::var_os)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
+        });
+    base.join("coaster-bevy/save.json")
+}
+pub fn load() -> Day {
+    if std::env::var_os("COASTER_SHOT").is_some() {
+        return Day::default();
+    }
+    match fs::read(path()) {
+        Ok(data) => serde_json::from_slice::<Save>(&data)
+            .expect("invalid save; original preserved")
+            .restore()
+            .expect("unsupported save version"),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Day::default(),
+        Err(e) => panic!("cannot read save: {e}"),
+    }
+}
+pub fn save(d: Res<Day>, mut last: Local<Vec<u8>>) {
+    if !matches!(d.phase, Phase::Management | Phase::Summary)
+        || std::env::var_os("COASTER_SHOT").is_some()
+    {
+        return;
+    }
+    if !d.is_changed() {
+        return;
+    }
+    let bytes = serde_json::to_vec(&Save::from_day(&d)).unwrap();
+    if *last == bytes {
+        return;
+    }
+    let p = path();
+    let tmp = p.with_extension("tmp");
+    let result = fs::create_dir_all(p.parent().unwrap())
+        .and_then(|_| fs::write(&tmp, &bytes))
+        .and_then(|_| fs::rename(tmp, p));
+    if let Err(e) = result {
+        eprintln!("Save failed: {e}")
+    } else {
+        *last = bytes;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pricing_and_resume() {
+        let mut d = Day::default();
+        d.phase = Phase::Management;
+        d.buy(0);
+        assert_eq!(d.coins, 800);
+        d.coins = 80000;
+        d.buy(0);
+        d.buy(0);
+        assert_eq!(d.coins, 12000);
+        let saved = serde_json::to_vec(&Save::from_day(&d)).unwrap();
+        let next = serde_json::from_slice::<Save>(&saved)
+            .unwrap()
+            .restore()
+            .unwrap();
+        assert_eq!(next.number, 2);
+        assert_eq!(next.office.levels[0], 1);
+        assert_eq!(next.phase, Phase::Before);
+    }
+    #[test]
+    fn capacity_and_wages() {
+        let mut d = Day::default();
+        d.phase = Phase::Management;
+        d.recruit();
+        d.hire(0);
+        assert_eq!(d.office.wages(), 0);
+        d.rep = 220.;
+        d.hire(0);
+        d.hire(0);
+        assert_eq!(d.office.staff.len(), 1);
+        assert!(d.office.wages() >= 150);
+    }
+    #[test]
+    fn complaint_refund_once() {
+        let mut d = Day::default();
+        d.office.complaint = 90.;
+        d.resolve(1);
+        d.resolve(1);
+        assert_eq!(d.coins, 740);
+        assert_eq!(d.rep, 5.);
+    }
+}

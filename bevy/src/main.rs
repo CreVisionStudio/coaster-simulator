@@ -1,5 +1,6 @@
 mod day;
 mod hud;
+mod office;
 mod park;
 mod ride;
 mod walk;
@@ -23,7 +24,7 @@ fn main() {
         .init_resource::<walk::Walker>()
         .init_resource::<ride::Track>()
         .init_resource::<ride::Ride>()
-        .init_resource::<day::Day>()
+        .insert_resource(office::load())
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -52,6 +53,7 @@ fn main() {
                 day::show_guests,
                 hud::status,
                 hud::menu,
+                office::save,
             )
                 .chain(),
         )
@@ -101,6 +103,11 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     t: Res<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_OFFICE").is_some() {
+        day.phase = day::Phase::Management;
+        day.office.page = 1;
+        day.recruit();
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_QUEUE").is_some() {
         r.done = true;
         day.enter(&mut r);

@@ -103,6 +103,8 @@ pub struct Ride {
     pub gate_target: f32,
     pub bars: [f32; 12],
     pub motor: bool,
+    pub speed_level: usize,
+    pub maintenance: f32,
     pub fault: f32,
     pub stops: u32,
     pub stall: f32,
@@ -146,6 +148,7 @@ impl Ride {
             self.front = false;
         }
         self.pedal = climbing && !self.motor;
+        let factor = crate::office::BOOST[self.speed_level];
         let (target, rate) = if self.pedal {
             self.grace = (self.grace - dt).max(0.);
             let v = if self.mash < 0.45 {
@@ -157,12 +160,12 @@ impl Ride {
             };
             (v, if v > self.speed { 2.6 } else { 7. })
         } else if climbing {
-            (2.5, 2.2)
+            ((2.5 + 0.15 * self.maintenance) * factor, 2.2)
         } else if d < t.start {
-            (3.2, 1.5)
+            (3.2 * factor, 1.5)
         } else {
             let height = t.pose(d).translation.y;
-            let v = (2. * 9.8 * 0.55 * (9.8 - height) + 9.).max(9.).sqrt();
+            let v = (2. * 9.8 * 0.55 * (9.8 - height) + 9.).max(9.).sqrt() * factor;
             (
                 if remaining < 16. {
                     v.min((remaining * 0.3).max(0.9))
@@ -193,6 +196,7 @@ impl Ride {
     }
 }
 pub fn drive(
+    day: Res<crate::day::Day>,
     t: Res<Track>,
     mut ride: ResMut<Ride>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -201,6 +205,9 @@ pub fn drive(
     mut walker: ResMut<Walker>,
     mut cam: Single<&mut Transform, With<Camera3d>>,
 ) {
+    ride.motor = day.office.levels[0] > 0;
+    ride.maintenance = day.office.power(6);
+    ride.speed_level = day.office.levels[4];
     let action = if mouse.just_pressed(MouseButton::Left) {
         t.button(&walker)
     } else {

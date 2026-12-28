@@ -66,6 +66,7 @@ impl Guest {
 }
 #[derive(Resource)]
 pub struct Day {
+    pub office: crate::office::Office,
     pub phase: Phase,
     pub mode: Boarding,
     pub number: u32,
@@ -90,6 +91,11 @@ impl Default for Day {
     fn default() -> Self {
         Self {
             phase: Phase::Before,
+            office: crate::office::Office {
+                goods: 20,
+                photo: 25,
+                ..default()
+            },
             mode: Boarding::Guide,
             number: 1,
             price: 30,
@@ -102,7 +108,7 @@ impl Default for Day {
             selected: None,
             checked: [false; 8],
             loose: None,
-            priority: false,
+            priority: true,
             target: 0,
             satisfied: 0.,
             penalty: 0.,
@@ -128,14 +134,18 @@ impl Day {
         } else {
             1. - (ratio - 1.).min(0.5) * 0.4
         };
-        ((30 + 12 * self.level()) as f32 * factor).round() as usize
+        ((30 + 12 * self.level()) as f32
+            * factor
+            * crate::office::BOOST[self.office.levels[3]]
+            * [1., 0.9, 0.6][self.office.weather])
+            .round() as usize
     }
     pub fn fare(&mut self, d: i32) {
         if self.phase != Phase::Open {
             self.price = (self.price + d).clamp(10, 300);
         }
     }
-    fn roll(&mut self) -> f32 {
+    pub fn roll(&mut self) -> f32 {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f32 / 16777216.
     }
@@ -143,13 +153,19 @@ impl Day {
         match self.phase {
             Phase::Before if r.done && r.state == State::Waiting => {
                 self.phase = Phase::Open;
+                self.office.timer = 42.;
                 self.target = self.expected();
                 self.burst(self.target.min(12));
             }
-            Phase::Summary => self.phase = Phase::Management,
+            Phase::Summary => {
+                self.phase = Phase::Management;
+                self.office.page = 0;
+                self.recruit();
+            }
             Phase::Management => {
                 self.phase = Phase::Before;
                 self.number += 1;
+                self.next_weather();
                 self.people.clear();
                 self.elapsed = 0.;
                 self.spawn = 0.;
@@ -341,6 +357,7 @@ impl Day {
             }
             (Boarding::Close, "gate_close") => {
                 self.mode = Boarding::Check;
+                self.office.auto = if self.office.levels[2] > 0 { 0.55 } else { 0.8 };
                 r.gate_target = 0.;
                 self.checked = [false; 8];
                 let occupied: Vec<_> = self
@@ -349,7 +366,14 @@ impl Day {
                     .filter(|g| g.place == Place::Seated)
                     .map(|g| g.seat)
                     .collect();
-                self.loose = if self.roll() < 0.30 && !occupied.is_empty() {
+                self.loose = if self.roll()
+                    < if self.office.power(6) > 0. {
+                        0.18
+                    } else {
+                        0.30
+                    }
+                    && !occupied.is_empty()
+                {
                     Some(occupied[(self.roll() * occupied.len() as f32) as usize])
                 } else {
                     None
@@ -373,13 +397,18 @@ impl Day {
                 }
             }
             (Boarding::Moving, "gate_open") if r.state == State::Arrived => {
-                let base = 84.
+                self.sell();
+                let wait = (1. - 0.12 * self.office.power(2)).max(0.3);
+                let base = 82.
+                    + [2., 0., -4.][self.office.weather]
+                    + 2. * self.office.power(4)
+                    + 2. * self.office.levels[4] as f32
                     + ((1. - self.price as f32 / self.standard() as f32) * 25.).clamp(-15., 10.)
                     - (r.stops as f32 * 6. + r.stall * 2.).min(30.);
                 self.mode = Boarding::Exit;
                 r.gate_target = 1.;
                 for g in self.people.iter_mut().filter(|g| g.place == Place::Seated) {
-                    self.satisfied += (base - (g.wait / 15.).min(12.)).clamp(10., 100.);
+                    self.satisfied += (base - (g.wait / 15.).min(12.) * wait).clamp(10., 100.);
                     g.place = Place::Exit;
                     g.pos = Vec3::new(car(g.seat) - 0.3, 3.2, -0.98);
                     g.route = vec![
@@ -397,6 +426,7 @@ impl Day {
             return;
         }
         self.elapsed += dt;
+        self.manage(r, dt);
         self.spawn += dt;
         if self.elapsed < 315.
             && self.people.len() < self.target
@@ -473,6 +503,14 @@ impl Day {
                     1.
                 };
             self.phase = Phase::Summary;
+            self.office.complaint = 0.;
+            self.coins -= self.office.wages();
+            self.office.history.push([
+                self.number as i32,
+                self.people.len() as i32,
+                self.riders as i32,
+                self.income - self.office.wages(),
+            ]);
             r.gate_target = 0.;
         }
     }
@@ -486,6 +524,16 @@ pub fn operate(
     buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
 ) {
+    if day.office.complaint > 0. {
+        for (i, k) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3]
+            .into_iter()
+            .enumerate()
+        {
+            if keys.just_pressed(k) {
+                day.resolve(i);
+            }
+        }
+    }
     if keys.just_pressed(KeyCode::Enter) {
         day.enter(&mut r);
     }
@@ -585,6 +633,10 @@ mod tests {
         d.selected = Some(0);
         d.assign(0);
         let n = d.staged();
+        d.priority = false;
+        for g in &mut d.people {
+            g.priority = false;
+        }
         assert!(n > 0);
         d.panel("gate_open", &mut r);
         for _ in 0..500 {

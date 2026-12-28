@@ -132,6 +132,15 @@ pub enum Action {
     Guide(usize),
     Cancel,
     Priority,
+    Page(usize),
+    Buy(usize),
+    Hire(usize),
+    Rotate(usize),
+    Fire(usize),
+    Item,
+    Goods(i32),
+    Photo(i32),
+    Complaint(usize),
 }
 pub fn click(
     mut d: ResMut<Day>,
@@ -152,6 +161,20 @@ pub fn click(
             Action::Guide(n) => d.assign(n),
             Action::Cancel => d.selected = None,
             Action::Priority => d.priority = !d.priority,
+            Action::Page(i) => d.office.page = i,
+            Action::Buy(i) => d.buy(i),
+            Action::Hire(i) => d.hire(i),
+            Action::Rotate(i) => d.office.rotate(i),
+            Action::Fire(i) => {
+                d.office.staff.remove(i);
+            }
+            Action::Item => {
+                d.office.item = (d.office.item + 1) % 6;
+                d.office.goods = crate::office::ITEMS[d.office.item].1;
+            }
+            Action::Goods(v) => d.office.goods = (d.office.goods + v).clamp(5, 150),
+            Action::Photo(v) => d.office.photo = (d.office.photo + v).clamp(5, 150),
+            Action::Complaint(i) => d.resolve(i),
         }
     }
 }
@@ -218,13 +241,114 @@ pub fn menu(
                 rows.push(("管理へ進む　Enter".into(), Some(Action::Enter)));
             }
             Phase::Management => {
-                fare();
-                rows.insert(0, ("閉園後　管理".into(), None));
+                use crate::office::{ITEMS, LABELS, POSTS};
+                match d.office.page {
+                    0 => {
+                        fare();
+                        rows.insert(0, ("閉園後　管理".into(), None));
+                        rows.push((
+                            format!("優先パス　{}", if d.priority { "販売中" } else { "停止中" }),
+                            Some(Action::Priority),
+                        ));
+                        for (i, label) in ["強化", "スタッフ", "物販", "統計"].iter().enumerate()
+                        {
+                            rows.push((label.to_string(), Some(Action::Page(i + 1))));
+                        }
+                        rows.push(("次の日へ　Enter".into(), Some(Action::Enter)));
+                    }
+                    1 => {
+                        rows.push(("設備・スタッフ強化".into(), None));
+                        for (i, name) in LABELS.iter().enumerate() {
+                            let price = d.office.cost(i);
+                            rows.push((
+                                format!(
+                                    "{}　{}",
+                                    name,
+                                    price.map_or("購入済み".into(), |p| format!("{p} コイン"))
+                                ),
+                                price.filter(|&p| d.coins >= p).map(|_| Action::Buy(i)),
+                            ));
+                        }
+                    }
+                    2 => {
+                        rows.push((
+                            format!(
+                                "スタッフ　{} / {}",
+                                d.office.staff.len(),
+                                (d.level() - 2).max(0)
+                            ),
+                            None,
+                        ));
+                        if d.level() < 3 {
+                            rows.push(("評判 Lv3 で雇用できます".into(), None));
+                        }
+                        for (i, person) in d.office.staff.iter().enumerate() {
+                            rows.push((
+                                format!("{}　{}　配置を変更", person.name, POSTS[person.post]),
+                                Some(Action::Rotate(i)),
+                            ));
+                        }
+                        rows.push(("雇用・解雇".into(), Some(Action::Page(5))));
+                    }
+                    3 => {
+                        rows.push(("出口店舗".into(), None));
+                        rows.push((
+                            format!("商品　{}", ITEMS[d.office.item].0),
+                            Some(Action::Item),
+                        ));
+                        rows.push((format!("グッズ　{} コイン", d.office.goods), None));
+                        for delta in [-5, 5] {
+                            rows.push((format!("{delta:+}"), Some(Action::Goods(delta))));
+                        }
+                        rows.push((format!("ライド写真　{} コイン", d.office.photo), None));
+                        for delta in [-5, 5] {
+                            rows.push((format!("{delta:+}"), Some(Action::Photo(delta))));
+                        }
+                    }
+                    4 => {
+                        rows.push(("統計　直近の営業日".into(), None));
+                        for [n, v, r, total] in d.office.history.iter().rev().take(8) {
+                            rows.push((format!("{n}日目　来客 {v}　乗車 {r}　収支 {total}"), None));
+                        }
+                    }
+                    5 => {
+                        rows.push(("雇用・解雇".into(), None));
+                        if d.office.staff.len() < (d.level() - 2).max(0) as usize {
+                            for (i, c) in d.office.candidates.iter().enumerate() {
+                                rows.push((
+                                    format!("雇用　{}　★{}　日給 {}", c.name, c.stars, c.wage()),
+                                    Some(Action::Hire(i)),
+                                ));
+                            }
+                        }
+                        for (i, c) in d.office.staff.iter().enumerate() {
+                            rows.push((
+                                format!("解雇　{}　日給 {}", c.name, c.wage()),
+                                Some(Action::Fire(i)),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+                if d.office.page != 0 {
+                    rows.push(("管理に戻る".into(), Some(Action::Page(0))));
+                }
+            }
+            Phase::Open if d.office.complaint > 0. => {
+                rows.push(("クレーム対応".into(), None));
                 rows.push((
-                    format!("優先パス　{}", if d.priority { "販売中" } else { "停止中" }),
-                    Some(Action::Priority),
+                    if d.waiting() >= 8 {
+                        "待ち時間が長くて疲れちゃった…"
+                    } else {
+                        "案内が分かりにくくて迷っちゃった"
+                    }
+                    .into(),
+                    None,
                 ));
-                rows.push(("次の日へ　Enter".into(), Some(Action::Enter)));
+                for (i, name) in ["1　謝罪", "2　返金して謝罪", "3　説明"].iter().enumerate()
+                {
+                    rows.push((name.to_string(), Some(Action::Complaint(i))));
+                }
             }
             _ => {}
         }
@@ -259,7 +383,7 @@ pub fn menu(
                 top: px(68),
                 width: px(400),
                 padding: UiRect::all(px(20)),
-                row_gap: px(10),
+                row_gap: px(6),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
@@ -269,7 +393,7 @@ pub fn menu(
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let mut item = parent.spawn((
                     Node {
-                        min_height: px(41),
+                        min_height: px(37),
                         align_items: AlignItems::Center,
                         justify_content: if action.is_some() {
                             JustifyContent::Center
