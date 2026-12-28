@@ -80,6 +80,8 @@ impl<'a> Reader<'a> {
 
 #[derive(Component)]
 pub struct Part(pub usize);
+#[derive(Resource, Default)]
+pub struct Guests(pub Vec<Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>);
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -92,6 +94,7 @@ pub fn setup(
     let mut textures = vec![None];
     let mut cache = HashMap::new();
     let mut count = 0;
+    let mut guests = Guests(vec![vec![]; 12]);
     loop {
         match src.int() {
             0 => break,
@@ -113,6 +116,10 @@ pub fn setup(
                         ..default()
                     })
                 });
+                if part >= 100 {
+                    guests.0[part - 100].push((meshes.add(src.mesh()), mat.clone()));
+                    continue;
+                }
                 commands.spawn((
                     Part(part),
                     Mesh3d(meshes.add(src.mesh())),
@@ -124,5 +131,6 @@ pub fn setup(
         }
     }
     assert!(count > 0 && src.0.is_empty());
+    commands.insert_resource(guests);
     println!("SURFACES {count}");
 }

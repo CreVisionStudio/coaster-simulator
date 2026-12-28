@@ -18,7 +18,7 @@ impl Default for Walker {
         }
     }
 }
-fn floor(x: f32, z: f32) -> f32 {
+pub fn floor(x: f32, z: f32) -> f32 {
     let stair = |r: f32| (r.clamp(0., 1.) * 20.).ceil() * 0.16;
     if x.abs() <= 12. && (0.95..=9.2).contains(&z) || x.abs() <= 12.8 && (-4.6..=-0.95).contains(&z)
     {
@@ -58,6 +58,7 @@ impl Walker {
     }
 }
 pub fn walk(
+    day: Res<crate::day::Day>,
     ride: Res<crate::ride::Ride>,
     mut walker: ResMut<Walker>,
     time: Res<Time>,
@@ -70,6 +71,14 @@ pub fn walk(
     if keys.just_pressed(KeyCode::Escape) {
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
+    }
+    if day.selected.is_some()
+        || matches!(
+            day.phase,
+            crate::day::Phase::Summary | crate::day::Phase::Management
+        )
+    {
+        return;
     }
     if mouse.just_pressed(MouseButton::Left) {
         cursor.grab_mode = CursorGrabMode::Locked;

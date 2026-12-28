@@ -1,3 +1,4 @@
+mod day;
 mod hud;
 mod park;
 mod ride;
@@ -22,6 +23,7 @@ fn main() {
         .init_resource::<walk::Walker>()
         .init_resource::<ride::Track>()
         .init_resource::<ride::Ride>()
+        .init_resource::<day::Day>()
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -41,7 +43,17 @@ fn main() {
         .add_systems(Startup, (park::setup, scene, hud::setup, check_view))
         .add_systems(
             Update,
-            (walk::walk, ride::drive, ride::animate, hud::status).chain(),
+            (
+                hud::click,
+                walk::walk,
+                ride::drive,
+                day::operate,
+                ride::animate,
+                day::show_guests,
+                hud::status,
+                hud::menu,
+            )
+                .chain(),
         )
         .add_systems(Last, verify)
         .run();
@@ -83,7 +95,20 @@ fn verify(mut commands: Commands, mut exit: MessageWriter<AppExit>, mut frame: L
         exit.write(AppExit::Success);
     }
 }
-fn check_view(mut r: ResMut<ride::Ride>, t: Res<ride::Track>) {
+fn check_view(
+    mut day: ResMut<day::Day>,
+    mut walker: ResMut<walk::Walker>,
+    mut r: ResMut<ride::Ride>,
+    t: Res<ride::Track>,
+) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_QUEUE").is_some() {
+        r.done = true;
+        day.enter(&mut r);
+        walker.pos = Vec3::new(-9.5, 3.2, 6.);
+        walker.yaw = 2.85;
+        walker.pitch = -0.35;
+        day.selected = Some(0);
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_RIDE").is_some() {
         r.dispatch();
         while r.distance < 50.0 {

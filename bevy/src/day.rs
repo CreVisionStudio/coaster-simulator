@@ -1,0 +1,629 @@
+use crate::{
+    ride::{OFFSETS, Ride, State, Track, approach},
+    walk::Walker,
+};
+use bevy::prelude::*;
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Phase {
+    #[default]
+    Before,
+    Open,
+    Summary,
+    Management,
+}
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Boarding {
+    #[default]
+    Guide,
+    Boarding,
+    Close,
+    Check,
+    Signal,
+    Dispatch,
+    Moving,
+    Exit,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Waiting,
+    Staged,
+    Boarding,
+    Seated,
+    Exit,
+    Gone,
+}
+pub struct Guest {
+    pub group: usize,
+    pub priority: bool,
+    pub place: Place,
+    pub seat: usize,
+    pub pos: Vec3,
+    pub yaw: f32,
+    pub wait: f32,
+    patience: f32,
+    route: Vec<Vec3>,
+}
+fn car(seat: usize) -> f32 {
+    OFFSETS[seat / 2 + 1]
+}
+impl Guest {
+    fn walk(&mut self, dt: f32) {
+        if let Some(&dest) = self.route.last() {
+            let v = dest - self.pos;
+            if v.length_squared() < 0.001 {
+                self.route.pop();
+                return;
+            }
+            self.yaw = v.x.atan2(v.z);
+            self.pos = self.pos.move_towards(dest, dt * 1.8);
+        } else if self.place == Place::Boarding {
+            self.place = Place::Seated;
+        } else if self.place == Place::Exit {
+            self.place = Place::Gone;
+        }
+    }
+}
+#[derive(Resource)]
+pub struct Day {
+    pub phase: Phase,
+    pub mode: Boarding,
+    pub number: u32,
+    pub price: i32,
+    pub coins: i32,
+    pub rep: f32,
+    pub income: i32,
+    pub riders: usize,
+    pub elapsed: f32,
+    pub people: Vec<Guest>,
+    pub selected: Option<usize>,
+    pub checked: [bool; 8],
+    pub loose: Option<usize>,
+    pub priority: bool,
+    pub target: usize,
+    pub satisfied: f32,
+    pub penalty: f32,
+    seed: u32,
+    spawn: f32,
+}
+impl Default for Day {
+    fn default() -> Self {
+        Self {
+            phase: Phase::Before,
+            mode: Boarding::Guide,
+            number: 1,
+            price: 30,
+            coins: 800,
+            rep: 0.,
+            income: 0,
+            riders: 0,
+            elapsed: 0.,
+            people: vec![],
+            selected: None,
+            checked: [false; 8],
+            loose: None,
+            priority: false,
+            target: 0,
+            satisfied: 0.,
+            penalty: 0.,
+            seed: 20261211,
+            spawn: 0.,
+        }
+    }
+}
+impl Day {
+    pub fn level(&self) -> i32 {
+        [0., 80., 220., 420., 700., 1100., 1650., 2300., 3100., 4000.]
+            .iter()
+            .filter(|&&n| self.rep >= n)
+            .count() as i32
+    }
+    pub fn standard(&self) -> i32 {
+        20 + 10 * self.level()
+    }
+    pub fn expected(&self) -> usize {
+        let ratio = self.price as f32 / self.standard() as f32;
+        let factor = if ratio < 1. {
+            1. + (1. - ratio).min(0.3) / 0.3 * 0.2
+        } else {
+            1. - (ratio - 1.).min(0.5) * 0.4
+        };
+        ((30 + 12 * self.level()) as f32 * factor).round() as usize
+    }
+    pub fn fare(&mut self, d: i32) {
+        if self.phase != Phase::Open {
+            self.price = (self.price + d).clamp(10, 300);
+        }
+    }
+    fn roll(&mut self) -> f32 {
+        self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.seed >> 8) as f32 / 16777216.
+    }
+    pub fn enter(&mut self, r: &mut Ride) {
+        match self.phase {
+            Phase::Before if r.done && r.state == State::Waiting => {
+                self.phase = Phase::Open;
+                self.target = self.expected();
+                self.burst(self.target.min(12));
+            }
+            Phase::Summary => self.phase = Phase::Management,
+            Phase::Management => {
+                self.phase = Phase::Before;
+                self.number += 1;
+                self.people.clear();
+                self.elapsed = 0.;
+                self.spawn = 0.;
+                self.income = 0;
+                self.riders = 0;
+                self.satisfied = 0.;
+                self.penalty = 0.;
+                self.selected = None;
+                r.done = false;
+                r.gate_target = 0.;
+            }
+            _ => {}
+        }
+    }
+    fn burst(&mut self, mut left: usize) {
+        while left > 0 {
+            let group = self.people.len();
+            let count = (1 + (self.roll() * 4.) as usize).min(left);
+            let patience = 150. + 130. * self.roll();
+            let priority = self.priority && self.roll() < 0.12;
+            for _ in 0..count {
+                self.people.push(Guest {
+                    group,
+                    priority,
+                    place: Place::Waiting,
+                    seat: 0,
+                    pos: Vec3::ZERO,
+                    yaw: 0.,
+                    wait: 0.,
+                    patience,
+                    route: vec![],
+                });
+            }
+            left -= count;
+        }
+        self.line_up();
+    }
+    fn line_up(&mut self) {
+        let mut row = 0;
+        for fast in [true, false] {
+            let mut i = 0;
+            while i < self.people.len() {
+                let group = self.people[i].group;
+                let start = i;
+                while i < self.people.len() && self.people[i].group == group {
+                    i += 1;
+                }
+                if self.people[start].priority != fast || self.people[start].place != Place::Waiting
+                {
+                    continue;
+                }
+                let n = i - start;
+                for (j, g) in self.people[start..i].iter_mut().enumerate() {
+                    let d = 3. + (row + j / 2) as f32 * 1.05;
+                    let off = if j == n - 1 && n % 2 == 1 {
+                        0.
+                    } else if j % 2 == 0 {
+                        -0.36
+                    } else {
+                        0.36
+                    };
+                    let (x, z, yaw) = if d <= 9. {
+                        (-11. + off, 8.3 + d - 2.1, std::f32::consts::PI)
+                    } else if d <= 12. {
+                        (-11. + d - 9., 16.9 + off, -std::f32::consts::FRAC_PI_2)
+                    } else {
+                        (-8. + off, 16.9 - (d - 12.).min(5.), 0.)
+                    };
+                    g.pos = Vec3::new(x, crate::walk::floor(x, z), z);
+                    g.yaw = yaw;
+                }
+                row += n.div_ceil(2);
+            }
+        }
+    }
+    pub fn waiting(&self) -> usize {
+        self.people
+            .iter()
+            .filter(|g| g.place == Place::Waiting)
+            .count()
+    }
+    pub fn staged(&self) -> usize {
+        self.people
+            .iter()
+            .filter(|g| g.place == Place::Staged)
+            .count()
+    }
+    fn free(&self, start: usize) -> Vec<usize> {
+        (start * 2..8)
+            .filter(|&s| {
+                !self
+                    .people
+                    .iter()
+                    .any(|g| g.place == Place::Staged && g.seat == s)
+            })
+            .collect()
+    }
+    pub fn assign(&mut self, start: usize) {
+        let Some(group) = self.selected else { return };
+        let seats = self.free(start);
+        let members = self
+            .people
+            .iter()
+            .filter(|g| g.group == group && g.place == Place::Waiting)
+            .count();
+        if members == 0 || members > seats.len() {
+            return;
+        }
+        for (s, g) in seats.into_iter().zip(
+            self.people
+                .iter_mut()
+                .filter(|g| g.group == group && g.place == Place::Waiting),
+        ) {
+            g.seat = s;
+            g.place = Place::Staged;
+            let x = car(s);
+            g.route = vec![
+                Vec3::new(x, 3.2, 1.8 + 0.9 * (s % 2) as f32),
+                Vec3::new(x, 3.2, 5.4),
+                Vec3::new(-9.4, 3.2, 6.9),
+                Vec3::new(-11., 3.2, 8.3),
+            ];
+        }
+        self.line_up();
+        self.selected = None;
+    }
+    pub fn aim(&self, w: &Walker) -> Option<usize> {
+        let eye = w.view();
+        let mut best = None;
+        let mut score = 0.22f32.cos();
+        for g in &self.people {
+            if g.place != Place::Waiting {
+                continue;
+            }
+            let v = g.pos + Vec3::Y * 1.1 - eye.translation;
+            let dot = eye.forward().dot(v.normalize_or_zero());
+            if v.length() < 26. && dot > score {
+                best = Some(g.group);
+                score = dot;
+            }
+        }
+        best
+    }
+    pub fn bar_aim(&self, w: &Walker) -> Option<usize> {
+        let eye = w.view();
+        let mut score = 0.55f32.cos();
+        let mut best = None;
+        for s in 0..8 {
+            if self.checked[s] && self.loose != Some(s) {
+                continue;
+            }
+            let p = Vec3::new(car(s) - 0.36 + 0.72 * (s % 2) as f32, 4.25, 0.);
+            let dot = eye.forward().dot((p - eye.translation).normalize());
+            if w.pos.distance(p) < 3.1 && dot > score {
+                best = Some(s);
+                score = dot;
+            }
+        }
+        best
+    }
+    pub fn inspect(&mut self, s: usize) {
+        if !matches!(
+            self.mode,
+            Boarding::Check | Boarding::Signal | Boarding::Dispatch
+        ) {
+            return;
+        }
+        if self.checked[s] && self.loose == Some(s) {
+            self.loose = None;
+        }
+        self.checked[s] = true;
+        if self.checked.iter().all(|v| *v) && self.mode == Boarding::Check {
+            self.mode = Boarding::Signal
+        }
+    }
+    pub fn panel(&mut self, button: &str, r: &mut Ride) {
+        if self.phase != Phase::Open {
+            return;
+        }
+        match (self.mode, button) {
+            (Boarding::Guide, "gate_open") if self.staged() > 0 => {
+                self.mode = Boarding::Boarding;
+                r.gate_target = 1.;
+                self.selected = None;
+                for g in self.people.iter_mut().filter(|g| g.place == Place::Staged) {
+                    g.place = Place::Boarding;
+                    g.route.insert(0, Vec3::new(car(g.seat) - 0.3, 3.2, 0.98));
+                }
+            }
+            (Boarding::Close, "gate_close") => {
+                self.mode = Boarding::Check;
+                r.gate_target = 0.;
+                self.checked = [false; 8];
+                let occupied: Vec<_> = self
+                    .people
+                    .iter()
+                    .filter(|g| g.place == Place::Seated)
+                    .map(|g| g.seat)
+                    .collect();
+                self.loose = if self.roll() < 0.30 && !occupied.is_empty() {
+                    Some(occupied[(self.roll() * occupied.len() as f32) as usize])
+                } else {
+                    None
+                };
+            }
+            (Boarding::Signal, "signal") => self.mode = Boarding::Dispatch,
+            (Boarding::Dispatch, "dispatch") => {
+                let mut income = 0;
+                for g in self.people.iter().filter(|g| g.place == Place::Seated) {
+                    income += self.price + if g.priority { (self.price + 1) / 2 } else { 0 };
+                    self.riders += 1;
+                }
+                self.coins += income;
+                self.income += income;
+                self.mode = Boarding::Moving;
+                r.dispatch();
+                if self.loose.is_some() {
+                    r.fault = 4.5;
+                    self.rep = (self.rep - 5.).max(0.);
+                    self.penalty += 5.;
+                }
+            }
+            (Boarding::Moving, "gate_open") if r.state == State::Arrived => {
+                let base = 84.
+                    + ((1. - self.price as f32 / self.standard() as f32) * 25.).clamp(-15., 10.)
+                    - (r.stops as f32 * 6. + r.stall * 2.).min(30.);
+                self.mode = Boarding::Exit;
+                r.gate_target = 1.;
+                for g in self.people.iter_mut().filter(|g| g.place == Place::Seated) {
+                    self.satisfied += (base - (g.wait / 15.).min(12.)).clamp(10., 100.);
+                    g.place = Place::Exit;
+                    g.pos = Vec3::new(car(g.seat) - 0.3, 3.2, -0.98);
+                    g.route = vec![
+                        Vec3::new(20., 0., -3.4),
+                        Vec3::new(12.8, 3.2, -3.4),
+                        Vec3::new(g.pos.x, 3.2, -3.4),
+                    ];
+                }
+            }
+            _ => {}
+        }
+    }
+    pub fn tick(&mut self, dt: f32, r: &mut Ride) {
+        if self.phase != Phase::Open {
+            return;
+        }
+        self.elapsed += dt;
+        self.spawn += dt;
+        if self.elapsed < 315.
+            && self.people.len() < self.target
+            && self.spawn >= 288. / self.target.saturating_sub(12).max(1) as f32
+        {
+            self.spawn = 0.;
+            let n = 1 + (self.roll() * 2.) as usize;
+            self.burst(n.min(self.target - self.people.len()));
+        }
+        let mut changed = false;
+        for g in &mut self.people {
+            if g.place == Place::Waiting {
+                g.wait += dt;
+                if g.wait >= g.patience {
+                    g.place = Place::Gone;
+                    changed = true;
+                    if self.selected == Some(g.group) {
+                        self.selected = None;
+                    }
+                }
+            } else {
+                g.walk(dt);
+            }
+        }
+        if changed {
+            self.line_up();
+        }
+        if self.mode == Boarding::Boarding
+            && !self.people.iter().any(|g| g.place == Place::Boarding)
+        {
+            self.mode = Boarding::Close;
+        }
+        if self.mode == Boarding::Exit
+            && !self
+                .people
+                .iter()
+                .any(|g| g.place == Place::Exit && g.pos.z > -2.75)
+        {
+            r.state = State::Waiting;
+            self.mode = Boarding::Guide;
+            self.loose = None;
+        }
+        if self.mode == Boarding::Moving && r.fault == 0. {
+            self.loose = None;
+        }
+        for i in 0..8 {
+            let target = if matches!(
+                self.mode,
+                Boarding::Check | Boarding::Signal | Boarding::Dispatch | Boarding::Moving
+            ) {
+                if self.loose == Some(i) {
+                    0.75 / 1.05
+                } else {
+                    1.
+                }
+            } else {
+                0.
+            };
+            r.bars[i + 2] = approach(r.bars[i + 2], target, dt * 2.2);
+        }
+        if self.elapsed >= 360.
+            && self.mode == Boarding::Guide
+            && self.people.iter().all(|g| g.place == Place::Gone)
+        {
+            let sat = self.satisfied / self.riders.max(1) as f32 - self.penalty;
+            self.rep += self.people.len() as f32
+                * 0.9
+                * 0.15
+                * if sat >= 80. {
+                    1.2
+                } else if sat < 60. {
+                    0.5
+                } else {
+                    1.
+                };
+            self.phase = Phase::Summary;
+            r.gate_target = 0.;
+        }
+    }
+}
+pub fn operate(
+    mut day: ResMut<Day>,
+    mut r: ResMut<Ride>,
+    t: Res<Track>,
+    w: Res<Walker>,
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    time: Res<Time>,
+) {
+    if keys.just_pressed(KeyCode::Enter) {
+        day.enter(&mut r);
+    }
+    if keys.just_pressed(KeyCode::KeyZ) {
+        day.fare(-5);
+    }
+    if keys.just_pressed(KeyCode::KeyX) {
+        day.fare(5);
+    }
+    if day.phase != Phase::Open {
+        return;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        day.selected = None;
+    }
+    if keys.just_pressed(KeyCode::KeyE) {
+        if day.mode == Boarding::Guide {
+            day.selected = day.aim(&w);
+        } else if let Some(i) = day.bar_aim(&w) {
+            if r.bars[i + 2] >= 0.7 {
+                day.inspect(i);
+            }
+        }
+    }
+    if buttons.just_pressed(MouseButton::Left) && day.selected.is_none() {
+        day.panel(t.button(&w), &mut r);
+    }
+    day.tick(time.delta_secs(), &mut r);
+}
+
+#[derive(Component)]
+pub struct Person(usize, bool);
+pub fn show_guests(
+    mut commands: Commands,
+    day: Res<Day>,
+    r: Res<Ride>,
+    t: Res<Track>,
+    models: Res<crate::park::Guests>,
+    mut people: Query<(&Person, &mut Transform, &mut Visibility)>,
+    mut created: Local<usize>,
+) {
+    while *created < day.people.len() {
+        let i = *created;
+        for seated in [false, true] {
+            for (mesh, material) in &models.0[i % 6 * 2 + seated as usize] {
+                commands.spawn((
+                    Person(i, seated),
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Visibility::Hidden,
+                ));
+            }
+        }
+        *created += 1;
+    }
+    for (person, mut xf, mut visible) in &mut people {
+        let Some(g) = day.people.get(person.0) else {
+            *visible = Visibility::Hidden;
+            continue;
+        };
+        if g.place == Place::Gone || (g.place == Place::Seated) != person.1 {
+            *visible = Visibility::Hidden;
+            continue;
+        }
+        *visible = Visibility::Visible;
+        *xf = if person.1 {
+            let pose = t.pose(r.distance + car(g.seat));
+            pose * Transform::from_xyz(if g.seat % 2 == 0 { -0.36 } else { 0.36 }, 0.84, 0.44)
+        } else {
+            Transform::from_translation(g.pos).with_rotation(Quat::from_rotation_y(g.yaw))
+        };
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_required_and_fares_locked() {
+        let mut d = Day::default();
+        let mut r = Ride::default();
+        d.enter(&mut r);
+        assert_eq!(d.phase, Phase::Before);
+        d.fare(-100);
+        assert_eq!(d.price, 10);
+        r.done = true;
+        d.enter(&mut r);
+        d.fare(5);
+        assert_eq!(d.price, 10);
+        assert_eq!(d.waiting(), 12);
+    }
+    #[test]
+    fn signal_required_and_revenue_once() {
+        let mut d = Day::default();
+        let mut r = Ride::default();
+        r.done = true;
+        d.enter(&mut r);
+        d.selected = Some(0);
+        d.assign(0);
+        let n = d.staged();
+        assert!(n > 0);
+        d.panel("gate_open", &mut r);
+        for _ in 0..500 {
+            d.tick(0.05, &mut r);
+        }
+        assert_eq!(d.mode, Boarding::Close);
+        d.panel("gate_close", &mut r);
+        for i in 0..8 {
+            d.inspect(i);
+        }
+        d.panel("dispatch", &mut r);
+        assert_eq!(r.state, State::Waiting);
+        d.panel("signal", &mut r);
+        d.panel("dispatch", &mut r);
+        d.panel("dispatch", &mut r);
+        assert_eq!(r.state, State::Running);
+        assert_eq!(d.income, 30 * n as i32);
+        r.state = State::Arrived;
+        d.panel("gate_open", &mut r);
+        for _ in 0..20 {
+            d.tick(0.1, &mut r);
+        }
+        assert_eq!(d.mode, Boarding::Guide);
+    }
+    #[test]
+    fn close_after_last_guest_and_require_next_test() {
+        let mut d = Day::default();
+        let mut r = Ride::default();
+        r.done = true;
+        d.enter(&mut r);
+        for _ in 0..650 {
+            d.tick(1., &mut r);
+        }
+        assert_eq!(d.phase, Phase::Summary);
+        let rep = d.rep;
+        d.enter(&mut r);
+        d.enter(&mut r);
+        assert_eq!(d.number, 2);
+        assert_eq!(d.rep, rep);
+        assert!(!r.done);
+    }
+}

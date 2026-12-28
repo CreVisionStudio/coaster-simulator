@@ -1,7 +1,7 @@
 use crate::{park::Part, walk::Walker};
 use bevy::prelude::*;
 use std::fs;
-const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
+pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
 #[derive(Resource)]
 pub struct Track {
     pub length: f32,
@@ -103,6 +103,9 @@ pub struct Ride {
     pub gate_target: f32,
     pub bars: [f32; 12],
     pub motor: bool,
+    pub fault: f32,
+    pub stops: u32,
+    pub stall: f32,
     mash: f32,
     grace: f32,
 }
@@ -116,6 +119,8 @@ impl Ride {
         }
         self.state = State::Running;
         self.speed = 0.5;
+        self.stops = 0;
+        self.stall = 0.;
         self.distance = 0.;
         self.mash = 99.;
         self.stopped = false;
@@ -123,6 +128,12 @@ impl Ride {
     pub fn tick(&mut self, t: &Track, dt: f32) {
         self.gate = approach(self.gate, self.gate_target, dt * 1.4);
         if self.state != State::Running {
+            return;
+        }
+        if self.fault > 0. && self.distance > 5. {
+            self.fault = (self.fault - dt).max(0.);
+            self.speed = approach(self.speed, 0., dt * 3.5);
+            self.distance += self.speed * dt;
             return;
         }
         self.mash += dt;
@@ -163,6 +174,10 @@ impl Ride {
         };
         self.speed = approach(self.speed, target, rate * dt);
         if self.pedal && self.speed < 0.05 && target == 0. {
+            if !self.stopped {
+                self.stops += 1;
+            }
+            self.stall += dt;
             self.stopped = true;
         }
         if self.speed >= 0.3 {

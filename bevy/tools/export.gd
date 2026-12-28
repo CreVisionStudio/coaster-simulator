@@ -27,6 +27,17 @@ func bake(park, dest):
 	metadata.close()
 	file = FileAccess.open(dest + "/scene.raw",FileAccess.WRITE)
 	visit(park)
+	# Use the original rigid standing/seated rigs until skin animation is ported.
+	park.char_mode = "procedural"
+	for i in 6:
+		var guest = park._obtain_guest()
+		guest.phase = "queue"
+		guest.node.visible = true
+		for sitting in 2:
+			part = 100 + i * 2 + sitting
+			guest.stand.visible = sitting == 0
+			guest.sit.visible = sitting == 1
+			visit(guest.node)
 	file.store_32(0)
 	file.close()
 	print("BAKED ", surfaces, " surfaces ", triangles, " triangles")
