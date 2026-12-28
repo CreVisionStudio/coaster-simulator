@@ -58,6 +58,7 @@ impl Walker {
     }
 }
 pub fn walk(
+    ride: Res<crate::ride::Ride>,
     mut walker: ResMut<Walker>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -73,6 +74,9 @@ pub fn walk(
     if mouse.just_pressed(MouseButton::Left) {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
+    }
+    if ride.front || ride.pedal {
+        return;
     }
     if !cursor.visible {
         walker.yaw -= motion.delta.x * 0.0024;

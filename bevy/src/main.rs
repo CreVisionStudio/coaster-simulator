@@ -1,4 +1,6 @@
+mod hud;
 mod park;
+mod ride;
 mod walk;
 use bevy::{
     core_pipeline::tonemapping::Tonemapping,
@@ -18,6 +20,8 @@ fn main() {
             ..default()
         })
         .init_resource::<walk::Walker>()
+        .init_resource::<ride::Track>()
+        .init_resource::<ride::Ride>()
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -34,8 +38,11 @@ fn main() {
                     ..default()
                 }),
         )
-        .add_systems(Startup, (park::setup, scene))
-        .add_systems(Update, walk::walk)
+        .add_systems(Startup, (park::setup, scene, hud::setup, check_view))
+        .add_systems(
+            Update,
+            (walk::walk, ride::drive, ride::animate, hud::status).chain(),
+        )
         .add_systems(Last, verify)
         .run();
 }
@@ -74,5 +81,15 @@ fn verify(mut commands: Commands, mut exit: MessageWriter<AppExit>, mut frame: L
     }
     if *frame == 12 {
         exit.write(AppExit::Success);
+    }
+}
+fn check_view(mut r: ResMut<ride::Ride>, t: Res<ride::Track>) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_RIDE").is_some() {
+        r.dispatch();
+        while r.distance < 50.0 {
+            r.motor = true;
+            r.tick(&t, 1. / 120.);
+        }
+        r.front = true;
     }
 }

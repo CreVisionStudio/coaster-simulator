@@ -1,0 +1,290 @@
+use crate::{park::Part, walk::Walker};
+use bevy::prelude::*;
+use std::fs;
+const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
+#[derive(Resource)]
+pub struct Track {
+    pub length: f32,
+    start: f32,
+    end: f32,
+    frames: Vec<(Vec3, Quat)>,
+    parts: Vec<Joint>,
+    buttons: Vec<(String, Vec3)>,
+}
+enum Joint {
+    Park,
+    Car(usize),
+    Bar(usize, Vec3),
+    Gate(f32, Vec3),
+}
+impl Default for Track {
+    fn default() -> Self {
+        let data = fs::read_to_string("data/track.txt").unwrap();
+        let mut rows = data.lines().map(|line| {
+            line.split_whitespace()
+                .map(|n| n.parse::<f32>().unwrap())
+                .collect::<Vec<_>>()
+        });
+        let header = rows.next().unwrap();
+        let frames = rows
+            .map(|r| {
+                (
+                    Vec3::new(r[0], r[1], r[2]),
+                    Quat::from_xyzw(r[3], r[4], r[5], r[6]).normalize(),
+                )
+            })
+            .collect();
+        let mut parts = vec![Joint::Park];
+        let mut buttons = vec![];
+        for line in fs::read_to_string("data/parts.txt").unwrap().lines() {
+            let row: Vec<_> = line.split_whitespace().collect();
+            let f = |i: usize| row[i].parse::<f32>().unwrap();
+            let point = |i| Vec3::new(f(i), f(i + 1), f(i + 2));
+            if row[0] == "button" {
+                buttons.push((row[1].into(), point(2)));
+                continue;
+            }
+            assert_eq!(f(1) as usize, parts.len());
+            parts.push(match row[0] {
+                "car" => Joint::Car(f(2) as usize),
+                "bar" => Joint::Bar(f(2) as usize, point(4)),
+                "gate" => Joint::Gate(f(3), point(4)),
+                _ => panic!("unknown joint"),
+            });
+        }
+        Self {
+            length: header[0],
+            start: header[1],
+            end: header[2],
+            frames,
+            parts,
+            buttons,
+        }
+    }
+}
+impl Track {
+    pub fn pose(&self, d: f32) -> Transform {
+        let n = self.frames.len();
+        let x = d.rem_euclid(self.length) * n as f32 / self.length;
+        let (p, q) = self.frames[x as usize % n];
+        let (b, r) = self.frames[(x as usize + 1) % n];
+        Transform::from_translation(p.lerp(b, x.fract())).with_rotation(q.slerp(r, x.fract()))
+    }
+    pub fn button(&self, walker: &Walker) -> &str {
+        if walker.pos.distance(Vec3::new(8.6, 3.2, 2.6)) >= 2.7 {
+            return "";
+        }
+        let eye = walker.view();
+        self.buttons
+            .iter()
+            .map(|(s, p)| (s, eye.forward().dot((*p - eye.translation).normalize())))
+            .filter(|(_, v)| *v > 0.30f32.cos())
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or("", |(s, _)| s)
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    #[default]
+    Waiting,
+    Running,
+    Arrived,
+}
+#[derive(Resource, Default)]
+pub struct Ride {
+    pub state: State,
+    pub done: bool,
+    pub front: bool,
+    pub pedal: bool,
+    pub stopped: bool,
+    pub distance: f32,
+    pub speed: f32,
+    pub gate: f32,
+    pub gate_target: f32,
+    pub bars: [f32; 12],
+    pub motor: bool,
+    mash: f32,
+    grace: f32,
+}
+pub fn approach(x: f32, target: f32, step: f32) -> f32 {
+    x + (target - x).clamp(-step, step)
+}
+impl Ride {
+    pub fn dispatch(&mut self) {
+        if self.state != State::Waiting {
+            return;
+        }
+        self.state = State::Running;
+        self.speed = 0.5;
+        self.distance = 0.;
+        self.mash = 99.;
+        self.stopped = false;
+    }
+    pub fn tick(&mut self, t: &Track, dt: f32) {
+        self.gate = approach(self.gate, self.gate_target, dt * 1.4);
+        if self.state != State::Running {
+            return;
+        }
+        self.mash += dt;
+        let d = self.distance;
+        let remaining = t.length - d;
+        let climbing = (t.start..t.end).contains(&d);
+        if climbing && !self.motor && !self.pedal {
+            self.grace = 1.2;
+            self.mash = 99.;
+            self.front = false;
+        }
+        self.pedal = climbing && !self.motor;
+        let (target, rate) = if self.pedal {
+            self.grace = (self.grace - dt).max(0.);
+            let v = if self.mash < 0.45 {
+                2.
+            } else if self.grace > 0. {
+                1.1
+            } else {
+                0.
+            };
+            (v, if v > self.speed { 2.6 } else { 7. })
+        } else if climbing {
+            (2.5, 2.2)
+        } else if d < t.start {
+            (3.2, 1.5)
+        } else {
+            let height = t.pose(d).translation.y;
+            let v = (2. * 9.8 * 0.55 * (9.8 - height) + 9.).max(9.).sqrt();
+            (
+                if remaining < 16. {
+                    v.min((remaining * 0.3).max(0.9))
+                } else {
+                    v
+                },
+                4.5,
+            )
+        };
+        self.speed = approach(self.speed, target, rate * dt);
+        if self.pedal && self.speed < 0.05 && target == 0. {
+            self.stopped = true;
+        }
+        if self.speed >= 0.3 {
+            self.stopped = false;
+        }
+        self.distance += self.speed * dt;
+        if remaining < 0.25 {
+            self.distance = 0.;
+            self.speed = 0.;
+            self.state = State::Arrived;
+            self.front = false;
+        }
+    }
+}
+pub fn drive(
+    t: Res<Track>,
+    mut ride: ResMut<Ride>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    time: Res<Time>,
+    mut walker: ResMut<Walker>,
+    mut cam: Single<&mut Transform, With<Camera3d>>,
+) {
+    let action = if mouse.just_pressed(MouseButton::Left) {
+        t.button(&walker)
+    } else {
+        ""
+    };
+    if !ride.done && (keys.just_pressed(KeyCode::KeyT) || action == "dispatch") {
+        ride.dispatch();
+    }
+    if ride.state == State::Arrived && !ride.done && action == "gate_open" {
+        ride.state = State::Waiting;
+        ride.done = true;
+    }
+    if keys.just_pressed(KeyCode::KeyC) && ride.state == State::Running && !ride.pedal {
+        ride.front = !ride.front;
+    }
+    if keys.just_pressed(KeyCode::Space) {
+        ride.mash = 0.;
+    }
+    let was = ride.pedal;
+    let dt = time.delta_secs();
+    let steps = (dt * 120.).ceil().max(1.) as u32;
+    for _ in 0..steps {
+        ride.tick(&t, dt / steps as f32);
+    }
+    if was && !ride.pedal {
+        walker.pos = Vec3::new(8.6, 3.2, 4.3);
+        walker.yaw = 0.;
+        walker.pitch = -0.1;
+        **cam = walker.view();
+    }
+    if ride.pedal {
+        **cam = Transform::from_xyz(7.4, 4.85, 5.6).looking_at(Vec3::new(11.6, 4., -1.5), Vec3::Y);
+    } else if ride.front {
+        let p = t.pose(ride.distance + 4.05);
+        let next = t.pose(ride.distance + 13.05);
+        **cam = Transform::from_translation(p.translation + p.up() * 1.28)
+            .looking_at(next.translation + next.up() * 0.55, p.up());
+    }
+}
+fn pivot(p: Vec3, q: Quat) -> Transform {
+    Transform::from_translation(p - q * p).with_rotation(q)
+}
+pub fn animate(t: Res<Track>, r: Res<Ride>, mut parts: Query<(&Part, &mut Transform)>) {
+    if !r.is_changed() {
+        return;
+    }
+    let cars = OFFSETS.map(|offset| {
+        let a = t.pose(offset);
+        let b = t.pose(offset + r.distance);
+        let rot = b.rotation * a.rotation.inverse();
+        Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
+    });
+    for (id, mut xf) in &mut parts {
+        match t.parts[id.0] {
+            Joint::Park => continue,
+            Joint::Car(i) => *xf = cars[i],
+            Joint::Bar(i, p) => {
+                *xf = cars[i / 2] * pivot(p, Quat::from_rotation_z(1.05 * r.bars[i]))
+            }
+            Joint::Gate(sign, p) => {
+                *xf = pivot(
+                    p,
+                    Quat::from_rotation_y(sign * r.gate * r.gate * (3. - 2. * r.gate) * 1.78),
+                )
+            }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn train_stops_until_pedalled_and_returns() {
+        let t = Track::default();
+        let mut r = Ride::default();
+        r.dispatch();
+        for _ in 0..1800 {
+            r.tick(&t, 1. / 120.)
+        }
+        assert!(r.pedal && r.stopped);
+        let at = r.distance;
+        for _ in 0..120 {
+            r.tick(&t, 1. / 120.)
+        }
+        assert_eq!(at, r.distance);
+        for i in 0..7200 {
+            if i % 36 == 0 {
+                r.mash = 0.;
+            }
+            r.tick(&t, 1. / 120.)
+        }
+        assert_eq!(r.state, State::Arrived);
+        assert_eq!(r.distance, 0.);
+        assert!(!r.done);
+    }
+    #[test]
+    fn seam_and_car_spacing() {
+        let t = Track::default();
+        assert_eq!(t.pose(0.), t.pose(t.length));
+        assert!((t.pose(-3.6).translation.x + 3.6).abs() < 0.005);
+    }
+}

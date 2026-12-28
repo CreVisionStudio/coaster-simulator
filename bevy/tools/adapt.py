@@ -15,3 +15,15 @@ source = source.replace('img.clear_mipmaps()', '''img.clear_mipmaps()
 		var ratio := 512.0 / maxi(img.get_width(),img.get_height())
 		img.resize(maxi(1,int(img.get_width()*ratio)),maxi(1,int(img.get_height()*ratio)),Image.INTERPOLATE_LANCZOS)''')
 Path(sys.argv[1], 'capture.gd').write_text(source)
+
+# Rebuild the lintel around the actual descending track (z near -19).
+# Only the disposable export copy is edited. Keep the originals and ride poses.
+path = Path(sys.argv[1], 'main.gd')
+original = Path('../main.gd').read_text()
+start = original.index('# broken stone arch over the drop')
+end = original.index('# crumbling perimeter walls', start)
+arch = original[start:end].replace('[-19.0, -24.0]', '[-16.5, -21.5]')
+arch = arch.replace('2.6, az', '4.1, az').replace('1.35, 5.2, 1.35', '1.35, 8.2, 1.35')
+arch = arch.replace('5.35, az', '8.35, az').replace('5.6, az', '8.6, az')
+arch = arch.replace('5.95, -21.5', '8.95, -19.0')
+path.write_text(original[:start] + arch + original[end:])
