@@ -47,6 +47,10 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(default)]
+    pub unlocked: i32,
+    #[serde(default)]
+    pub coaster_rep: f32,
     pub levels: [usize; 7],
     pub staff: Vec<Employee>,
     pub seen: u32,
@@ -191,7 +195,7 @@ impl Day {
                 -6.
             }
         };
-        self.rep = (self.rep + gain).max(0.);
+        self.add_rep(gain, false);
         self.office.complaint = 0.;
     }
     pub fn manage(&mut self, r: &mut Ride, dt: f32) {
@@ -211,7 +215,7 @@ impl Day {
                     && self.office.power(3) > 0.
                     && self.roll() < (0.30 + 0.2 * self.office.power(3)).min(0.95)
                 {
-                    self.rep += 2.;
+                    self.add_rep(2., false);
                 } else {
                     self.office.complaint = if self.office.seen <= 3 { 90. } else { 45. };
                 }
@@ -281,6 +285,7 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || !(0..=10).contains(&self.office.unlocked)
             || self.day == 0
             || self.office.item >= ITEMS.len()
             || self.office.levels.iter().any(|&n| n > 3)
@@ -299,6 +304,7 @@ impl Save {
         d.price = self.ticket_price;
         d.priority = self.priority_enabled;
         d.office = self.office;
+        d.office.unlocked = d.level();
         d.next_weather();
         Ok(d)
     }
@@ -394,4 +400,17 @@ mod tests {
         assert_eq!(d.coins, 740);
         assert_eq!(d.rep, 5.);
     }
+}
+
+#[test]
+fn unlocked_level_survives_loss_and_save() {
+    let mut d = Day::default();
+    d.add_rep(220., true);
+    d.add_rep(-6., false);
+    d.add_rep(-5., true);
+    let next = Save::from_day(&d).restore().unwrap();
+    assert_eq!(next.rep, 209.);
+    assert_eq!(next.office.coaster_rep, 215.);
+    assert_eq!(next.level(), 3);
+    assert_eq!(next.standard(), 50);
 }

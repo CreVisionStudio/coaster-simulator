@@ -120,10 +120,20 @@ impl Default for Day {
 }
 impl Day {
     pub fn level(&self) -> i32 {
-        [0., 80., 220., 420., 700., 1100., 1650., 2300., 3100., 4000.]
-            .iter()
-            .filter(|&&n| self.rep >= n)
-            .count() as i32
+        self.office.unlocked.max(
+            [0., 80., 220., 420., 700., 1100., 1650., 2300., 3100., 4000.]
+                .iter()
+                .filter(|&&n| self.rep >= n)
+                .count() as i32,
+        )
+    }
+    pub fn add_rep(&mut self, gain: f32, ride: bool) {
+        self.office.unlocked = self.level();
+        self.rep = (self.rep + gain).max(0.);
+        if ride {
+            self.office.coaster_rep = (self.office.coaster_rep + gain).max(0.)
+        }
+        self.office.unlocked = self.level();
     }
     pub fn standard(&self) -> i32 {
         20 + 10 * self.level()
@@ -391,7 +401,7 @@ impl Day {
                 r.dispatch();
                 if self.loose.is_some() {
                     r.fault = 4.5;
-                    self.rep = (self.rep - 5.).max(0.);
+                    self.add_rep(-5., true);
                     self.penalty += 5.;
                 }
             }
@@ -492,7 +502,7 @@ impl Day {
             && self.people.iter().all(|g| g.place == Place::Gone)
         {
             let sat = self.satisfied / self.riders.max(1) as f32 - self.penalty;
-            self.rep += self.people.len() as f32
+            let gain = self.people.len() as f32
                 * 0.9
                 * 0.15
                 * if sat >= 80. {
@@ -502,6 +512,7 @@ impl Day {
                 } else {
                     1.
                 };
+            self.add_rep(gain, true);
             self.phase = Phase::Summary;
             self.office.complaint = 0.;
             self.coins -= self.office.wages();

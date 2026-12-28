@@ -13,6 +13,24 @@ pub struct Face(Handle<Font>);
 pub struct Status;
 pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     let font = fonts.add(Font::from_bytes(std::fs::read("data/font.otf").unwrap()));
+    commands.spawn((
+        Info,
+        Text::new(""),
+        TextFont {
+            font: font.clone().into(),
+            font_size: FontSize::Px(18.),
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(18),
+            top: px(68),
+            padding: UiRect::all(px(18)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.88)),
+        Visibility::Hidden,
+    ));
     commands.insert_resource(Face(font.clone()));
     for (text, top) in [("", 12.), ("+", 344.)] {
         let mut node = commands.spawn(Node {
@@ -107,7 +125,7 @@ pub fn status(
     } else if d.phase != Phase::Before {
         hint.clear();
     }
-    let minutes = 540 + (crate::light::fraction(&d) * 480.) as usize;
+    let minutes = clock(&d);
     let (month, date) = crate::light::date(d.number);
     let value = format!(
         "{month}月{date}日 {}　{}日目　{:02}:{:02}　{} コイン　評判 Lv{}　｜　{}　{}",
@@ -432,4 +450,78 @@ pub fn menu(
                 });
             }
         });
+}
+
+#[derive(Component)]
+pub struct Info;
+
+fn clock(d: &Day) -> usize {
+    if d.phase == Phase::Before {
+        510
+    } else {
+        540 + (crate::light::fraction(d) * 480.) as usize
+    }
+}
+pub fn info(
+    d: Res<Day>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut ui: Single<(&mut Text, &mut Visibility), With<Info>>,
+    mut open: Local<bool>,
+) {
+    if keys.just_pressed(KeyCode::Tab)
+        || keys.just_pressed(KeyCode::KeyI)
+        || (ui.0.0.is_empty()
+            && std::env::var_os("COASTER_SHOT").is_some()
+            && std::env::var_os("CHECK_INFO").is_some())
+    {
+        *open = !*open;
+        *ui.1 = if *open {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
+    if !*open {
+        return;
+    }
+    let (m, date) = crate::light::date(d.number);
+    let season = match m {
+        3..=5 => "春",
+        6..=8 => "夏",
+        9..=11 => "秋",
+        _ => "冬",
+    };
+    let weather = ["晴れ", "曇り", "雨"][d.office.weather];
+    let mins = clock(&d);
+    let phase = match d.phase {
+        Phase::Before => "開園前",
+        Phase::Open if d.elapsed >= 360. => "閉園間近",
+        Phase::Open => "営業中",
+        Phase::Summary => "閉園",
+        Phase::Management => "管理",
+    };
+    let ratio = d.price as f32 / d.standard() as f32;
+    let price = if ratio < 0.85 {
+        "安め"
+    } else if ratio > 1.15 {
+        "高め"
+    } else {
+        "標準"
+    };
+    let value = format!(
+        "{}日目　{m}月{date}日　{:02}:{:02}　{phase}\nコイン {}　評判 Lv{}（{} pt）\n{weather}（{season}）　スタッフ {}人\n遺跡探検トロッコ　料金 {}（{price}）\n待ち {}人　台の評判 {} pt\n\nTab / I で閉じる。園内は歩いて回れます",
+        d.number,
+        mins / 60,
+        mins % 60,
+        d.coins,
+        d.level(),
+        d.rep as i32,
+        d.office.staff.len(),
+        d.price,
+        d.waiting(),
+        d.office.coaster_rep as i32
+    );
+    if ui.0.0 != value {
+        ui.0.0 = value
+    }
 }

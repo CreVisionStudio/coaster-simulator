@@ -55,6 +55,7 @@ fn main() {
                 ride::animate,
                 day::show_guests,
                 hud::status,
+                hud::info,
                 hud::menu,
                 office::save,
             )
