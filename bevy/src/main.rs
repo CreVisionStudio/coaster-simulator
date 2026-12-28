@@ -3,6 +3,7 @@ mod day;
 mod decor;
 mod editor;
 mod elements;
+mod guide;
 mod hud;
 mod land;
 mod lane;
@@ -85,7 +86,7 @@ fn main() {
                 ride::animate,
                 day::show_guests,
                 hud::status,
-                hud::info,
+                (hud::info, guide::update).chain(),
                 hud::menu,
                 office::save,
             )

@@ -1,0 +1,196 @@
+//! First-day guide. The furthest reached step survives later dispatch cycles.
+use crate::{
+    day::{Boarding, Day, Phase},
+    hud::{Action, Info},
+    ride::{OFFSETS, Ride, State},
+};
+use bevy::prelude::*;
+
+fn step(d: &Day, r: &Ride) -> usize {
+    match d.phase {
+        Phase::Before => usize::from(r.done),
+        Phase::Summary | Phase::Management => 9,
+        Phase::Open => match d.mode {
+            Boarding::Guide => 2,
+            Boarding::Boarding => 3,
+            Boarding::Close => 4,
+            Boarding::Check => 5,
+            Boarding::Signal | Boarding::Dispatch => 6,
+            Boarding::Moving if r.state != State::Arrived => 7,
+            _ => 8,
+        },
+    }
+}
+fn body(i: usize, d: &Day, r: &Ride) -> String {
+    match i{
+ 0 if r.state==State::Arrived=>"操作盤でゲートを開けて、テスト走行を完了します。",
+ 0 if r.state==State::Running=>"坂では Space を連打して巻き上げます。到着後は操作盤でゲートを開けます。",
+ 0=>"まず T でテスト走行。坂では Space を連打してペダルをこぎます。WASD で移動できます。",
+ 1=>"Z / X で料金を変更し、Enter で開園します。Tab で園内のデータを確認できます。",
+ 2=>"待ち列のグループに照準を合わせて E で号車を選びます。案内後、操作盤でゲートを開けます。",
+ 3=>"乗車中です。全員が座って安全バーを下げるまで待ちます。",
+ 4=>"全員乗車しました。操作盤でゲートを閉めます。",
+ 5=>return format!("列車の横で各席に近づき E で安全バーを確認。ロックされていない席ではもう一度 E。　{} / {}",d.checked[..d.capacity()].iter().filter(|v|**v).count(),d.capacity()),
+ 6 if d.loose.is_some()=>"ロックされていない席があります。E でもう一度確認してください。",
+ 6 if d.mode==Boarding::Dispatch=>"シグナル完了。操作盤の発車ボタンを押します。",
+ 6=>"操作盤でシグナルを出してから発車します。",
+ 7 if r.pedal=>"坂では Space を連打してペダルをこぎ、上まで巻き上げます。",
+ 7=>"発車しました。坂では Space を連打します。C で先頭車両の視点に変更できます。",
+ 8 if d.mode==Boarding::Moving&&r.state==State::Arrived=>"到着しました。操作盤でゲートを開けて降車を案内します。",
+ 8 if d.mode==Boarding::Exit=>"降車中です。出口ショップのグッズと写真が売上になります。",
+ 8=>"1回の運行が完了しました。閉園まで同じ流れで運行しましょう。",
+ _ if d.phase==Phase::Summary=>"閉園しました。売上や評判を確認し、Enter で管理画面へ進みます。",
+ _=>"料金・強化・スタッフ・装飾を管理できます。Enter で次の日へ進みます。",
+ }.into()
+}
+fn target(i: usize, d: &Day, r: &Ride) -> Option<Vec3> {
+    let panel = Vec3::new(8.6, 4.35, 2.6);
+    Some(match i {
+        0 | 2 | 4 | 6 => panel,
+        3 => Vec3::new(0., 4.4, 1.2),
+        5 => {
+            let seat = d.checked[..d.capacity()].iter().position(|v| !*v)?;
+            Vec3::new(
+                OFFSETS[d.bar_index(seat) / 2] - 0.36 + 0.72 * (seat % 2) as f32,
+                4.25,
+                0.,
+            )
+        }
+        7 if r.pedal => Vec3::new(10.95, 4.1, 2.6),
+        7 => Vec3::new(6., 4.4, 0.),
+        8 if d.mode == Boarding::Exit => Vec3::new(0., 4.4, -2.6),
+        8 => panel,
+        _ => return None,
+    })
+}
+#[derive(Component)]
+pub struct Card;
+#[derive(Component)]
+pub struct Pointer;
+pub fn setup(cmd: &mut Commands, font: &Handle<Font>) {
+    let label = |size| TextFont {
+        font: font.clone().into(),
+        font_size: FontSize::Px(size),
+        ..default()
+    };
+    cmd.spawn((
+        Card,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(20),
+            bottom: px(24),
+            width: px(408),
+            padding: UiRect::all(px(16)),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(10),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.09, 0.06, 0.03, 0.92)),
+        Visibility::Hidden,
+    ))
+    .with_children(|p| {
+        p.spawn((Text::new(""), label(17.)));
+        p.spawn((
+            Action::Skip,
+            bevy::ui::DeprecatedInteraction::None,
+            Node {
+                padding: UiRect::all(px(7)),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.45, 0.32, 0.18)),
+        ))
+        .with_children(|b| {
+            b.spawn((Text::new(""), label(16.)));
+        });
+    });
+    cmd.spawn((
+        Pointer,
+        Text::new("●"),
+        label(24.),
+        TextColor(Color::srgb(1., 0.84, 0.18)),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        Visibility::Hidden,
+    ));
+}
+pub fn update(
+    mut d: ResMut<Day>,
+    r: Res<Ride>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut progress: Local<usize>,
+    mut card: Single<(&mut Visibility, &Children), (With<Card>, Without<Pointer>, Without<Info>)>,
+    mut pointer: Single<(&mut Visibility, &mut Node), (With<Pointer>, Without<Info>)>,
+    info: Single<&Visibility, With<Info>>,
+    cam: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    children: Query<&Children>,
+    mut text: Query<&mut Text>,
+) {
+    *pointer.0 = Visibility::Hidden;
+    if d.number == 1 && keys.just_pressed(KeyCode::KeyY) {
+        d.office.tutorial_done = true
+    }
+    if d.number != 1
+        || d.office.tutorial_done
+        || d.editor.is_some()
+        || d.office.page != 0
+        || **info == Visibility::Visible
+    {
+        *card.0 = Visibility::Hidden;
+        return;
+    }
+    *progress = (*progress).max(step(&d, &r));
+    let i = *progress;
+    *card.0 = Visibility::Visible;
+    let message = format!("チュートリアル　{} / 10\n{}", i + 1, body(i, &d, &r));
+    let skip = if i == 9 {
+        "完了　Y"
+    } else {
+        "スキップ　Y"
+    };
+    for (e, s) in [
+        (card.1[0], message.as_str()),
+        (children.get(card.1[1]).unwrap()[0], skip),
+    ] {
+        let mut line = text.get_mut(e).unwrap();
+        if line.0 != s {
+            line.0 = s.to_owned()
+        }
+    }
+    if let Some(p) = target(i, &d, &r)
+        && let Ok(pos) = cam.0.world_to_viewport(cam.1, p)
+    {
+        pointer.1.left = px(pos.x - 12.);
+        pointer.1.top = px(pos.y - 26.);
+        *pointer.0 = Visibility::Visible;
+    }
+}
+#[test]
+fn guide_follows_run() {
+    let mut d = Day::default();
+    let mut r = Ride::default();
+    assert_eq!(step(&d, &r), 0);
+    r.done = true;
+    assert_eq!(step(&d, &r), 1);
+    d.phase = Phase::Open;
+    for (i, m) in [
+        Boarding::Guide,
+        Boarding::Boarding,
+        Boarding::Close,
+        Boarding::Check,
+        Boarding::Signal,
+        Boarding::Moving,
+        Boarding::Exit,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        d.mode = m;
+        assert_eq!(step(&d, &r), 2 + i);
+        assert!(target(2 + i, &d, &r).is_some());
+    }
+    d.phase = Phase::Summary;
+    assert_eq!(step(&d, &r), 9);
+}

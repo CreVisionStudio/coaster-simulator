@@ -13,6 +13,7 @@ pub struct Face(pub Handle<Font>);
 pub struct Status;
 pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     let font = fonts.add(Font::from_bytes(std::fs::read("data/font.otf").unwrap()));
+    crate::guide::setup(&mut commands, &font);
     commands.spawn((
         Info,
         Text::new(""),
@@ -148,6 +149,7 @@ pub fn status(
 pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
+    Skip,
     Decor(crate::decor::Op),
     Brush(usize),
     Radius(i32),
@@ -193,6 +195,7 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Skip => d.office.tutorial_done = true,
             Action::Decor(op) => d.decor_op(op),
             Action::Brush(i) => d.office.tools.tool = i,
             Action::Radius(i) => d.office.tools.radius = (d.office.tools.radius + i).clamp(2, 9),

@@ -56,6 +56,8 @@ impl Employee {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
     #[serde(default)]
+    pub tutorial_done: bool,
+    #[serde(default)]
     pub decor: crate::decor::Decor,
     #[serde(skip)]
     pub palette: crate::decor::Palette,
