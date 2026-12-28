@@ -30,6 +30,17 @@ fn protected(p: Vec2, t: &Track, b: Option<&Track>) -> bool {
         || b.is_some_and(|b| path(p.x - OFFSET.x) || near(b, p - OFFSET.xz(), 3.4))
 }
 impl Land {
+    pub fn height(&self, p: Vec2) -> f32 {
+        if self.0.is_empty() {
+            return 0.;
+        }
+        let v = ((p - point(0)) / 2.).clamp(Vec2::ZERO, Vec2::new(52., 35.));
+        let x = (v.x as usize).min(51);
+        let z = (v.y as usize).min(34);
+        let i = z * W + x;
+        let row = |j: usize| self.0[j].0.lerp(self.0[j + 1].0, v.x - x as f32);
+        row(i).lerp(row(i + W), v.y - z as f32)
+    }
     pub fn valid(&self) -> bool {
         self.0.is_empty()
             || self.0.len() == N && self.0.iter().all(|(h, _)| (-1.6..=4.5).contains(h))
@@ -167,6 +178,11 @@ pub fn update(
         d.office.page = 0
     }
     if d.office.page >= 10 {
+        if keys.just_pressed(KeyR) {
+            d.office.palette.rotate();
+        }
+        d.office.palette.hover = None;
+        let page = d.office.page;
         last.0 = true;
         let a = &mut d.office.tools;
         let axis = |p, n| keys.pressed(p) as i32 as f32 - keys.pressed(n) as i32 as f32;
@@ -198,18 +214,31 @@ pub fn update(
         *camera.1 = Transform::from_translation(a.focus + rot * Vec3::new(0., 1., 0.62) * a.height)
             .looking_at(a.focus, Vec3::Y);
         if let Some(pos) = pos
-            && mouse.just_pressed(MouseButton::Left)
             && let Ok(ray) = camera
                 .0
                 .viewport_to_world(&GlobalTransform::from(*camera.1), pos)
             && ray.direction.y < -0.02
         {
-            let p = (ray.get_point(-ray.origin.y / ray.direction.y).xz() * 2.).round() / 2.;
+            let raw = ray.get_point(-ray.origin.y / ray.direction.y).xz();
             let (tool, r) = (a.tool, a.radius);
-            d.office.tools.blocked =
-                !d.office
-                    .land
-                    .apply(p, tool, r as f32, &t, site.track.as_ref());
+            let p = if page == 10 || d.office.palette.snap {
+                (raw * 2.).round() / 2.
+            } else {
+                raw
+            };
+            let right = mouse.just_pressed(MouseButton::Right);
+            let left = mouse.just_pressed(MouseButton::Left);
+            if page == 11 {
+                d.preview_decor(p, &t, site.track.as_ref());
+            }
+            if right || page == 11 && left {
+                d.decorate(p, right, &t, site.track.as_ref());
+            } else if page == 10 && left {
+                d.office.tools.blocked =
+                    !d.office
+                        .land
+                        .apply(p, tool, r as f32, &t, site.track.as_ref());
+            }
         }
     } else if last.0 {
         *camera.1 = walker.view();

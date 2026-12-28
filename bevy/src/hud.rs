@@ -148,6 +148,7 @@ pub fn status(
 pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
+    Decor(crate::decor::Op),
     Brush(usize),
     Radius(i32),
     TempleFare(i32),
@@ -192,6 +193,7 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Decor(op) => d.decor_op(op),
             Action::Brush(i) => d.office.tools.tool = i,
             Action::Radius(i) => d.office.tools.radius = (d.office.tools.radius + i).clamp(2, 9),
             Action::TempleFare(v) => {
@@ -325,6 +327,7 @@ pub fn menu(
                 use crate::office::{ITEMS, LABELS, POSTS};
                 match d.office.page {
                     10 => d.office.tools.rows(&mut rows),
+                    11..=15 => d.decor_rows(&mut rows),
                     0 => {
                         fare();
                         rows.insert(0, ("閉園後　管理".into(), None));
@@ -336,6 +339,7 @@ pub fn menu(
                         {
                             rows.push((label.to_string(), Some(Action::Page(i + 1))));
                         }
+                        rows.push(("装飾".into(), Some(Action::Page(11))));
                         rows.push(("地形編集".into(), Some(Action::Page(10))));
                         rows.push(("コースター".into(), Some(Action::Page(6))));
                         if d.office.temple.is_some() {
@@ -544,11 +548,14 @@ pub fn menu(
             _ => {}
         }
     }
-    let key = rows
+    let mut key = rows
         .iter()
         .map(|(s, _)| s.as_str())
         .collect::<Vec<_>>()
         .join("|");
+    if d.office.page == 10 {
+        key.push_str(&d.office.tools.tool.to_string());
+    }
     if *previous == key {
         return;
     }

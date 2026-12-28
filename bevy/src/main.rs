@@ -1,5 +1,6 @@
 mod course;
 mod day;
+mod decor;
 mod editor;
 mod elements;
 mod hud;
@@ -71,7 +72,7 @@ fn main() {
                 walk::walk,
                 ride::drive,
                 editor::update,
-                land::update,
+                (land::update, decor::render).chain(),
                 park::change_track,
                 temple::rebuild,
                 temple::operate,
@@ -146,6 +147,9 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_DECOR").is_some() {
+        decor::check(&mut day, &t);
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_LAND").is_some() {
         day.phase = day::Phase::Management;
         day.office.page = 10;

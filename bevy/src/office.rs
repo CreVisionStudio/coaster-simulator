@@ -56,6 +56,10 @@ impl Employee {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
     #[serde(default)]
+    pub decor: crate::decor::Decor,
+    #[serde(skip)]
+    pub palette: crate::decor::Palette,
+    #[serde(default)]
     pub land: crate::land::Land,
     #[serde(skip)]
     pub tools: crate::land::Tools,
@@ -340,6 +344,7 @@ impl Save {
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
             || !self.office.land.valid()
+            || !self.office.decor.valid()
             || self.office.temple_prefab > 5
             || (self.office.temple_prefab != 0
                 && (self.office.temple.is_none()
@@ -515,6 +520,7 @@ impl Day {
         self.coins -= self.quote(level);
         self.office.prefab = level;
         self.office.custom = None;
+        self.office.decor.themes[0] = 0;
         self.office.basis = 0;
     }
 }
@@ -602,6 +608,7 @@ impl Day {
             self.coins += self.office.temple_cost / 2;
             self.office.temple_prefab = 0;
             self.office.temple_cost = 0;
+            self.office.decor.clear_second();
             self.office.temple_basis = 0;
             self.office.page = 6;
             self.annex = None;
@@ -656,6 +663,7 @@ impl Day {
         self.office.temple_cost = COURSE_COST[level] * 17;
         self.office.temple_basis = 0;
         self.office.temple = Some(crate::course::Plan::preset(level));
+        self.office.decor.themes[1] = 0;
         self.temple_ready = false;
     }
 }

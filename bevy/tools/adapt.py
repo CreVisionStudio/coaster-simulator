@@ -55,3 +55,16 @@ text = path.read_text()
 a = text.index('\t_build_track_mesh_into(c2_root')
 b = text.index('\n', text.index('off, 1)', a))
 path.write_text(text[:a] + text[b:])
+
+# Separate the configurable paint from fixed materials in the white variant.
+text = path.read_text().replace('return _paint_mat(DECOR_COLORS[color_idx])', '''var paint := _paint_mat(Color.WHITE).duplicate()
+		paint.set_meta("custom_paint", true)
+		return paint''')
+text = text.replace('match id:\n\t\t"statue":\n\t\t\t_statue', '''if color_idx >= 0:
+		cloth_accent = accent
+	match id:
+		"statue":
+			_statue''')
+path.write_text(text)
+capture = path.parent / 'capture.gd'
+capture.write_text(capture.read_text().replace('file.store_32(part)', 'file.store_32(part + 1 if mat and mat.has_meta("custom_paint") else part)'))

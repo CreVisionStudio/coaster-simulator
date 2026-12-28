@@ -455,6 +455,7 @@ impl Day {
         self.sell(second);
         let wait = (1. - 0.12 * self.office.power(2)).max(0.3);
         let base = 82.
+            + self.office.decor.bonus(usize::from(self.sub))
             + [2., 0., -4.][self.office.weather]
             + 2. * self.office.power(4)
             + 2. * self.office.levels[4] as f32

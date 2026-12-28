@@ -25,7 +25,7 @@ pub fn initial_price() -> i32 {
 pub fn rebuild(
     d: Res<Day>,
     mut site: ResMut<Temple>,
-    mut last: Local<(usize, Option<Plan>)>,
+    mut last: Local<(usize, Option<Plan>, usize)>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -44,13 +44,14 @@ pub fn rebuild(
     } else {
         d.office.temple_prefab
     };
-    if last.0 == level && last.1.as_ref() == design {
+    let theme = d.office.decor.themes[1];
+    if last.2 == theme && last.0 == level && last.1.as_ref() == design {
         return;
     }
     for e in &rails {
         commands.entity(e).despawn();
     }
-    *last = (level, design.cloned());
+    *last = (level, design.cloned(), theme);
     let Some(plan) = design else {
         for e in &station {
             commands.entity(e).despawn();
@@ -89,7 +90,7 @@ pub fn rebuild(
     commands.spawn((
         TempleRails,
         Transform::from_translation(OFFSET),
-        Mesh3d(meshes.add(crate::course::mesh(track, plan.steel))),
+        Mesh3d(meshes.add(crate::course::mesh(track, plan.steel, theme))),
         MeshMaterial3d(materials.add(StandardMaterial {
             metallic: if plan.steel { 0.55 } else { 0.15 },
             perceptual_roughness: 0.48,

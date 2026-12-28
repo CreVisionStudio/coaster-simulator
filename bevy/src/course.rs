@@ -227,8 +227,17 @@ impl Beams {
         }
     }
 }
-pub fn mesh(track: &crate::ride::Track, steel: bool) -> Mesh {
+pub fn mesh(track: &crate::ride::Track, steel: bool, theme: usize) -> Mesh {
     let mut m = Beams::default();
+    let paint = |i: usize| {
+        let [r, g, b] = crate::decor::PAINT[i];
+        Color::srgb(r, g, b).to_linear().to_f32_array()
+    };
+    let rail = if theme == 0 {
+        [0.56, 0.55, 0.49, 1.]
+    } else {
+        paint([0, 4, 5, 4, 0, 7, 9][theme])
+    };
     let tie = if steel {
         [0.07, 0.22, 0.29, 1.]
     } else {
@@ -275,12 +284,7 @@ pub fn mesh(track: &crate::ride::Track, steel: bool) -> Mesh {
         }
         for x in [-0.53, 0.53] {
             let p = Vec3::new(x, 0.105, 0.);
-            m.beam(
-                a.transform_point(p),
-                b.transform_point(p),
-                0.061,
-                [0.56, 0.55, 0.49, 1.],
-            );
+            m.beam(a.transform_point(p), b.transform_point(p), 0.061, rail);
         }
         if i % 3 == 0 {
             m.beam(
@@ -293,7 +297,16 @@ pub fn mesh(track: &crate::ride::Track, steel: bool) -> Mesh {
         if i % 12 == 0 && (a.translation.z.abs() > 1. || a.translation.x.abs() > 13.) {
             for x in [-0.5, 0.5] {
                 let p = a.translation + a.right() * x;
-                m.beam(p, p.with_y(0.), 0.11, tie)
+                m.beam(
+                    p,
+                    p.with_y(0.),
+                    0.11,
+                    if theme == 0 {
+                        tie
+                    } else {
+                        paint([0, 9, 9, 10, 10, 8, 9][theme])
+                    },
+                )
             }
         }
     }

@@ -108,9 +108,10 @@ pub fn change_track(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut current: Local<Option<(usize, Option<crate::course::Plan>)>>,
+    mut current: Local<Option<(usize, usize, Option<crate::course::Plan>)>>,
 ) {
     let level = day.office.prefab;
+    let theme = day.office.decor.themes[0];
     let design = day
         .editor
         .as_ref()
@@ -119,14 +120,14 @@ pub fn change_track(
         .or(day.office.custom.as_ref());
     if current
         .as_ref()
-        .is_some_and(|(l, p)| *l == level && p.as_ref() == design)
+        .is_some_and(|(l, k, p)| *k == theme && *l == level && p.as_ref() == design)
     {
         return;
     }
     if let Some(plan) = design {
         track.level = level;
         track.install(plan.bake());
-        let rail = meshes.add(crate::course::mesh(&track, plan.steel));
+        let rail = meshes.add(crate::course::mesh(&track, plan.steel, theme));
         commands.spawn((
             Rails,
             Mesh3d(rail),
@@ -153,9 +154,10 @@ pub fn change_track(
     for e in &rails {
         commands.entity(e).despawn();
     }
-    *current = Some((level, design.cloned()));
+    *current = Some((level, theme, design.cloned()));
 }
 pub enum Layer {
+    Decor,
     Park,
     Primary,
     Station,
@@ -176,6 +178,7 @@ pub fn load(
     let mut cache = HashMap::new();
     let mut count = 0;
     let mut guests = Guests(vec![vec![]; 12]);
+    let mut library = crate::decor::Library::default();
     loop {
         match src.int() {
             0 => break,
@@ -199,6 +202,11 @@ pub fn load(
                         ..default()
                     })
                 });
+                if matches!(layer, Layer::Decor) {
+                    library.0[part].push((meshes.add(src.mesh()), mat.clone()));
+                    count += 1;
+                    continue;
+                }
                 if part >= 100 {
                     guests.0[part - 100].push((meshes.add(src.mesh()), mat.clone()));
                     continue;
@@ -206,12 +214,17 @@ pub fn load(
                 let mut entity =
                     commands.spawn((Mesh3d(meshes.add(src.mesh())), MeshMaterial3d(mat.clone())));
                 if matches!(layer, Layer::Station) {
-                    entity.insert(crate::temple::Station(part));
+                    entity.insert(crate::temple::Station(if part == 91 { 0 } else { part }));
+                    if part == 91 {
+                        entity.insert(crate::decor::Ruins(1));
+                    }
                 } else if matches!(layer, Layer::Secondary) {
                     entity.insert((
                         crate::temple::TempleRails,
                         Transform::from_translation(crate::temple::OFFSET),
                     ));
+                } else if part == 90 {
+                    entity.insert(crate::decor::Ruins(0));
                 } else if part != 0 {
                     entity.insert(Part(part));
                 }
@@ -226,6 +239,9 @@ pub fn load(
     assert!(count > 0 && src.0.is_empty());
     if matches!(layer, Layer::Park) {
         commands.insert_resource(guests);
+    }
+    if matches!(layer, Layer::Decor) {
+        commands.insert_resource(library);
     }
     println!("SURFACES {count}");
 }

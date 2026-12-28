@@ -29,6 +29,7 @@ func bake(park, dest):
 	metadata.close()
 	file = FileAccess.open(dest + "/scene.raw",FileAccess.WRITE)
 	park.track_root.visible = false
+	if park.ruins_root: groups[park.ruins_root] = 90
 	visit(park)
 	park.track_root.visible = true
 	# Use the original rigid standing/seated rigs until skin animation is ported.
@@ -53,6 +54,7 @@ func bake(park, dest):
 			park._build_track_mesh()
 		save_track(park, dest, level)
 	save_temple(park, dest)
+	save_decor(park, dest)
 	print("BAKED ", surfaces, " surfaces ", triangles, " triangles")
 
 func register(node, kind, slot, direction):
@@ -105,7 +107,30 @@ func save_temple(park, dest):
 		register(g.pivot, "gate", 0, g.sign)
 	metadata.close()
 	file = FileAccess.open(dest + "/scene6.raw", FileAccess.WRITE)
+	if park.c2_ruins_root: groups[park.c2_ruins_root] = 91
 	visit(park.c2_root)
 	for i in 4: visit(park.c2_cars[i])
 	file.store_32(0)
 	file.close()
+
+func save_decor(park, dest):
+	textures.clear()
+	groups.clear()
+	file = FileAccess.open(dest + "/scene7.raw", FileAccess.WRITE)
+	var defs = park._decor_defs()
+	for i in defs.size():
+		for variant in 2:
+			part = i * 3 + variant
+			var prop = park._build_decor_node(defs[i].id, -1 if variant == 0 else 0)
+			park.add_child(prop)
+			visit(prop)
+			prop.free()
+	for slot in 2:
+		for theme in range(1, 7):
+			part = defs.size() * 3 + slot * 6 + theme - 1
+			park.c_theme[slot] = park.THEME_DEFS[theme].id
+			park._rebuild_theme_overlay(slot)
+			visit(park.theme_roots[slot])
+	file.store_32(0)
+	file.close()
+	part = 0
