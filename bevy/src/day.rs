@@ -74,6 +74,7 @@ impl Guest {
 }
 #[derive(Resource)]
 pub struct Day {
+    pub editor: Option<crate::editor::Editor>,
     pub office: crate::office::Office,
     pub phase: Phase,
     pub mode: Boarding,
@@ -99,6 +100,7 @@ impl Default for Day {
     fn default() -> Self {
         Self {
             phase: Phase::Before,
+            editor: None,
             office: crate::office::Office {
                 prefab: 1,
                 goods: 20,
@@ -577,6 +579,9 @@ pub fn operate(
     buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
 ) {
+    if day.editor.is_some() {
+        return;
+    }
     if day.office.complaint > 0. {
         for (i, k) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3]
             .into_iter()

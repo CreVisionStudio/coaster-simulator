@@ -148,6 +148,7 @@ pub fn status(
 pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
+    Edit(crate::editor::Edit),
     Test,
     Course(usize),
     Extra,
@@ -182,6 +183,7 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::Edit(op) => d.edit(op),
             Action::Second => {
                 if d.phase == Phase::Management
                     && !d.office.second
@@ -234,7 +236,9 @@ pub fn menu(
         rows.push(("− 5".into(), Some(Action::Fare(-5))));
         rows.push(("＋ 5".into(), Some(Action::Fare(5))));
     };
-    if let Some(id) = d.selected {
+    if let Some(e) = &d.editor {
+        rows = e.rows(d.coins);
+    } else if let Some(id) = d.selected {
         rows.push(("グループ案内".into(), None));
         rows.push((
             format!(
@@ -370,18 +374,23 @@ pub fn menu(
                     }
                     6 => {
                         rows.push(("既製コース　下取り 50%".into(), None));
+                        rows.push((
+                            "自作コース編集　評判 Lv6".into(),
+                            (d.level() >= 6).then_some(Action::Edit(crate::editor::Edit::Open)),
+                        ));
                         for level in 1..=5 {
                             let cost = d.quote(level);
-                            let (text, action) = if level == d.office.prefab {
-                                ("使用中".into(), None)
-                            } else if level as i32 > d.level() {
-                                (format!("評判 Lv{level} で解放"), None)
-                            } else {
-                                (
-                                    format!("{cost} コイン"),
-                                    (d.coins >= cost).then_some(Action::Course(level)),
-                                )
-                            };
+                            let (text, action) =
+                                if level == d.office.prefab && d.office.custom.is_none() {
+                                    ("使用中".into(), None)
+                                } else if level as i32 > d.level() {
+                                    (format!("評判 Lv{level} で解放"), None)
+                                } else {
+                                    (
+                                        format!("{cost} コイン"),
+                                        (d.coins >= cost).then_some(Action::Course(level)),
+                                    )
+                                };
                             rows.push((format!("Lv{level}　{text}"), action));
                         }
                     }

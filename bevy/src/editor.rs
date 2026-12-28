@@ -1,0 +1,388 @@
+use crate::{
+    course::Plan,
+    day::{Day, Phase},
+    hud::Action,
+    ride::{Ride, Track, approach},
+    walk::Walker,
+};
+use bevy::prelude::*;
+#[derive(Clone, Copy)]
+pub enum Edit {
+    Open,
+    Cancel,
+    Insert,
+    Remove,
+    Height(f32),
+    Material,
+    Test,
+    Apply,
+}
+#[derive(Default)]
+pub struct Trial {
+    distance: f32,
+    v: f32,
+    max_v: f32,
+    g: f32,
+    stall: f32,
+    done: bool,
+    passed: bool,
+}
+pub struct Editor {
+    pub plan: Plan,
+    selected: usize,
+    drag: bool,
+    trial: Option<Trial>,
+    pub cost: i32,
+    pub charge: i32,
+}
+impl Day {
+    pub fn edit(&mut self, op: Edit) {
+        if self.phase != Phase::Management || self.level() < 6 {
+            return;
+        }
+        if matches!(op, Edit::Open) {
+            self.editor = Some(Editor {
+                plan: self
+                    .office
+                    .custom
+                    .clone()
+                    .unwrap_or_else(|| Plan::preset(self.office.prefab)),
+                selected: 0,
+                drag: false,
+                trial: None,
+                cost: 0,
+                charge: 0,
+            });
+        }
+        let Some(e) = self.editor.as_mut() else {
+            return;
+        };
+        let i = e.selected;
+        let pts = &mut e.plan.pts;
+        match op {
+            Edit::Cancel => {
+                self.editor = None;
+                return;
+            }
+            Edit::Apply => {
+                if e.trial.as_ref().is_some_and(|t| t.passed) && self.coins >= e.charge {
+                    self.coins -= e.charge;
+                    self.office.custom = Some(e.plan.clone());
+                    self.office.basis = e.cost;
+                    self.editor = None;
+                }
+                return;
+            }
+            Edit::Insert if pts.len() < 24 => {
+                let b = pts.get(i + 1).copied().unwrap_or([-13., 3.3, 0.]);
+                pts.insert(
+                    i + 1,
+                    Vec3::from(pts[i]).lerp(Vec3::from(b), 0.5).to_array(),
+                );
+                e.selected += 1;
+            }
+            Edit::Remove if i > 3 && pts.len() > 8 => {
+                pts.remove(i);
+                e.selected -= 1;
+            }
+            Edit::Material => e.plan.steel = !e.plan.steel,
+            Edit::Height(dy) => pts[i][1] = (pts[i][1] + dy).clamp(3.2, 21.),
+            Edit::Test if e.plan.valid() => {
+                e.trial = Some(Trial::default());
+                return;
+            }
+            _ => {}
+        }
+        self.requote()
+    }
+    fn requote(&mut self) {
+        let e = self.editor.as_mut().unwrap();
+        e.trial = None;
+        e.cost = e.plan.bake().cost(e.plan.steel);
+        let diff = e.cost - self.office.basis;
+        e.charge = if self.office.custom.is_none() {
+            e.cost - crate::office::COURSE_COST[self.office.prefab] * 17 / 2
+        } else if diff < 0 {
+            diff / 2
+        } else {
+            diff
+        };
+    }
+}
+impl Trial {
+    fn advance(&mut self, track: &Track, steel: bool, dt: f32) {
+        if self.done {
+            return;
+        }
+        let s = self.distance;
+        let remain = track.length - s;
+        let mut target = if s < track.start {
+            3.2
+        } else if s < track.end {
+            2.6
+        } else {
+            track.descent(s, 0)
+        };
+        if remain < 16. {
+            target = target.min((remain * 0.3).max(0.9))
+        }
+        self.v = approach(self.v, target, dt * 4.5);
+        let angle = track
+            .pose(s - 1.2)
+            .forward()
+            .angle_between(*track.pose(s + 1.2).forward());
+        self.g = self.g.max(1. + self.v * self.v * angle / (2.4 * 9.8));
+        self.max_v = self.max_v.max(self.v);
+        if s > track.end && remain > 6. && self.v < 0.8 {
+            self.stall += dt
+        }
+        self.distance += self.v * dt;
+        if self.stall > 2. || self.distance >= track.length - 0.6 {
+            self.done = true;
+            self.passed = self.stall <= 2.
+                && self.g <= if steel { 6.5 } else { 5.5 }
+                && self.max_v <= if steel { 22. } else { 17. };
+        }
+    }
+}
+impl Editor {
+    pub fn rows(&self, coins: i32) -> Vec<(String, Option<Action>)> {
+        let mut rows = vec![];
+        let i = self.selected;
+        let p = self.plan.pts[i];
+        let mut row = |label: String, op: Option<Edit>| rows.push((label, op.map(Action::Edit)));
+        row("自作コース　点をドラッグ".into(), None);
+        row(
+            format!("点 {}/{}　高さ {:.1} m", i + 1, self.plan.pts.len(), p[1]),
+            None,
+        );
+        row("高さ ＋0.5 m".into(), Some(Edit::Height(0.5)));
+        row("高さ −0.5 m".into(), Some(Edit::Height(-0.5)));
+        row(
+            "選択点の後に追加".into(),
+            (self.plan.pts.len() < 24).then_some(Edit::Insert),
+        );
+        row(
+            "選択点を削除".into(),
+            (i > 3 && self.plan.pts.len() > 8).then_some(Edit::Remove),
+        );
+        row(
+            format!(
+                "素材変更　{}",
+                if self.plan.steel { "鋼鉄" } else { "木材" }
+            ),
+            Some(Edit::Material),
+        );
+        row(
+            format!(
+                "建設費　{} コイン　{}",
+                self.charge,
+                if self.charge > coins {
+                    "資金不足"
+                } else {
+                    ""
+                }
+            ),
+            None,
+        );
+        let mut pass = false;
+        let status = if !self.plan.valid() {
+            "高さ上限または点の間隔を確認".into()
+        } else if let Some(t) = &self.trial {
+            pass = t.passed;
+            format!(
+                "{}　{:.1} km/h　{:.2} G",
+                if !t.done {
+                    "試走中"
+                } else if pass {
+                    "合格"
+                } else {
+                    "不合格"
+                },
+                t.max_v * 3.6,
+                t.g
+            )
+        } else {
+            "建設前に試走してください".into()
+        };
+        row(status, None);
+        row("試走".into(), self.plan.valid().then_some(Edit::Test));
+        row(
+            "建設を確定".into(),
+            (pass && self.charge <= coins).then_some(Edit::Apply),
+        );
+        row("キャンセル".into(), Some(Edit::Cancel));
+        rows
+    }
+}
+#[derive(Component)]
+pub struct Marker;
+pub fn update(
+    mut d: ResMut<Day>,
+    mut ride: ResMut<Ride>,
+    track: Res<Track>,
+    mut camera: Single<(&Camera, &mut Transform), With<Camera3d>>,
+    window: Single<&Window>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    walker: Res<Walker>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    markers: Query<Entity, With<Marker>>,
+    mut last: Local<Option<(Plan, usize)>>,
+) {
+    if d.editor.is_none() {
+        if last.take().is_some() {
+            for m in &markers {
+                commands.entity(m).despawn()
+            }
+            *camera.1 = walker.view();
+            ride.distance = 0.;
+        }
+        return;
+    }
+    let e = d.editor.as_mut().unwrap();
+    let focus = Vec3::new(13., 0., -12.);
+    *camera.1 =
+        Transform::from_translation(focus + Vec3::new(0., 47., 14.)).looking_at(focus, Vec3::Y);
+    let world = GlobalTransform::from(*camera.1);
+    if keys.just_pressed(KeyCode::Escape) {
+        d.editor = None;
+        return;
+    }
+    if !buttons.pressed(MouseButton::Left) {
+        e.drag = false
+    }
+    if let Some(mouse) = window
+        .cursor_position()
+        .filter(|m| m.x < window.width() - 420.)
+    {
+        if buttons.just_pressed(MouseButton::Left) {
+            let mut best = 24.;
+            for (i, p) in e.plan.pts.iter().enumerate() {
+                if let Ok(pos) = camera.0.world_to_viewport(&world, Vec3::from(*p)) {
+                    let dist = mouse.distance(pos);
+                    if dist < best {
+                        best = dist;
+                        e.selected = i;
+                        e.drag = true
+                    }
+                }
+            }
+        } else if e.drag
+            && let Ok(ray) = camera.0.viewport_to_world(&world, mouse)
+        {
+            let p = &mut e.plan.pts[e.selected];
+            let pt = ray.get_point((p[1] - ray.origin.y) / ray.direction.y);
+            p[0] = pt.x.clamp(-25., 25.);
+            p[2] = pt.z.clamp(-32., -2.5);
+        }
+    }
+    let changed = last.as_ref().is_none_or(|(p, _)| p != &e.plan);
+    if changed || last.as_ref().is_none_or(|(_, i)| *i != e.selected) {
+        for m in &markers {
+            commands.entity(m).despawn()
+        }
+        let sphere = meshes.add(Sphere::new(0.57));
+        let active = materials.add(StandardMaterial {
+            base_color: Color::srgb(1., 0.38, 0.03),
+            unlit: true,
+            ..default()
+        });
+        let other = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.15, 0.95, 1.),
+            unlit: true,
+            ..default()
+        });
+        for (i, p) in e.plan.pts.iter().enumerate() {
+            commands.spawn((
+                Marker,
+                Mesh3d(sphere.clone()),
+                MeshMaterial3d(if i == e.selected {
+                    active.clone()
+                } else {
+                    other.clone()
+                }),
+                Transform::from_translation(Vec3::from(*p) + Vec3::Y * 0.4),
+            ));
+        }
+        *last = Some((e.plan.clone(), e.selected));
+        if changed {
+            d.requote();
+            ride.distance = 0.;
+            return;
+        }
+    }
+    ride.distance = 0.;
+    if let Some(t) = &mut e.trial {
+        let steps = (time.delta_secs() * 120.).ceil().max(1.) as usize;
+        for _ in 0..steps {
+            t.advance(&track, e.plan.steel, time.delta_secs() / steps as f32)
+        }
+        if !t.done {
+            ride.distance = t.distance;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn manager() -> Day {
+        let mut d = Day::default();
+        d.phase = Phase::Management;
+        d.coins = 400000;
+        d.add_rep(1100., false);
+        d.edit(Edit::Open);
+        d
+    }
+    fn run(d: &mut Day) {
+        let mut t = Track::default();
+        t.install(d.editor.as_ref().unwrap().plan.bake());
+        assert!(t.pose(0.).translation.distance(Vec3::new(0., 3.3, 0.)) < 0.01);
+        d.edit(Edit::Test);
+        let e = d.editor.as_mut().unwrap();
+        let test = e.trial.as_mut().unwrap();
+        for _ in 0..15000 {
+            test.advance(&t, e.plan.steel, 1. / 120.);
+        }
+        assert!(test.passed, "{} G at {}m/s", test.g, test.max_v);
+    }
+    #[test]
+    fn edits_invalidate_and_cancel() {
+        let mut d = manager();
+        d.edit(Edit::Apply);
+        assert!(d.office.custom.is_none());
+        run(&mut d);
+        d.edit(Edit::Height(0.5));
+        d.edit(Edit::Apply);
+        assert!(d.office.custom.is_none());
+        d.edit(Edit::Cancel);
+        assert_eq!(d.coins, 400000);
+    }
+    #[test]
+    fn charge_once_and_reopen() {
+        let mut d = manager();
+        run(&mut d);
+        let fee = d.editor.as_ref().unwrap().charge;
+        d.edit(Edit::Apply);
+        assert_eq!(d.coins, 400000 - fee);
+        d.edit(Edit::Open);
+        assert_eq!(d.editor.unwrap().charge, 0)
+    }
+    #[test]
+    fn material_and_point_limits() {
+        let mut d = manager();
+        d.edit(Edit::Remove);
+        assert_eq!(d.editor.as_ref().unwrap().plan.pts.len(), 13);
+        for _ in 0..15 {
+            d.edit(Edit::Insert)
+        }
+        assert_eq!(d.editor.unwrap().plan.pts.len(), 24);
+        let mut p = Plan::preset(5);
+        p.steel = false;
+        assert!(!p.valid());
+    }
+}

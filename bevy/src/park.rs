@@ -108,27 +108,51 @@ pub fn change_track(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut current: Local<Option<usize>>,
+    mut current: Local<Option<(usize, Option<crate::course::Plan>)>>,
 ) {
     let level = day.office.prefab;
-    if *current == Some(level) {
+    let design = day
+        .editor
+        .as_ref()
+        .map(|e| &e.plan)
+        .or(day.office.custom.as_ref());
+    if current
+        .as_ref()
+        .is_some_and(|(l, p)| *l == level && p.as_ref() == design)
+    {
         return;
     }
-    if track.level != level {
-        *track = crate::ride::Track::load(level);
+    if let Some(plan) = design {
+        track.level = level;
+        track.install(plan.bake());
+        let rail = meshes.add(crate::course::mesh(&track, plan.steel));
+        commands.spawn((
+            Rails,
+            Mesh3d(rail),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                metallic: if plan.steel { 0.55 } else { 0.15 },
+                perceptual_roughness: 0.48,
+                cull_mode: None,
+                ..default()
+            })),
+        ));
+    } else {
+        if current.is_some() || track.level != level {
+            *track = crate::ride::Track::load(level);
+        }
+        load(
+            &format!("data/park{level}.bin"),
+            true,
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &mut images,
+        );
     }
-    load(
-        &format!("data/park{level}.bin"),
-        true,
-        &mut commands,
-        &mut meshes,
-        &mut materials,
-        &mut images,
-    );
     for e in &rails {
         commands.entity(e).despawn();
     }
-    *current = Some(level);
+    *current = Some((level, design.cloned()));
 }
 fn load(
     path: &str,

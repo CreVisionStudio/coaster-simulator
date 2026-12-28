@@ -48,6 +48,10 @@ impl Employee {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
     #[serde(default)]
+    pub custom: Option<crate::course::Plan>,
+    #[serde(default)]
+    pub basis: i32,
+    #[serde(default)]
     pub second: bool,
     #[serde(skip)]
     pub buyers: usize,
@@ -303,6 +307,11 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || self
+                .office
+                .custom
+                .as_ref()
+                .is_some_and(|p| !p.valid() || self.office.basis != p.bake().cost(p.steel))
             || !(1..=5).contains(&self.office.prefab)
             || !(0..=10).contains(&self.office.unlocked)
             || self.day == 0
@@ -437,15 +446,20 @@ fn unlocked_level_survives_loss_and_save() {
 fn first_course() -> usize {
     1
 }
-const COURSE_COST: [i32; 6] = [0, 4500, 6500, 14000, 30000, 60000];
+pub const COURSE_COST: [i32; 6] = [0, 4500, 6500, 14000, 30000, 60000];
 impl Day {
     pub fn quote(&self, level: usize) -> i32 {
-        COURSE_COST[level] * 17 - COURSE_COST[self.office.prefab] * 17 / 2
+        COURSE_COST[level] * 17
+            - if self.office.custom.is_some() {
+                self.office.basis
+            } else {
+                COURSE_COST[self.office.prefab] * 17
+            } / 2
     }
     pub fn replace_track(&mut self, level: usize) {
         if self.phase != Phase::Management
             || !(1..=5).contains(&level)
-            || level == self.office.prefab
+            || (level == self.office.prefab && self.office.custom.is_none())
             || self.level() < level as i32
             || self.coins < self.quote(level)
         {
@@ -453,6 +467,8 @@ impl Day {
         }
         self.coins -= self.quote(level);
         self.office.prefab = level;
+        self.office.custom = None;
+        self.office.basis = 0;
     }
 }
 
@@ -502,4 +518,20 @@ fn extra_cars_add_four_checks() {
     assert_eq!(d.mode, Boarding::Check);
     d.inspect(11);
     assert_eq!(d.mode, Boarding::Signal);
+}
+
+#[test]
+fn custom_layout_round_trip() {
+    let mut d = Day::default();
+    let p = crate::course::Plan::preset(1);
+    d.office.basis = p.bake().cost(p.steel);
+    d.office.custom = Some(p);
+    let json = serde_json::to_vec(&Save::from_day(&d)).unwrap();
+    let mut next = serde_json::from_slice::<Save>(&json)
+        .unwrap()
+        .restore()
+        .unwrap();
+    assert_eq!(next.office.custom, d.office.custom);
+    next.office.custom.as_mut().unwrap().pts.clear();
+    assert!(Save::from_day(&next).restore().is_err());
 }

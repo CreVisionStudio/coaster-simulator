@@ -1,4 +1,6 @@
+mod course;
 mod day;
+mod editor;
 mod hud;
 mod lane;
 mod light;
@@ -52,9 +54,10 @@ fn main() {
             Update,
             (
                 hud::click,
-                park::change_track,
                 walk::walk,
                 ride::drive,
+                editor::update,
+                park::change_track,
                 day::operate,
                 second::update,
                 ride::duplicate,
@@ -117,6 +120,13 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_EDITOR").is_some() {
+        day.phase = day::Phase::Management;
+        day.office.page = 6;
+        day.coins = 300000;
+        day.add_rep(1100., false);
+        day.edit(editor::Edit::Open);
+    }
     if std::env::var_os("COASTER_SHOT").is_some()
         && let Ok(value) = std::env::var("CHECK_COURSE")
     {

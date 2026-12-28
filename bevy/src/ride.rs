@@ -4,6 +4,7 @@ use std::fs;
 pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
 #[derive(Resource)]
 pub struct Track {
+    pub top: f32,
     pub level: usize,
     pub length: f32,
     pub start: f32,
@@ -100,6 +101,7 @@ impl Track {
             level,
             zones,
             length: header[0],
+            top: [0., 9.6, 11.2, 13.8, 17., 20.2][level],
             start: header[1],
             end: header[2],
             frames,
@@ -109,9 +111,17 @@ impl Track {
     }
 }
 impl Track {
+    pub fn install(&mut self, p: crate::course::Path) {
+        self.start = p.start;
+        self.end = p.end;
+        self.top = p.top;
+        self.length = p.length;
+        self.frames = p.frames;
+        self.zones.clear();
+    }
     pub fn descent(&self, d: f32, level: usize) -> f32 {
         let height = self.pose(d).translation.y;
-        (2. * 9.8 * 0.55 * ([0., 9.8, 11.4, 14., 17.2, 20.4][self.level] - height) + 9.)
+        (2. * 9.8 * 0.55 * (self.top + 0.2 - height) + 9.)
             .max(9.)
             .sqrt()
             * crate::office::BOOST[level]
