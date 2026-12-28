@@ -53,7 +53,16 @@ fn main() {
                     ..default()
                 }),
         )
-        .add_systems(Startup, (park::setup, scene, hud::setup, check_view))
+        .add_systems(
+            Startup,
+            (
+                photo::setup_flash,
+                park::setup,
+                scene,
+                hud::setup,
+                check_view,
+            ),
+        )
         .add_systems(
             Update,
             (
@@ -106,13 +115,21 @@ fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
         Transform::from_xyz(-24., 35., 13.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 }
-fn verify(mut commands: Commands, mut exit: MessageWriter<AppExit>, mut frame: Local<u32>) {
+fn verify(
+    mut flash: Single<&mut PointLight, With<photo::PhotoFlash>>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut frame: Local<u32>,
+) {
     let Ok(path) = std::env::var("COASTER_SHOT") else {
         return;
     };
     *frame += 1;
     let photo_check = std::env::var_os("CHECK_PHOTO").is_some();
     if *frame == if photo_check { 10 } else { 5 } {
+        if std::env::var_os("CHECK_FLASH").is_some() {
+            flash.intensity = photo::Pulse::default().fire();
+        }
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
@@ -127,6 +144,11 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_FLASH").is_some() {
+        walker.pos = Vec3::new(7., 1., -14.);
+        walker.yaw = 0.;
+        walker.pitch = -0.06;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_TEMPLE_RUN").is_some()
     {
         let plan = course::Plan::preset(1);

@@ -17,6 +17,7 @@ use std::{
 
 #[derive(Resource, Default)]
 pub struct Album {
+    flash: Pulse,
     taken: [bool; 3],
     frame: [Option<DynamicImage>; 3],
     panel: Option<Entity>,
@@ -70,6 +71,7 @@ fn receive<const TRAIN: usize>(event: On<ScreenshotCaptured>, mut album: ResMut<
     }
 }
 pub fn update(
+    mut flash: Single<&mut PointLight, With<PhotoFlash>>,
     site: Res<crate::temple::Temple>,
     second: Res<crate::second::Second>,
     mut album: ResMut<Album>,
@@ -81,6 +83,7 @@ pub fn update(
     mut images: ResMut<Assets<Image>>,
     font: Res<Face>,
 ) {
+    flash.intensity = album.flash.step(time.delta_secs());
     if album.panel.is_some() {
         album.remaining -= time.delta_secs();
         if album.remaining <= 0.
@@ -104,6 +107,7 @@ pub fn update(
                 .any(|g| g.second == (i == 1) && g.place == Place::Seated)
         {
             album.taken[i] = true;
+            flash.intensity = album.flash.fire();
             album.frame[i] = None;
             let mut shot = commands.spawn(Screenshot::primary_window());
             if i == 0 {
@@ -123,6 +127,7 @@ pub fn update(
             && a.people.iter().any(|g| g.place == Place::Seated)
         {
             album.taken[2] = true;
+            flash.intensity = album.flash.fire();
             album.frame[2] = None;
             commands
                 .spawn(Screenshot::primary_window())
@@ -231,4 +236,45 @@ fn keeps_twenty_photos() {
         fs::remove_file(file).unwrap()
     }
     fs::remove_dir(dir).unwrap();
+}
+
+// The original uses a single shared tripod, even for the second ride.
+#[derive(Component)]
+pub struct PhotoFlash;
+#[derive(Default)]
+pub struct Pulse(f32);
+impl Pulse {
+    pub fn fire(&mut self) -> f32 {
+        self.0 = 0.14;
+        self.step(0.)
+    }
+    fn step(&mut self, dt: f32) -> f32 {
+        self.0 = (self.0 - dt).max(0.);
+        // Bevy expresses point light output in lumens.
+        if self.0 > 0. { 650000. } else { 0. }
+    }
+}
+pub fn setup_flash(mut commands: Commands) {
+    commands.spawn((
+        PhotoFlash,
+        PointLight {
+            color: Color::srgb(1., 0.98, 0.92),
+            intensity: 0.,
+            range: 16.,
+            ..default()
+        },
+        Transform::from_xyz(6.5, 2.1, -19.4),
+    ));
+}
+#[test]
+fn flash_restarts_then_expires() {
+    let mut p = Pulse::default();
+    assert_eq!(p.step(0.), 0.);
+    let light = p.fire();
+    assert!(light > 0.);
+    assert_eq!(p.step(0.13), light);
+    p.fire();
+    assert_eq!(p.step(0.13), light);
+    assert_eq!(p.step(0.011), 0.);
+    assert_eq!(p.step(1.), 0.);
 }
