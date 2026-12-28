@@ -49,6 +49,7 @@ impl<'a> Reader<'a> {
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
             address_mode_u: ImageAddressMode::Repeat,
             address_mode_v: ImageAddressMode::Repeat,
+            anisotropy_clamp: 4,
             ..ImageSamplerDescriptor::linear()
         });
         image

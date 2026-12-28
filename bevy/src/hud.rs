@@ -107,9 +107,11 @@ pub fn status(
     } else if d.phase != Phase::Before {
         hint.clear();
     }
-    let minutes = 540 + (d.elapsed * 480. / 360.).min(480.) as usize;
+    let minutes = 540 + (crate::light::fraction(&d) * 480.) as usize;
+    let (month, date) = crate::light::date(d.number);
     let value = format!(
-        "{}日目　{:02}:{:02}　{} コイン　評判 Lv{}　｜　{}　{}",
+        "{month}月{date}日 {}　{}日目　{:02}:{:02}　{} コイン　評判 Lv{}　｜　{}　{}",
+        ["晴れ", "曇り", "雨"][d.office.weather],
         d.number,
         minutes / 60,
         minutes % 60,

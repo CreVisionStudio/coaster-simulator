@@ -1,5 +1,6 @@
 mod day;
 mod hud;
+mod light;
 mod office;
 mod park;
 mod ride;
@@ -49,6 +50,7 @@ fn main() {
                 walk::walk,
                 ride::drive,
                 day::operate,
+                light::update,
                 ride::animate,
                 day::show_guests,
                 hud::status,
@@ -63,6 +65,7 @@ fn main() {
 fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
     commands.spawn((
         Camera3d::default(),
+        DistanceFog::default(),
         Projection::Perspective(PerspectiveProjection {
             fov: 72f32.to_radians(),
             near: 0.05,
