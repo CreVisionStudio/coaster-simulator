@@ -216,6 +216,7 @@ impl Day {
                     a.office.complaint = 0.;
                     a.office.buyers = 0;
                     a.office.coaster_rep = self.office.temple_rep;
+                    a.office.item = self.office.temple_item;
                     a.office.goods = self.office.temple_goods;
                     a.office.photo = self.office.temple_photo;
                     a.priority = self.priority;

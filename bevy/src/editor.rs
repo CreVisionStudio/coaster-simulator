@@ -93,6 +93,12 @@ impl Day {
                 if e.trial.as_ref().is_some_and(|t| t.passed) && self.coins >= e.charge {
                     self.coins -= e.charge;
                     if e.temple {
+                        self.office.temple_cost = e.cost
+                            + if self.office.temple.is_none() {
+                                76500
+                            } else {
+                                0
+                            };
                         self.office.temple = Some(e.plan.clone());
                         self.office.temple_basis = e.cost;
                     } else {

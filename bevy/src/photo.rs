@@ -17,8 +17,8 @@ use std::{
 
 #[derive(Resource, Default)]
 pub struct Album {
-    taken: [bool; 2],
-    frame: [Option<DynamicImage>; 2],
+    taken: [bool; 3],
+    frame: [Option<DynamicImage>; 3],
     panel: Option<Entity>,
     remaining: f32,
     writer: Option<JoinHandle<()>>,
@@ -70,6 +70,7 @@ fn receive<const TRAIN: usize>(event: On<ScreenshotCaptured>, mut album: ResMut<
     }
 }
 pub fn update(
+    site: Res<crate::temple::Temple>,
     second: Res<crate::second::Second>,
     mut album: ResMut<Album>,
     mut day: ResMut<Day>,
@@ -112,13 +113,42 @@ pub fn update(
             }
         }
     }
-    if day.office.buyers == 0 {
-        return;
+    if let (Some(a), Some(t)) = (&day.annex, &site.track) {
+        let u = site.ride.distance / t.length;
+        if u < 0.5 {
+            album.taken[2] = false
+        }
+        if (0.52..0.62).contains(&u)
+            && !album.taken[2]
+            && a.people.iter().any(|g| g.place == Place::Seated)
+        {
+            album.taken[2] = true;
+            album.frame[2] = None;
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(receive::<2>);
+        }
     }
-    let Some(frame) = album.frame[usize::from(day.office.second_sale)].take() else {
+    let i = if day.office.buyers > 0 {
+        usize::from(day.office.second_sale)
+    } else if day.annex.as_ref().is_some_and(|a| a.office.buyers > 0) {
+        2
+    } else {
         return;
     };
-    let n = std::mem::take(&mut day.office.buyers);
+    let Some(frame) = album.frame[i].take() else {
+        return;
+    };
+    let n = if i == 2 {
+        std::mem::take(&mut day.annex.as_mut().unwrap().office.buyers)
+    } else {
+        std::mem::take(&mut day.office.buyers)
+    };
+    let name = if i == 2 {
+        "神殿トロッコ"
+    } else {
+        "遺跡探検トロッコ"
+    };
     let number = day.number;
     if std::env::var_os("COASTER_SHOT").is_none() {
         let copy = frame.clone();
@@ -158,7 +188,7 @@ pub fn update(
             },
         ));
         parent.spawn((
-            Text::new(format!("ライド写真　{n}人が購入")),
+            Text::new(format!("{name}　写真 {n}人が購入")),
             TextFont {
                 font: font.0.clone().into(),
                 font_size: FontSize::Px(17.),

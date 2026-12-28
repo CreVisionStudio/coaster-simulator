@@ -148,6 +148,12 @@ pub fn status(
 pub struct Panel;
 #[derive(Component, Clone, Copy)]
 pub enum Action {
+    TempleFare(i32),
+    TempleGoods(i32),
+    TemplePhoto(i32),
+    TempleItem,
+    RemoveTemple,
+
     Edit(crate::editor::Edit),
     Test,
     Course(usize),
@@ -183,6 +189,21 @@ pub fn click(
         }
         mouse.clear_just_pressed(MouseButton::Left);
         match *a {
+            Action::TempleFare(v) => {
+                d.office.temple_price = (d.office.temple_price + v).clamp(10, 300)
+            }
+            Action::TempleGoods(v) => {
+                d.office.temple_goods = (d.office.temple_goods + v).clamp(5, 150)
+            }
+            Action::TemplePhoto(v) => {
+                d.office.temple_photo = (d.office.temple_photo + v).clamp(5, 150)
+            }
+            Action::TempleItem => {
+                d.office.temple_item = (d.office.temple_item + 1) % crate::office::ITEMS.len();
+                d.office.temple_goods = crate::office::ITEMS[d.office.temple_item].1;
+            }
+            Action::RemoveTemple => d.remove_temple(),
+
             Action::Edit(op) => d.edit(op),
             Action::Second => {
                 if d.phase == Phase::Management
@@ -260,6 +281,15 @@ pub fn menu(
                     1,
                     (format!("本日の来客見込み　約 {} 人", d.expected()), None),
                 );
+                if d.office.temple.is_some() {
+                    rows.push((
+                        format!("神殿トロッコ　{} コイン", d.office.temple_price),
+                        None,
+                    ));
+                    for v in [-5, 5] {
+                        rows.push((format!("{v:+}"), Some(Action::TempleFare(v))))
+                    }
+                }
                 if !r.done {
                     rows.push(("テスト走行する　T".into(), Some(Action::Test)));
                 }
@@ -300,6 +330,12 @@ pub fn menu(
                             rows.push((label.to_string(), Some(Action::Page(i + 1))));
                         }
                         rows.push(("コースター".into(), Some(Action::Page(6))));
+                        if d.office.temple.is_some() {
+                            rows.push((
+                                "神殿トロッコ　料金・物販・撤去".into(),
+                                Some(Action::Page(7)),
+                            ))
+                        }
                         rows.push(("次の日へ　Enter".into(), Some(Action::Enter)));
                     }
                     1 => {
@@ -374,6 +410,34 @@ pub fn menu(
                         for [n, v, r, total] in d.office.history.iter().rev().take(8) {
                             rows.push((format!("{n}日目　来客 {v}　乗車 {r}　収支 {total}"), None));
                         }
+                    }
+                    7 => {
+                        rows.push(("神殿トロッコ".into(), None));
+                        rows.push((format!("乗車料金　{} コイン", d.office.temple_price), None));
+                        for v in [-5, 5] {
+                            rows.push((format!("{v:+}"), Some(Action::TempleFare(v))))
+                        }
+                        rows.push((
+                            format!("商品変更　{}", ITEMS[d.office.temple_item].0),
+                            Some(Action::TempleItem),
+                        ));
+                        rows.push((format!("グッズ　{} コイン", d.office.temple_goods), None));
+                        for v in [-5, 5] {
+                            rows.push((format!("{v:+}"), Some(Action::TempleGoods(v))))
+                        }
+                        rows.push((format!("写真　{} コイン", d.office.temple_photo), None));
+                        for v in [-5, 5] {
+                            rows.push((format!("{v:+}"), Some(Action::TemplePhoto(v))))
+                        }
+                        rows.push(("2台目を撤去".into(), Some(Action::Page(8))));
+                    }
+                    8 => {
+                        rows.push(("神殿トロッコを撤去しますか？".into(), None));
+                        rows.push((
+                            format!("撤去して {} コインを受け取る", d.office.temple_cost / 2),
+                            Some(Action::RemoveTemple),
+                        ));
+                        rows.push(("キャンセル".into(), Some(Action::Page(7))));
                     }
                     6 => {
                         rows.push(("既製コース　下取り 50%".into(), None));
@@ -584,8 +648,19 @@ pub fn info(
     } else {
         "標準"
     };
+    let temple = if d.office.temple.is_some() {
+        format!(
+            "\n神殿トロッコ　料金 {}　待ち {}人\n台の評判 {} pt　乗車 {}人",
+            d.office.temple_price,
+            d.annex.as_ref().map_or(0, |a| a.waiting()),
+            d.office.temple_rep as i32,
+            d.annex.as_ref().map_or(0, |a| a.riders)
+        )
+    } else {
+        String::new()
+    };
     let value = format!(
-        "{}日目　{m}月{date}日　{:02}:{:02}　{phase}\nコイン {}　評判 Lv{}（{} pt）\n{weather}（{season}）　スタッフ {}人\n遺跡探検トロッコ　料金 {}（{price}）\n待ち {}人　台の評判 {} pt\n\nTab / I で閉じる。園内は歩いて回れます",
+        "{}日目　{m}月{date}日　{:02}:{:02}　{phase}\nコイン {}　評判 Lv{}（{} pt）\n{weather}（{season}）　スタッフ {}人\n遺跡探検トロッコ　料金 {}（{price}）\n待ち {}人　台の評判 {} pt{temple}\n\nTab / I で閉じる。園内は歩いて回れます",
         d.number,
         mins / 60,
         mins % 60,

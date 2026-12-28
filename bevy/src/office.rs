@@ -47,6 +47,11 @@ impl Employee {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Office {
+    #[serde(default)]
+    pub temple_cost: i32,
+    #[serde(default)]
+    pub temple_item: usize,
+
     #[serde(default = "fare_default")]
     pub temple_price: i32,
     #[serde(default = "goods_default")]
@@ -320,6 +325,10 @@ impl Save {
     }
     fn restore(self) -> Result<Day, &'static str> {
         if self.version != 1
+            || self.office.temple_item >= ITEMS.len()
+            || !(10..=300).contains(&self.office.temple_price)
+            || !(5..=150).contains(&self.office.temple_goods)
+            || !(5..=150).contains(&self.office.temple_photo)
             || self
                 .office
                 .temple
@@ -562,4 +571,46 @@ fn goods_default() -> i32 {
 }
 fn photo_default() -> i32 {
     25
+}
+
+impl Day {
+    pub fn remove_temple(&mut self) {
+        if self.phase == Phase::Management
+            && self.office.page == 8
+            && self.office.temple.take().is_some()
+        {
+            self.coins += self.office.temple_cost / 2;
+            self.office.temple_cost = 0;
+            self.office.temple_basis = 0;
+            self.office.page = 6;
+            self.annex = None;
+            self.temple_ready = false;
+        }
+    }
+}
+#[test]
+fn independent_shop_and_removal() {
+    let mut d = Day::default();
+    d.office.temple = Some(crate::course::Plan::preset(1));
+    d.office.temple_cost = crate::temple::initial_price();
+    d.office.temple_basis = d.office.temple_cost - 76500;
+    d.office.temple_price = 45;
+    d.office.temple_goods = 35;
+    d.office.temple_item = 1;
+    d.office.levels[..3].fill(1);
+    let mut next = Save::from_day(&d).restore().unwrap();
+    next.temple_ready = true;
+    let mut r = Ride::default();
+    r.done = true;
+    next.enter(&mut r);
+    let a = next.annex.as_ref().unwrap();
+    assert_eq!((a.price, a.office.goods, a.office.item), (45, 35, 1));
+    assert_eq!(next.price, 30);
+    next.phase = Phase::Management;
+    next.remove_temple();
+    assert!(next.office.temple.is_some());
+    next.office.page = 8;
+    next.remove_temple();
+    next.remove_temple();
+    assert_eq!(next.coins, 800 + crate::temple::initial_price() / 2);
 }

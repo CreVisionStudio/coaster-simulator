@@ -136,6 +136,11 @@ fn check_view(
         r.done = true;
         day.enter(&mut r);
         walker.pos = temple::OFFSET + Vec3::new(-6., 3.2, 5.);
+        if std::env::var_os("CHECK_TEMPLE_SHOP").is_some() {
+            day.phase = day::Phase::Management;
+            day.office.temple_cost = temple::initial_price();
+            day.office.page = 7;
+        }
         walker.yaw = -0.94;
         walker.pitch = -0.05;
     }
