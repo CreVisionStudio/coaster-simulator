@@ -33,7 +33,11 @@ use bevy::{
     window::{PresentMode, WindowResolution},
 };
 fn main() {
-    let day = office::load();
+    let day = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+        day::Day::default()
+    } else {
+        office::load()
+    };
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
         .insert_resource(GlobalAmbientLight {
@@ -208,24 +212,35 @@ fn verify(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut frame: Local<u32>,
-    mut bench_start: Local<Option<std::time::Instant>>,
+    mut day: ResMut<day::Day>,
+    mut previous: Local<Option<std::time::Instant>>,
+    mut samples: Local<Vec<f64>>,
 ) {
     // COASTER_BENCH=<frames>: skip 5 warmup frames, then print average FPS
     // over the next <frames> frames and exit. Used for VM/device perf checks.
     if let Ok(n) = std::env::var("COASTER_BENCH") {
         let n: u32 = n.parse().unwrap_or(60);
         *frame += 1;
-        if std::env::var_os("COASTER_FRAME_LOG").is_some() {
-            println!("FRAME {} t={:.2}", *frame, bench_start.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.));
-        }
-        if *frame == 5 {
-            *bench_start = Some(std::time::Instant::now());
-        } else if *frame >= 5 + n {
-            if let Some(t) = *bench_start {
-                let secs = t.elapsed().as_secs_f64();
-                println!("BENCH frames={n} secs={secs:.3} fps={:.2}", n as f64 / secs);
+        let now = std::time::Instant::now();
+        if *frame > 5 {
+            let dt = now.duration_since(previous.unwrap()).as_secs_f64();
+            samples.push(dt);
+            if std::env::var_os("COASTER_FRAME_LOG").is_some() {
+                println!("FRAME {} ms={:.3}", samples.len(), dt * 1000.);
             }
+        }
+        *previous = Some(now);
+        if samples.len() >= n.max(1) as usize {
+            let secs = samples.iter().sum::<f64>();
+            samples.sort_unstable_by(|a, b| b.total_cmp(a));
+            let count = samples.len().div_ceil(100);
+            let low = count as f64 / samples[..count].iter().sum::<f64>();
+            let fps = samples.len() as f64 / secs;
+            println!("BENCH frames={n} secs={secs:.3} fps={fps:.3} low1={low:.3} max_ms={:.3}", samples[0]*1000.);
             exit.write(AppExit::Success);
+        } else if *frame == 5 + n / 2 && std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+            day.office.prefab = 2;
+            println!("SWITCH after={}", samples.len());
         }
         return;
     }

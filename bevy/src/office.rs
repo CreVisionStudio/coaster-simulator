@@ -418,6 +418,9 @@ pub fn load() -> Day {
     }
 }
 pub fn save(d: Res<Day>, mut last: Local<Vec<u8>>) {
+    if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+        return;
+    }
     if !matches!(d.phase, Phase::Management | Phase::Summary)
         || std::env::var_os("COASTER_SHOT").is_some()
     {

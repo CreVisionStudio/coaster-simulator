@@ -117,3 +117,15 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 ## 描画品質（自動調整）
 
 描画品質はフレーム時間に応じて4段階（High/Balanced/Eco/Low）で自動調整します。段階ごとに閾値とヒステリシスを持ち、10〜20fps程度の端末では中間段階に落ち着きます。落とす順序は影（解像度・カスケード・距離、Lowでは影なし）→MSAA→内部解像度スケール（Balanced 0.85 / Eco 0.65 / Low 0.38、HUDはネイティブ解像度）→Eco以下では法線・遮蔽・粗さマップを外したunlitマテリアルへ切替、です。静的ジオメトリは読み込み時に頂点クラスタリング＋重複三角形除去＋平面グリーディメッシングで削減し、素材×32mチャンクに結合して近距離（20m未満）と遠距離LODを切り替えます。客は近距離12人だけ毎フレーム姿勢更新し、遠方はグループ間引きします。シミュレーションは常にフルレートで動きます。AndroidではBalancedから開始します。`COASTER_QUALITY=high|balanced|eco|low`で固定、`auto`（既定）で自動調整です。`COASTER_BENCH=<frames>`で平均FPSを出して終了します。
+
+### コース切り替えの計測
+
+`COASTER_QUALITY=low COASTER_BENCH=100 COASTER_BENCH_SWITCH=1 COASTER_FRAME_LOG=1 CHECK_QUEUE=1 COASTER_SHOT=/tmp/queue.png cargo run --release --locked`
+
+開始時の5フレームを除き、計測の中間でコース1から2へ切り替えます。
+切り替え計測では新規状態を使い、セーブを無効化します。
+`CHECK_QUEUE` と `COASTER_SHOT` の併用で開園中の待機列に視点を合わせます。
+ベンチマーク中に画像は保存しません。両方を外すと開園前の視点です。
+`ms` はアプリの Last スケジュール間の実時間で、GPU単体の時間ではありません。
+`low1` は最も遅い1%（端数切り上げ）の平均フレーム時間の逆数です。
+初回の描画準備の影響を分けるため、同じ条件で予行後に計測してください。
