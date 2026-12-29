@@ -151,6 +151,16 @@ impl Day {
     pub fn bar_index(&self, seat: usize) -> usize {
         seat + if self.sub || self.office.extra { 0 } else { 2 }
     }
+    /// World position of a seat's safety-bar pivot at the station, matching
+    /// the `bar` joints in data/parts.txt: the pivot sits 0.22 ahead of the
+    /// car centre and the two seats are split sideways (z), not along x.
+    pub fn bar_pos(&self, seat: usize) -> Vec3 {
+        Vec3::new(
+            OFFSETS[self.bar_index(seat) / 2] + 0.22,
+            4.08,
+            -0.36 + 0.72 * (seat % 2) as f32,
+        )
+    }
 
     pub fn level(&self) -> i32 {
         self.office.unlocked.max(
@@ -417,11 +427,7 @@ impl Day {
             if self.checked[s] && self.loose != Some(s) {
                 continue;
             }
-            let p = Vec3::new(
-                car(s, self.sub || self.office.extra) - 0.36 + 0.72 * (s % 2) as f32,
-                4.25,
-                0.,
-            );
+            let p = self.bar_pos(s);
             let dot = eye.forward().dot((p - eye.translation).normalize());
             if w.pos.distance(p) < 3.1 && dot > score {
                 best = Some(s);
@@ -712,6 +718,38 @@ pub fn operate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bar_pos_matches_part_pivots() {
+        // Every seat's tap/aim point must sit on its visible safety bar
+        // (the `bar` joint pivots in data/parts.txt), for both train sizes.
+        let pivots: Vec<Vec3> = std::fs::read_to_string("data/parts.txt")
+            .unwrap()
+            .lines()
+            .filter_map(|line| {
+                let row: Vec<_> = line.split_whitespace().collect();
+                (row[0] == "bar").then(|| {
+                    Vec3::new(
+                        row[4].parse().unwrap(),
+                        row[5].parse().unwrap(),
+                        row[6].parse().unwrap(),
+                    )
+                })
+            })
+            .collect();
+        assert_eq!(pivots.len(), 12);
+        for extra in [false, true] {
+            let mut d = Day::default();
+            d.office.extra = extra;
+            for seat in 0..d.capacity() {
+                let pivot = pivots[d.bar_index(seat)];
+                assert!(
+                    d.bar_pos(seat).distance(pivot) < 0.01,
+                    "seat {seat} extra={extra}: {:?} vs pivot {pivot:?}",
+                    d.bar_pos(seat)
+                );
+            }
+        }
+    }
     #[test]
     fn test_required_and_fares_locked() {
         let mut d = Day::default();

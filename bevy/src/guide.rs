@@ -3,7 +3,7 @@ use crate::locale::text as tr;
 use crate::{
     day::{Boarding, Day, Phase},
     hud::{Action, Info},
-    ride::{OFFSETS, Ride, State},
+    ride::{Ride, State},
 };
 use bevy::prelude::*;
 
@@ -52,11 +52,7 @@ fn target(i: usize, d: &Day, r: &Ride) -> Option<Vec3> {
         3 => Vec3::new(0., 4.4, 1.2),
         5 => {
             let seat = d.checked[..d.capacity()].iter().position(|v| !*v)?;
-            Vec3::new(
-                OFFSETS[d.bar_index(seat) / 2] - 0.36 + 0.72 * (seat % 2) as f32,
-                4.25,
-                0.,
-            )
+            d.bar_pos(seat)
         }
         7 if r.pedal => Vec3::new(10.95, 4.1, 2.6),
         7 => Vec3::new(6., 4.4, 0.),
