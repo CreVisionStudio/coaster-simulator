@@ -80,3 +80,15 @@ Choose English under 音量・言語設定 before opening or in park management.
 同梱の Microsoft Rocketbox（MIT）の乗客28体とスタッフ2体を tools/people.py で変換し、Bevy の SkinnedMesh で表示します。待機・歩行・着席の動作を状況に合わせて切り替えます。手振り・会話のクリップは変換のみです。人物ごとの服装・身長や元版の全アクセサリーは再現していません。待ち列の画面確認には COASTER_SHOT と CHECK_QUEUE=1、乗車場はさらに CHECK_BOARDING=1 を指定します。
 
 手動巻き上げ中は着席した運転者を表示し、車速に合わせてクランクとドラムを回します。足先はペダルに追従しません。COASTER_SHOT と CHECK_BIKE=1 で確認できます。機構の分割を反映するため、以前のデータは ./prepare.sh で再生成してください。
+
+## 車両の内装と外装
+
+`models/coach.glb` は座席、手すりの上端、装飾帯、金具とステップをまとめた車両用部品です。元の台車、乗降口、安全バーの支点はそのまま使います。両コースターに反映するには `./prepare.sh` でデータを再出力します。通常のビルドには Blender は不要です。
+
+Blender 4.3 でモデルを再生成する場合はこのディレクトリで以下を実行します。出力先の GLB は上書きされます。
+
+```sh
+blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/models/coach.glb"
+```
+
+車両の接写には `CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1 COASTER_SHOT=/tmp/car.png cargo run --locked --release` を使います。反射は空と地面の色を近似した環境マップで、駅や乗客の実際の映り込みはありません。

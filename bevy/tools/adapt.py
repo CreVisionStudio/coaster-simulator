@@ -68,3 +68,11 @@ text = text.replace('match id:\n\t\t"statue":\n\t\t\t_statue', '''if color_idx >
 path.write_text(text)
 capture = path.parent / 'capture.gd'
 capture.write_text(capture.read_text().replace('file.store_32(part)', 'file.store_32(part + 1 if mat and mat.has_meta("custom_paint") else part)'))
+
+# Preserve the mechanical underframe, opening, pivot nodes and ride transforms.
+# Replace only the bench assembly in the temporary Godot scene.
+text = path.read_text()
+start = text.index('\tboxm(car, Vector3(0, 0.68, 0.32)')
+end = text.index('\t# Bogies', start)
+text = text[:start] + '\tcar.add_child(preload("res://coach.glb").instantiate())\n' + text[end:]
+path.write_text(text)

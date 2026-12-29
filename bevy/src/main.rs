@@ -103,9 +103,10 @@ fn main() {
         .add_systems(Last, verify)
         .run();
 }
-fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
+fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<Assets<Image>>) {
     commands.spawn((
         Camera3d::default(),
+        light::reflections(&mut images),
         DistanceFog::default(),
         Projection::Perspective(PerspectiveProjection {
             fov: 72f32.to_radians(),
@@ -291,6 +292,11 @@ fn check_view(
             walker.pos = Vec3::new(4., 3.2, 5.);
             walker.yaw = 0.66;
             walker.pitch = -0.15;
+            if std::env::var_os("CHECK_CAR").is_some() {
+                walker.pos = Vec3::new(4.96, 3.55, 2.05);
+                walker.yaw = 0.685;
+                walker.pitch = -0.39;
+            }
         }
         if std::env::var_os("CHECK_PHOTO").is_some() {
             day.selected = None;
