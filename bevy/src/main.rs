@@ -76,40 +76,6 @@ fn main() {
         app.add_systems(
             Startup,
             (photo::setup_flash, decor::catalog_load, decor::catalog_view).chain(),
-            (
-                photo::setup_flash,
-                sound::restore,
-                park::setup,
-                scene,
-                hud::setup,
-                check_view,
-            ),
-        )
-        .add_systems(
-            Update,
-            (
-                (touch::input, hud::click).chain(),
-                walk::walk,
-                ride::drive,
-                editor::update,
-                (land::update, decor::render).chain(),
-                park::change_track,
-                temple::rebuild,
-                temple::operate,
-                temple::animate,
-                day::operate,
-                second::update,
-                ride::duplicate,
-                (photo::update, sound::update, sound::persist).chain(),
-                (light::update, render::update).chain(),
-                ride::animate,
-                people::update,
-                hud::status,
-                (hud::info, guide::update).chain(),
-                (hud::menu, touch::draw, locale::title).chain(),
-                office::save,
-            )
-                .chain(),
         )
         .add_systems(Last, verify)
         .run();
@@ -142,11 +108,17 @@ fn main() {
             second::update,
             ride::duplicate,
             (photo::update, sound::update, sound::persist).chain(),
-            light::update,
+            (light::update, render::update).chain(),
             ride::animate,
             people::update,
-            hud::status,
-            (hud::info, guide::update).chain(),
+            // Display aggregation cap: text shaping at 10Hz is
+            // plenty for status readouts and saves CPU every frame.
+            hud::status.run_if(bevy::time::common_conditions::on_timer(
+                std::time::Duration::from_millis(100),
+            )),
+            (hud::info, guide::update).chain().run_if(
+                bevy::time::common_conditions::on_timer(std::time::Duration::from_millis(100)),
+            ),
             (hud::menu, touch::draw, locale::title).chain(),
             office::save,
         )
@@ -155,9 +127,36 @@ fn main() {
     .add_systems(Last, verify)
     .run();
 }
-fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<Assets<Image>>) {
+fn scene(
+    mut commands: Commands,
+    walker: Res<walk::Walker>,
+    mut images: ResMut<Assets<Image>>,
+    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
+) {
+    let base = window.resolution.physical_size();
+    let mut image = Image::new_fill(
+        bevy::render::render_resource::Extent3d {
+            width: base.x,
+            height: base.y,
+            depth_or_array_layers: 1,
+        },
+        bevy::render::render_resource::TextureDimension::D2,
+        &[0, 0, 0, 255],
+        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    image.sampler = bevy::image::ImageSampler::linear();
+    image.texture_descriptor.usage |=
+        bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT
+            | bevy::render::render_resource::TextureUsages::COPY_SRC;
+    let target = images.add(image);
+    commands.insert_resource(render::SceneTarget {
+        image: target.clone(),
+        base,
+    });
     commands.spawn((
         Camera3d::default(),
+        bevy::camera::RenderTarget::Image(target.clone().into()),
         light::reflections(&mut images),
         DistanceFog::default(),
         Projection::Perspective(PerspectiveProjection {
@@ -169,6 +168,29 @@ fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<A
         Tonemapping::ReinhardLuminance,
         Msaa::Sample4,
         walker.view(),
+    ));
+    // UI camera renders HUD at native resolution over the upscaled
+    // 3D target image.
+    commands.spawn((
+        Camera2d,
+        Camera {
+            order: 1,
+            clear_color: bevy::camera::ClearColorConfig::None,
+            ..default()
+        },
+        bevy::ui::IsDefaultUiCamera,
+    ));
+    commands.spawn((
+        ImageNode::new(target),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            width: percent(100.),
+            height: percent(100.),
+            ..default()
+        },
+        GlobalZIndex(-1),
     ));
     commands.spawn((
         DirectionalLight {
@@ -193,6 +215,9 @@ fn verify(
     if let Ok(n) = std::env::var("COASTER_BENCH") {
         let n: u32 = n.parse().unwrap_or(60);
         *frame += 1;
+        if std::env::var_os("COASTER_FRAME_LOG").is_some() {
+            println!("FRAME {} t={:.2}", *frame, bench_start.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.));
+        }
         if *frame == 5 {
             *bench_start = Some(std::time::Instant::now());
         } else if *frame >= 5 + n {

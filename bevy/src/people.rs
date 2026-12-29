@@ -14,7 +14,16 @@ use bevy::{
     prelude::*,
     render::render_resource::PrimitiveTopology,
 };
-use std::{collections::HashMap, fs};
+use std::{collections::HashMap, fs, sync::OnceLock};
+fn people_cell() -> f32 {
+    static CELL: OnceLock<f32> = OnceLock::new();
+    *CELL.get_or_init(|| {
+        std::env::var("COASTER_people_cell()")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.03)
+    })
+}
 
 struct Motion {
     parents: Vec<usize>,
@@ -58,7 +67,7 @@ struct Model {
     sex: usize,
     bones: Vec<usize>,
     inverse: Handle<SkinnedMeshInverseBindposes>,
-    parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>, Handle<StandardMaterial>)>,
 }
 impl Model {
     fn load(
@@ -106,28 +115,89 @@ impl Model {
                 },
                 ..maps
             });
+            let positions = src.vectors::<3>(n);
+            let normals = src.vectors::<3>(n);
+            let uvs = src.vectors::<2>(n);
+            let joints: Vec<[u16; 4]> = (0..n)
+                .map(|_| {
+                    std::array::from_fn(|_| {
+                        u16::from_le_bytes(src.bytes(2).try_into().unwrap())
+                    })
+                })
+                .collect();
+            let weights = src.vectors::<4>(n);
+            let indices: Vec<u32> = (0..k).map(|_| src.int()).collect();
+            // Vertex-cluster the skinned mesh (1.2cm cells): ~17k
+            // triangles per guest is far beyond what a handheld GPU
+            // needs for a 1.7m character, and skinning is per-vertex.
+            let mut map: HashMap<(i32, i32, i32), u32> = HashMap::new();
+            let mut remap = vec![0u32; n];
+            let mut keep: Vec<usize> = Vec::new();
+            for (i, p) in positions.iter().enumerate() {
+                let key = (
+                    (p[0] / people_cell()).round() as i32,
+                    (p[1] / people_cell()).round() as i32,
+                    (p[2] / people_cell()).round() as i32,
+                );
+                remap[i] = *map.entry(key).or_insert_with(|| {
+                    keep.push(i);
+                    (keep.len() - 1) as u32
+                });
+            }
+            let mut seen = std::collections::HashSet::new();
+            let mut out: Vec<u32> = Vec::with_capacity(indices.len());
+            for t in indices.chunks_exact(3) {
+                let (a, b, c) = (
+                    remap[t[0] as usize],
+                    remap[t[1] as usize],
+                    remap[t[2] as usize],
+                );
+                if a == b || b == c || a == c {
+                    continue;
+                }
+                let mut key = [a, b, c];
+                key.sort_unstable();
+                if seen.insert((key[0], key[1], key[2])) {
+                    out.extend_from_slice(&[a, b, c]);
+                }
+            }
             let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
-                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, src.vectors::<3>(n))
-                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, src.vectors::<3>(n))
-                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, src.vectors::<2>(n))
+                .with_inserted_attribute(
+                    Mesh::ATTRIBUTE_POSITION,
+                    keep.iter().map(|&i| positions[i]).collect::<Vec<_>>(),
+                )
+                .with_inserted_attribute(
+                    Mesh::ATTRIBUTE_NORMAL,
+                    keep.iter().map(|&i| normals[i]).collect::<Vec<_>>(),
+                )
+                .with_inserted_attribute(
+                    Mesh::ATTRIBUTE_UV_0,
+                    keep.iter().map(|&i| uvs[i]).collect::<Vec<_>>(),
+                )
                 .with_inserted_attribute(
                     Mesh::ATTRIBUTE_JOINT_INDEX,
                     VertexAttributeValues::Uint16x4(
-                        (0..n)
-                            .map(|_| {
-                                std::array::from_fn(|_| {
-                                    u16::from_le_bytes(src.bytes(2).try_into().unwrap())
-                                })
-                            })
-                            .collect(),
+                        keep.iter().map(|&i| joints[i]).collect(),
                     ),
                 )
-                .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, src.vectors::<4>(n))
-                .with_inserted_indices(Indices::U32((0..k).map(|_| src.int()).collect()));
+                .with_inserted_attribute(
+                    Mesh::ATTRIBUTE_JOINT_WEIGHT,
+                    keep.iter().map(|&i| weights[i]).collect::<Vec<_>>(),
+                )
+                .with_inserted_indices(Indices::U32(out));
             if let Some(t) = tangent {
-                mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+                mesh.insert_attribute(
+                    Mesh::ATTRIBUTE_TANGENT,
+                    keep.iter().map(|&i| t[i]).collect::<Vec<_>>(),
+                );
             }
-            parts.push((meshes.add(mesh), mat));
+            let mut flat = mats.get(&mat).unwrap().clone();
+            flat.normal_map_texture = None;
+            flat.occlusion_texture = None;
+            flat.metallic_roughness_texture = None;
+            flat.unlit = true;
+            let flat = mats.add(flat);
+            parts.push((meshes.add(mesh), mat, flat));
         }
         assert!(src.0.is_empty());
         Self {
@@ -170,11 +240,12 @@ impl Actor {
             inverse_bindposes: model.inverse.clone(),
             joints: model.bones.iter().map(|&i| joints[i]).collect(),
         };
-        for (mesh, mat) in &model.parts {
+        for (mesh, mat, flat) in &model.parts {
             cmd.spawn((
                 ChildOf(root),
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(mat.clone()),
+                crate::park::FlatMaterial(mat.clone(), flat.clone()),
                 skin.clone(),
             ));
         }
@@ -196,7 +267,7 @@ impl Actor {
         xf: Transform,
         clip: usize,
         dt: f32,
-        far: bool,
+        far: u8,
     ) {
         self.seen = true;
         if self.clip != clip {
@@ -210,7 +281,15 @@ impl Actor {
         }
         self.elapsed += dt * if clip == 1 { 1.15 } else { 1. };
         self.wait += dt;
-        if (far || clip == 0) && self.wait < 0.1 && self.transition <= 0. {
+        // Far actors update in staggered groups (disnana-style group
+        // throttling): near guests pose every frame, mid guests at
+        // 10Hz, far guests at 4Hz. Root motion still updates above.
+        let interval: f32 = match far {
+            0 => 0.,
+            1 => 0.1,
+            _ => 0.25,
+        };
+        if (far > 0 || clip == 0) && self.wait < interval.max(0.1) && self.transition <= 0. {
             return;
         }
         let weight = if self.transition > 0. {
@@ -279,6 +358,7 @@ pub fn update(
     for a in actors.values_mut() {
         a.seen = false;
     }
+    let mut detailed = 0usize;
     let mut show = |slot, i, id, xf: Transform, clip| {
         let model = models
             .entry(id)
@@ -289,14 +369,18 @@ pub fn update(
         let key = (slot, i);
         if let Some(a) = actors.get_mut(&key) {
             if a.model == id {
-                a.pose(
-                    motion,
-                    &mut transforms,
-                    xf,
-                    clip,
-                    time.delta_secs(),
-                    xf.translation.distance_squared(cam.translation) > 324.,
-                );
+                // Only the first 12 guests get per-frame posing;
+                // the rest join the throttled groups.
+                detailed += 1;
+                let dist2 = xf.translation.distance_squared(cam.translation);
+                let far = if dist2 > 2500. {
+                    2
+                } else if dist2 > 324. || detailed > 12 {
+                    1
+                } else {
+                    0
+                };
+                a.pose(motion, &mut transforms, xf, clip, time.delta_secs(), far);
                 return;
             }
             cmd.entity(a.root).despawn();
@@ -500,7 +584,7 @@ pub fn portraits(
             angle + 0.16 * ((i % 3) as f32 - 1.)
         });
         let at = Vec3::new((i % 5) as f32 - 2., 1. - (i / 5) as f32, 0.) * pitch;
-        for (handle, material) in actor.parts {
+        for (handle, material, _) in actor.parts {
             let mut mesh = meshes.get_mut(&handle).unwrap();
             mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_INDEX);
             mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);

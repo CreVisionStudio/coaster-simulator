@@ -13,6 +13,7 @@
 use bevy::{
     light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
+    window::PrimaryWindow,
 };
 
 const DEGRADE_FRAMES: u32 = 90;
@@ -34,14 +35,35 @@ impl Tier {
             Tier::Low => 512,
         }
     }
+    fn msaa(self) -> Msaa {
+        match self {
+            Tier::High => Msaa::Sample4,
+            Tier::Balanced => Msaa::Off,
+            // MSAA is pure fill-rate cost; at Eco/Low the resolution
+            // scale below hides aliasing more cheaply.
+            Tier::Eco | Tier::Low => Msaa::Off,
+        }
+    }
+    /// Internal render-resolution scale (window logical size is kept,
+    /// so UI layout is unchanged). Fill rate is the bottleneck on
+    /// handheld GPUs, so this is the biggest lever at low tiers.
+    fn scale(self) -> f32 {
+        match self {
+            Tier::High => 1.,
+            Tier::Balanced => 0.85,
+            Tier::Eco => 0.65,
+            Tier::Low => 0.38,
+        }
+    }
     fn cascades(self) -> CascadeShadowConfig {
         let (num_cascades, maximum_distance, first_cascade_far_bound) = match self {
             Tier::High => (4, 150., 10.),
             Tier::Balanced => (3, 120., 10.),
-            Tier::Eco => (2, 90., 12.),
-            // Two cascades even at Low: a single 60m cascade made near
-            // shadows ~12cm/texel; 512px over a 10m first cascade is ~2cm.
-            Tier::Low => (2, 70., 10.),
+            Tier::Eco => (2, 80., 12.),
+            // One short cascade at Low: shadow rendering re-draws the
+            // whole park, so cascade count/distance is the expensive
+            // part on weak GPUs; 512px over 55m still reads as shadows.
+            Tier::Low => (1, 55., 55.),
         };
         CascadeShadowConfigBuilder {
             num_cascades,
@@ -84,6 +106,15 @@ impl Tier {
             Tier::Low => 0.050,
         }
     }
+}
+
+/// Offscreen 3D render target, upscaled by a fullscreen UI image.
+/// Fill rate is the handheld bottleneck, so tiers render the 3D scene
+/// at a fraction of window resolution while HUD stays native.
+#[derive(Resource)]
+pub struct SceneTarget {
+    pub image: Handle<Image>,
+    pub base: UVec2,
 }
 
 #[derive(Resource)]
@@ -163,12 +194,53 @@ pub fn update(
     mut quality: ResMut<Quality>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
     mut sun: Single<&mut CascadeShadowConfig>,
+    mut camera: Single<(&mut Msaa, &mut bevy::core_pipeline::tonemapping::Tonemapping), With<Camera3d>>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut sun_light: Single<&mut DirectionalLight>,
+    mut variants: Query<(
+        &crate::park::FlatMaterial,
+        &mut MeshMaterial3d<StandardMaterial>,
+    )>,
+    target: Option<Res<SceneTarget>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     quality.tick(time.delta_secs());
     if quality.applied != Some(quality.tier) {
         quality.applied = Some(quality.tier);
         shadow_map.size = quality.tier.shadow_size();
         **sun = quality.tier.cascades();
+        *camera.0 = quality.tier.msaa();
+        *camera.1 = if matches!(quality.tier, Tier::Eco | Tier::Low) {
+            bevy::core_pipeline::tonemapping::Tonemapping::None
+        } else {
+            bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance
+        };
+        let _ = &window;
+        if let Some(target) = &target {
+            let size = (target.base.as_vec2() * quality.tier.scale())
+                .as_uvec2()
+                .max(UVec2::splat(16));
+            if let Some(mut image) = images.get_mut(&target.image)
+                && image.texture_descriptor.size.width != size.x
+            {
+                image.resize(bevy::render::render_resource::Extent3d {
+                    width: size.x,
+                    height: size.y,
+                    depth_or_array_layers: 1,
+                });
+            }
+        }
+        // Shadow pass re-draws the park; at Low it costs more than
+        // the shadows are worth on a handheld GPU.
+        sun_light.shadow_maps_enabled = quality.tier != Tier::Low;
+        let flat = matches!(quality.tier, Tier::Eco | Tier::Low);
+        for (variant, mut material) in &mut variants {
+            material.0 = if flat {
+                variant.1.clone()
+            } else {
+                variant.0.clone()
+            };
+        }
     }
 }
 
