@@ -703,3 +703,81 @@ fn custom_theme_and_upgrades() {
     assert_eq!(d.office.decor.bonus(0), 2.);
     assert_eq!(d.coins, 83000)
 }
+
+// Screenshot-only contact sheets use the same packed meshes as the editor.
+pub fn catalog_load(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    park::load(
+        "data/park7.bin",
+        park::Layer::Decor,
+        &mut commands,
+        &mut meshes,
+        &mut materials,
+        &mut images,
+    );
+}
+pub fn catalog_view(
+    lib: Res<Library>,
+    meshes: Res<Assets<Mesh>>,
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut clear: ResMut<ClearColor>,
+) {
+    use bevy::mesh::VertexAttributeValues;
+    let first: usize = std::env::var("CHECK_CATALOG").unwrap().parse().unwrap();
+    assert!(first < ITEMS.len());
+    clear.0 = Color::srgb_u8(56, 67, 75);
+    commands.spawn((
+        Camera3d::default(),
+        bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance,
+        crate::light::reflections(&mut images),
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: bevy::camera::ScalingMode::FixedVertical {
+                viewport_height: 6.,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_xyz(0., 0., 12.),
+    ));
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 17500.,
+            color: Color::srgb(1., 0.91, 0.79),
+            ..default()
+        },
+        Transform::from_xyz(-4., 7., 4.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    let rot = Quat::from_rotation_x(0.24) * Quat::from_rotation_y(-0.38);
+    for (i, id) in (first..ITEMS.len().min(first + 12)).enumerate() {
+        let parts = &lib.0[id * 3];
+        let (mut min, mut max) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+        for (mesh, _) in parts {
+            let Some(VertexAttributeValues::Float32x3(points)) = meshes
+                .get(mesh)
+                .unwrap()
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+            else {
+                panic!()
+            };
+            for p in points {
+                let q = rot * Vec3::from(*p);
+                min = min.min(q);
+                max = max.max(q);
+            }
+        }
+        let span = max - min;
+        let scale = (2.44 / span.x).min(1.86 / span.y);
+        assert!(scale.is_finite() && scale > 0.);
+        let center = Vec3::new((i % 4) as f32 * 2.66 - 3.99, 2. - (i / 4) as f32 * 2., 0.);
+        let xf = Transform::from_translation(center - (min + max) * 0.5 * scale)
+            .with_rotation(rot)
+            .with_scale(Vec3::splat(scale));
+        for (mesh, mat) in parts {
+            commands.spawn((xf, Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone())));
+        }
+    }
+}

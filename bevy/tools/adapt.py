@@ -105,3 +105,11 @@ path.write_text(text.replace(hook, hook + '\tm.set_meta("palm_frond", true)\n'))
 text = capture.read_text()
 capture.write_text(text.replace('return int(masked) |',
     'return (4096 if mat and mat.has_meta("palm_frond") else 0) | int(masked) |'))
+
+# Extra geometry is authored only in the offline copy. Both color variants
+# go through the same construction, including the paintable accent material.
+text = path.read_text()
+hook = '\tif with_base:\n\t\t_add_decor_base_ring(root, _decor_feet(id))'
+assert text.count(hook) == 1
+text = text.replace(hook, '\t_finish_prop(root, id, accent)\n' + hook)
+path.write_text(text + Path('tools/props.inc').read_text())

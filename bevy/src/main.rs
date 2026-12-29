@@ -33,8 +33,8 @@ use bevy::{
 };
 fn main() {
     let day = office::load();
-    App::new()
-        .insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
         .insert_resource(GlobalAmbientLight {
             color: Color::srgb(0.88, 0.93, 1.),
             brightness: 800.,
@@ -63,46 +63,55 @@ fn main() {
                     synchronous_pipeline_compilation: true,
                     ..default()
                 }),
-        )
-        .add_systems(
+        );
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CATALOG").is_some() {
+        app.add_systems(
             Startup,
-            (
-                photo::setup_flash,
-                sound::restore,
-                park::setup,
-                scene,
-                hud::setup,
-                check_view,
-            ),
-        )
-        .add_systems(
-            Update,
-            (
-                (touch::input, hud::click).chain(),
-                walk::walk,
-                ride::drive,
-                editor::update,
-                (land::update, decor::render).chain(),
-                park::change_track,
-                temple::rebuild,
-                temple::operate,
-                temple::animate,
-                day::operate,
-                second::update,
-                ride::duplicate,
-                (photo::update, sound::update, sound::persist).chain(),
-                light::update,
-                ride::animate,
-                people::update,
-                hud::status,
-                (hud::info, guide::update).chain(),
-                (hud::menu, touch::draw, locale::title).chain(),
-                office::save,
-            )
-                .chain(),
+            (photo::setup_flash, decor::catalog_load, decor::catalog_view).chain(),
         )
         .add_systems(Last, verify)
         .run();
+        return;
+    }
+    app.add_systems(
+        Startup,
+        (
+            photo::setup_flash,
+            sound::restore,
+            park::setup,
+            scene,
+            hud::setup,
+            check_view,
+        ),
+    )
+    .add_systems(
+        Update,
+        (
+            (touch::input, hud::click).chain(),
+            walk::walk,
+            ride::drive,
+            editor::update,
+            (land::update, decor::render).chain(),
+            park::change_track,
+            temple::rebuild,
+            temple::operate,
+            temple::animate,
+            day::operate,
+            second::update,
+            ride::duplicate,
+            (photo::update, sound::update, sound::persist).chain(),
+            light::update,
+            ride::animate,
+            people::update,
+            hud::status,
+            (hud::info, guide::update).chain(),
+            (hud::menu, touch::draw, locale::title).chain(),
+            office::save,
+        )
+            .chain(),
+    )
+    .add_systems(Last, verify)
+    .run();
 }
 fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<Assets<Image>>) {
     commands.spawn((
