@@ -61,6 +61,43 @@ CAST = {
 }
 
 
+# Resting poses in mm: corner lift, left/right bias, lip separation,
+# eyelid opening adjustment, raised brow, horizontal and vertical gaze.
+POSES = {
+    'f001': (4.8, .8, .7, .1, .9, .4, .0),
+    'f002': (7.2,-.7,2.6,-.4, .4,-.4, .2),
+    'f003': (3.4,-1.3,.2, .3,-.8, .7,-.1),
+    'f005': (1.2, .6, .8, .7,1.4,-.3, .4),
+    'f007': (6.3, .9,1.3,-.3, .2, .4,-.2),
+    'f008': (4.3,-.9, .5, .4,-.6,-.6, .3),
+    'f011': (7.8, .5,3.5, .0, .5,-.2, .1),
+    'f012': (2.3, .6, .3, .6,-.4, .2, .2),
+    'f019': (5.7,-.4,1.1, .2, .6, .3, .0),
+    'f018': (2.9,-.8, .5,-.2,1.1,-.7, .5),
+    'f006': (6.7, .7,2.2,-.1,-.4, .5, .2),
+    'm002': (3.9,1.1, .4, .3, .9,-.5,-.1),
+    'm003': (1.5,-.7, .0, .1,-.9, .7, .1),
+    'm006': (7.6, .8,3.1,-.2, .5, .1, .1),
+    'm009': (3.7,-1.3,.4, .2,1.3,-.5, .2),
+    'm011': ( .8, .5,1.4, .4, .2, .8, .0),
+    'm013': (2.8,-1.2,.1,-.2,-.4,-.6,-.3),
+    'm014': (7.4, .4,3.7,-.5, .6,-.3, .1),
+    'm017': (4.4, .8, .6,-.1, .9, .5, .1),
+    'm024': (6.1,-1.,1.7, .1,-.4,-.4, .2),
+    'm001': (4.9, .3, .8, .4, .1, .6, .2),
+    'm007': (6.9, .9,2.4,-.4,1.1,-.6, .1),
+    'm010': (2.2,-.8, .0,-.3,-.3, .4, .3),
+    'm012': (4.1, .8, .7, .3, .2, .0,-.1),
+    'm019': (1.9,1.2, .2,-.1,-.7,-.7, .1),
+    'm022': (6.5,-.6,1.8, .3, .7, .6, .0),
+    'm023': (3.8,-1., .4, .1, .9,-.2,-.2),
+    'm027': (1.7, .8, .9, .4,-.6, .2, .0),
+    'f170': (2.6, .4, .2, .5, .3, .0, .1),
+    'm171': (1.1,-.4, .0, .2, .6, .1, .1),
+}
+EXPRESSION = {c: POSES[name] for name,c in CAST.items()}
+
+
 def bell(x, width):
     return np.exp(-(x/width)**2)
 
@@ -98,17 +135,35 @@ def landmarks(c,x,y):
     s = abs(x)
     eye = s-c.spacing
     line = y-c.tilt*eye/14-.45*np.sign(x)*np.sin(c.age)
-    mouth = y+63-c.smile*(x/c.mouth)**2
+    lift,bias,gap,_,arch,_,_ = EXPRESSION[c]
+    # Couple raised mouth corners to malar and lower lid motion.
+    line -= .13*lift*bell(eye,15)
+    curve = np.minimum(s/c.mouth,1.15)
+    mouth = y+63-(lift+bias*np.sign(x))*curve**2+.55*bell(x,4)
     bow = 4+1.8*bell(s-5,3)-1.1*bell(s,2)
     brow = y-(15+c.tilt)-(.85+c.cheek*.56)*bell(eye-6,12)+.005*eye**2
+    brow -= arch*np.sign(x)*bell(eye,19)+.22*lift
     return s,eye,line,mouth,bow,brow
+
+
+def lids(c,e):
+    lift,_,_,extra,_,_,_ = EXPRESSION[c]
+    width = 14.8-.04*(c.age-32)
+    lid = sat(1-(e/width)**2)**.68
+    upper = (5.85-.032*(c.age-30)+extra-.09*lift)*lid
+    lower = (-3.95-.13*c.tilt-extra*.3+.22*lift)*lid
+    return lid,upper,lower
 
 
 def face(c,a,y):
     x,level,z = cranium(c,a,y)
     s,e,l,m,b,r = landmarks(c,x,y)
     g = bell
-    dz = (4+c.cheek)*g(s-38,20)*g(y+21,17)
+    lift,bias,gap,*_ = EXPRESSION[c]
+    tension = lift+bias*np.sign(x)
+    dz = (4+c.cheek+.44*tension)*g(s-38,20)*g(y+22-.72*tension,17)
+    dz -= .36*tension*g(s-c.mouth,4)*g(m,5)
+    dz -= .5*gap*g(x,15)*g(m,2)
     dz += 4*g(r,8)*g(e,22)-6*g(l,10)*g(e,19)
     dz += 4*g(e,12)*g(l,5)
     dz += (c.nose*.61)*g(x,c.bridge*.74)*g(y+18,24)
@@ -159,10 +214,10 @@ def relief(c):
     a = angles(u)
     x,_,_ = cranium(c,a,y)
     s,e,l,m,b,r = landmarks(c,x,y)
-    lid = sat(1-(e/14.4)**2)**.72
+    lid,upper,lower = lids(c,e)
     h = 1.6*bell(e,10.5)*bell(l,5.8)
-    h += .79*bell(l-5.5*lid,1.5)*lid + .56*bell(l+3.7*lid,1.6)*lid
-    h -= .44*bell(l-5.5*lid-2.8,1)*lid
+    h += .79*bell(l-upper,1.5)*lid + .56*bell(l-lower,1.6)*lid
+    h -= .44*bell(l-upper-2.8,1)*lid
     h += .62*bell(m-b*.52,1.8)*bell(x,c.mouth*.78)
     h += .48*bell(m+3,1.7)*bell(x,c.mouth*.74)
     h -= .76*bell(s-8,2.4)*bell(y+39,1.65)
@@ -191,33 +246,52 @@ def complexion(c,seed):
     skin = mix(skin,rgb(c.hair)*.63,brows*.74)
     # The mouth corners follow the individual smile curvature.
     lip = sat(1-(s/c.mouth)**2)
-    skin = mix(skin,base*[.94,.62,.72],sat((np.where(m>0,b,6)*lip-abs(m)+.45)*1.5))
-    skin = mix(skin,base*[.27,.18,.22],g(m+.4*g(s,3),.82)*sat(lip*6))
+    lift,bias,gap,_,_,dx,dy = EXPRESSION[c]
+    # Soft vermilion boundary, raised commissures, and a thin moist seam.
+    half = .5*gap*lip
+    vermilion = sat((np.where(m>0,b,5.6)*lip+half-abs(m)+1.1)/2.1)
+    skin = mix(skin,base*[.94,.66,.73],vermilion)
+    skin *= (1-.11*g(m-2-half,2)*lip)[...,None]
+    skin += (g(m+2.8+half,1.3)*lip)[...,None]*[12,9,9]
+    seam = sat((half+1-abs(m))*1.1)*sat(lip*7)
+    skin = mix(skin,base*[.30,.17,.19],seam)
+    if gap>1.5:
+        teeth = sat((half-.4-abs(m-.25))*1.75)*sat((lip-.3)*2)
+        skin = mix(skin,np.array([183,164,146]),teeth)
+    corner = g(s-c.mouth,2.5)*g(m,2.1)
+    fold = g(s-19-.31*(-y-42),2.3)*g(y+52,12)
+    skin *= (1-.3*corner-.013*lift*fold)[...,None]
     skin = mix(skin,base*.19,g(s-8,3.6)*g(y+38.7,1.85))
     # Socket shadows, wet lash line and almond-shaped palpebral opening.
-    lid = sat(1-(e/14.4)**2)**.72
-    upper,lower = (5.55-.035*(c.age-30))*lid,-(3.4+.16*c.tilt)*lid
+    lid,upper,lower = lids(c,e)
     skin *= (1-.19*g(l-upper-3,1.1)*lid-.1*g(l-lower+3,1.4)*lid)[...,None]
     opening = sat((upper-l+.4)*1.6)*sat((l-lower+.45)*1.6)*sat(lid*8)
-    pupil = np.hypot(e,l-1.2)
-    iris = (rgb(c.iris)+[9,7,3])*(1+.21*np.sin(47*np.arctan2(l-1.2,e))+.09*grain)[...,None]
+    # Shift both pupils together, accounting for the mirrored eye coordinates.
+    iris_x = e-np.sign(x)*dx+.55
+    iris_y = l-.78-dy
+    pupil = np.hypot(iris_x,iris_y)
+    iris = (rgb(c.iris)+[9,7,3])*(1+.21*np.sin(47*np.arctan2(iris_y,iris_x))+.09*grain)[...,None]
     iris *= (1-.58*g(pupil-5.4,.8))[...,None]
     white = (1-.23*(e/15)**2)[...,None]*[183,169,158]
     eye = mix(white,iris,sat(6.7-pupil))
     eye = mix(eye,np.array([13,10,9]),sat((3.55-pupil)*1.8))
     eye *= (1-.42*g(l-upper,3))[...,None]
-    eye = mix(eye,np.array([245,243,239]),g(e+np.sign(x)*2,1.1)*g(l-3,1))
+    eye = mix(eye,np.array([245,243,239]),g(iris_x+np.sign(x)*1.95,.88)*g(iris_y-2,.85))
+    eye *= (1-.14*g(abs(e)-11,3))[...,None]
     skin = mix(skin,eye,opening)
+    skin += (g(l-lower+.81,.52)*lid)[...,None]*[16,10,11]
     skin = mix(skin,base*.17,g(l-upper,.87)*sat(lid*5))
     skin = mix(skin,base*.52,g(l-lower,.65)*sat(lid*4))
     skin = mix(base+grain[...,None]*2.5,skin,sat(3*np.cos(a)))
     skin *= (.84+.16*sat((y+109)/20))[...,None]
     rough = 169+grain*5-26*g(x,15)*g(y+19,26)
-    rough -= 107*opening*sat(3*np.cos(a))
+    rough -= 57*opening*sat(3*np.cos(a))
     # Allocate the edge of the atlas for ear cartilage.
     ear = (u-.061)/.04
     inner = bell(ear, .48)*bell(v-.47,.051)
     skin = mix(skin,base*[.64,.42,.41],inner*.86)
+    density = scalp(c,a,y,grain)
+    skin = mix(skin,rgb(c.hair)*.76,density*.89)
     return image(skin), image(np.stack([np.full_like(x,255),rough,np.full_like(x,255)],axis=2))
 
 
@@ -285,14 +359,11 @@ def anatomy(c,male,joints):
     return mesh.pack()
 
 
-def haircut(c,male,joints):
-    mesh = Surface(male,joints)
+def roots(c,a):
+    """Hairline height in the shared cylindrical scalp coordinates."""
     style = c.style
-    u,t = grid(56,20)
-    a = (u-.5)*2*np.pi
     front = sat((np.cos(a)-.32)*1.65)
-    volume = {'buzz':2,'recede':5,'crop':10,'curl':19,'crest':21,'sweep':13,
-              'bob':15,'fringe':12,'patrol':2,'hood':2,'cap':2,'officer':2}.get(style,8)
+    volume = {'crop':10,'crest':21,'sweep':13,'bob':15}.get(style,8)
     hairline = 57 if style!='fringe' else 11
     hairline += 14 if style=='recede' else 0
     edge = -66+66*sat((np.cos(a)+.85)*1.12)+hairline*front
@@ -302,12 +373,42 @@ def haircut(c,male,joints):
     edge += 3*np.sin(5*a+c.part*6)+1.3*np.sin(11*a)
     if style=='bald':
         edge += 155*front
-    edge = np.minimum(edge,103)
+    # Widows peak, temple recesses and asymmetry follow the part.
+    edge += (4+c.age*.054)*bell(abs(a)-.65,.23)*front
+    edge -= (1.5+c.cheek*.58)*bell(a-.12*c.part,.24)
+    edge += .52*np.sin(21*a+c.age)+.26*np.cos(37*a+5*c.part)
+    return np.minimum(edge,103)
+
+
+def scalp(c,a,y,grain):
+    # Restrict to the front and sides: the back UV strip doubles as neck/ear skin.
+    depth = y-roots(c,a)
+    flow = a + .003*depth*np.sin(3*a+c.part)+.006*c.part*depth
+    wisps = .45*np.cos(137*flow+c.age)+.35*np.sin(213*flow)+.2*grain
+    density = sat((depth+10+2.7*wisps)/18)
+    density *= sat((1.65-abs(a))/.37)
+    if c.style=='bald':
+        density *= sat((96-y)/16)
+    return density
+
+
+def haircut(c,male,joints):
+    mesh = Surface(male,joints)
+    style = c.style
+    u,t = grid(104,20)
+    a = (u-.5)*2*np.pi
+    front = sat((np.cos(a)-.32)*1.65)
+    volume = {'buzz':2,'recede':5,'crop':10,'curl':19,'crest':21,'sweep':13,
+              'bob':15,'fringe':12,'patrol':2,'hood':2,'cap':2,'officer':2}.get(style,8)
+    edge = roots(c,a)
+    # Extend the shell into the fine hair zone. Alpha coverage below
+    # blends this overlap into the short hairs painted on the scalp.
+    edge -= (2+1.5*front)*sat((102-edge)/14)
     y = edge+(104-edge)*t
     x,level,z = cranium(c,a,y)
     wave = np.sin(17*a+t*6)+.6*np.sin(29*a+t*8)
     thick = (volume+wave*volume*.08)*(1-.62*bell(a-c.part,.09))
-    thick *= .28+.72*sat(t*8)
+    thick *= .085+.915*sat(t*6)
     if style in ('bob','sweep','parted','crop','long'):
         thick += front*bell(a+.41*np.sign(c.part),.47)*bell(t-.28,.3)*12
     if style=='curl':
@@ -369,7 +470,13 @@ def strands(c,seed):
     value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
     dy,dx = np.gradient(value)
     normal = unit(np.stack((-dx*1.25,-dy*.75,np.ones_like(dx)),axis=-1))
-    return image(rgb(c.hair)*value[...,None]), image((normal+1)*127.5)
+    # Fine tapered ends across the perimeter; retain a fully covered core.
+    filament = rng.uniform(-1,1,512)[phase]
+    clump = .45*np.sin(wave*33)+.33*np.sin(wave*51)+.22*np.cos(wave*17)
+    alpha = sat((.909-t+.012*clump+.025*filament)/.102+.5)
+    color = image(rgb(c.hair)*value[...,None])
+    color.putalpha(Image.fromarray(np.round(alpha*255).astype('u1')))
+    return color, image((normal+1)*127.5)
 
 
 def generate(name,joints):

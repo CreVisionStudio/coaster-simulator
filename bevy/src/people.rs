@@ -63,7 +63,15 @@ fn blend(a: Transform, b: Transform, t: f32) -> Transform {
     Transform::from_translation(a.translation.lerp(b.translation, t))
         .with_rotation(a.rotation.slerp(b.rotation, t))
 }
+// SK02 places the face and hair first (tools/people.py::model).
+const HEAD_PARTS: usize = 2;
+
+fn close_head(distance_squared: f32, was_close: bool) -> bool {
+    distance_squared < if was_close { 100. } else { 64. }
+}
+
 struct Model {
+    heads: Vec<Handle<Mesh>>,
     sex: usize,
     bones: Vec<usize>,
     inverse: Handle<SkinnedMeshInverseBindposes>,
@@ -94,7 +102,8 @@ impl Model {
             .collect();
         let inverse = binds.add(SkinnedMeshInverseBindposes::from(matrices));
         let mut parts = vec![];
-        for _ in 0..count {
+        let mut heads = Vec::with_capacity(HEAD_PARTS);
+        for part in 0..count {
             let n = src.int() as usize;
             let k = src.int();
             let mask = src.int() != 0;
@@ -127,9 +136,24 @@ impl Model {
                 .collect();
             let weights = src.vectors::<4>(n);
             let indices: Vec<u32> = (0..k).map(|_| src.int()).collect();
-            // Vertex-cluster the skinned mesh (1.2cm cells): ~17k
-            // triangles per guest is far beyond what a handheld GPU
-            // needs for a 1.7m character, and skinning is per-vertex.
+            // Keep the original seams, weights and tangents for close-ups.
+            // The clustered version is shared by distant actors as before.
+            if (part as usize) < HEAD_PARTS {
+                let mut head = Mesh::new(PrimitiveTopology::TriangleList, default())
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions.clone())
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.clone())
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.clone())
+                    .with_inserted_attribute(
+                        Mesh::ATTRIBUTE_JOINT_INDEX,
+                        VertexAttributeValues::Uint16x4(joints.clone()),
+                    )
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights.clone())
+                    .with_inserted_indices(Indices::U32(indices.clone()));
+                if let Some(t) = &tangent {
+                    head.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t.clone());
+                }
+                heads.push(meshes.add(head));
+            }
             let mut map: HashMap<(i32, i32, i32), u32> = HashMap::new();
             let mut remap = vec![0u32; n];
             let mut keep: Vec<usize> = Vec::new();
@@ -205,10 +229,13 @@ impl Model {
             bones,
             inverse,
             parts,
+            heads,
         }
     }
 }
 struct Actor {
+    head_entities: Vec<Entity>,
+    close: bool,
     root: Entity,
     joints: Vec<Entity>,
     clip: usize,
@@ -227,6 +254,7 @@ impl Actor {
         xf: Transform,
         clip: usize,
         elapsed: f32,
+        close: bool,
     ) -> Self {
         let root = cmd.spawn((xf, Visibility::Visible)).id();
         let mut joints = vec![root; motion.parents.len()];
@@ -240,16 +268,24 @@ impl Actor {
             inverse_bindposes: model.inverse.clone(),
             joints: model.bones.iter().map(|&i| joints[i]).collect(),
         };
-        for (mesh, mat, flat) in &model.parts {
-            cmd.spawn((
+        let mut head_entities = Vec::with_capacity(HEAD_PARTS);
+        for (index, (mesh, mat, flat)) in model.parts.iter().enumerate() {
+            let head = model.heads.get(index);
+            let mesh = if close { head.unwrap_or(mesh) } else { mesh };
+            let entity = cmd.spawn((
                 ChildOf(root),
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(mat.clone()),
                 crate::park::FlatMaterial(mat.clone(), flat.clone()),
                 skin.clone(),
-            ));
+            )).id();
+            if head.is_some() {
+                head_entities.push(entity);
+            }
         }
         Self {
+            head_entities,
+            close,
             root,
             joints,
             clip,
@@ -367,12 +403,24 @@ pub fn update(
             .entry(model.sex)
             .or_insert_with(|| Motion::load(model.sex));
         let key = (slot, i);
+        let dist2 = xf.translation.distance_squared(cam.translation);
         if let Some(a) = actors.get_mut(&key) {
             if a.model == id {
                 // Only the first 12 guests get per-frame posing;
                 // the rest join the throttled groups.
                 detailed += 1;
-                let dist2 = xf.translation.distance_squared(cam.translation);
+                let close = close_head(dist2, a.close);
+                if close != a.close {
+                    a.close = close;
+                    for (index, &entity) in a.head_entities.iter().enumerate() {
+                        let mesh = if close {
+                            &model.heads[index]
+                        } else {
+                            &model.parts[index].0
+                        };
+                        cmd.entity(entity).insert(Mesh3d(mesh.clone()));
+                    }
+                }
                 let far = if dist2 > 2500. {
                     2
                 } else if dist2 > 324. || detailed > 12 {
@@ -395,6 +443,7 @@ pub fn update(
                 xf,
                 clip,
                 (i as f32 * 0.431) % 1.5,
+                close_head(dist2, false),
             ),
         );
     };
@@ -494,7 +543,8 @@ fn skins_and_animation_are_compatible() {
                 .iter()
                 .all(|&j| j < motions[model.sex].parents.len())
         );
-        assert!(!model.parts.is_empty());
+        assert_eq!(model.heads.len(), HEAD_PARTS);
+        assert!(model.parts.len() > HEAD_PARTS);
     }
 }
 
@@ -584,7 +634,8 @@ pub fn portraits(
             angle + 0.16 * ((i % 3) as f32 - 1.)
         });
         let at = Vec3::new((i % 5) as f32 - 2., 1. - (i / 5) as f32, 0.) * pitch;
-        for (handle, material, _) in actor.parts {
+        for (index, (handle, material, _)) in actor.parts.into_iter().enumerate() {
+            let handle = actor.heads.get(index).cloned().unwrap_or(handle);
             let mut mesh = meshes.get_mut(&handle).unwrap();
             mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_INDEX);
             mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);
@@ -618,4 +669,12 @@ pub fn portraits(
             ));
         }
     }
+}
+
+#[test]
+fn head_lod_has_a_two_metre_dead_band() {
+    assert!(close_head(49., false));
+    assert!(!close_head(81., false));
+    assert!(close_head(81., true));
+    assert!(!close_head(100., true));
 }

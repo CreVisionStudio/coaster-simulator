@@ -1,6 +1,6 @@
 """Validate the topology and skinning of every refined guest and operator."""
 import unittest
-from heads import CAST, anatomy, haircut
+from heads import POSES, landmarks, lids, CAST, anatomy, haircut, roots, scalp, strands
 import numpy as np
 from people import ROOT, Glb, tailor
 from fibers import WARDROBE, weave
@@ -40,6 +40,34 @@ class People(unittest.TestCase):
                 self.assertGreater(gained, 0)
         self.assertEqual(seen, set(CAST))
         self.assertEqual(seen, set(WARDROBE))
+
+    def test_hairline_coverage(self):
+        a = np.linspace(-np.pi,np.pi,401)
+        for i,c in enumerate(CAST.values()):
+            line = roots(c,a)
+            self.assertTrue(np.isfinite(line).all())
+            self.assertAlmostEqual(line[0],line[-1],places=5)
+            self.assertTrue((scalp(c,a,line-16,0)==0).all())
+            self.assertTrue((scalp(c,a,line+10,0)[abs(a)>1.65]==0).all())
+            color,_ = strands(c,i)
+            alpha = np.asarray(color)[:,:,3]
+            self.assertTrue((alpha[:200]==255).all())
+            self.assertTrue(np.any((alpha>0)&(alpha<255)))
+            self.assertLess(alpha[-1].mean(),30)
+
+    def test_expression_charts(self):
+        self.assertEqual(set(CAST),set(POSES))
+        self.assertEqual(len(set(POSES.values())),30)
+        for name,c in CAST.items():
+            lift,bias,gap,_,_,dx,dy = POSES[name]
+            # A raised corner meets the seam on both sides. The pupils
+            # stay within the opening at the selected gaze.
+            sides = np.array([-1.,1.])
+            _,_,_,m,_,_ = landmarks(c,sides*c.mouth,-63+lift+sides*bias)
+            np.testing.assert_allclose(m,0,atol=.001)
+            _,upper,lower = lids(c,dx*sides-.55)
+            self.assertTrue(((lower<.78+dy)&(.78+dy<upper)).all())
+            self.assertLessEqual(gap,4)
 
     def test_distinct_surfaces(self):
         shapes = set()
