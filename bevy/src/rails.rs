@@ -41,7 +41,10 @@ fn sweep(track: &Track, theme: usize) -> Mesh {
             }
         }
     }
+    // Use the same vertex layout as opaque park geometry. The untextured
+    // rail material ignores these UVs, avoiding a separate shader variant.
     Mesh::new(PrimitiveTopology::TriangleList, default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]; points.len()])
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)

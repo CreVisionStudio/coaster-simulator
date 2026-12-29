@@ -30,13 +30,17 @@ impl<'a> Reader<'a> {
     pub(crate) fn vectors<const N: usize>(&mut self, n: usize) -> Vec<[f32; N]> {
         (0..n).map(|_| self.vector()).collect()
     }
-    pub(crate) fn texture(&mut self) -> Image {
+    fn texture_data(&mut self) -> (u32, u32, u32, &'a [u8]) {
         let width = self.int();
         let height = self.int();
         let levels = self.int();
         let size = (0..levels)
             .map(|i| (width >> i).max(1) * (height >> i).max(1) * 4)
             .sum::<u32>();
+        (width, height, levels, self.bytes(size as usize))
+    }
+    pub(crate) fn texture(&mut self) -> Image {
+        let (width, height, levels, bytes) = self.texture_data();
         let mut image = Image::new_uninit(
             Extent3d {
                 width,
@@ -48,7 +52,7 @@ impl<'a> Reader<'a> {
             RenderAssetUsages::RENDER_WORLD,
         );
         image.texture_descriptor.mip_level_count = levels;
-        image.data = Some(self.bytes(size as usize).to_vec());
+        image.data = Some(bytes.to_vec());
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
             address_mode_u: ImageAddressMode::Repeat,
             address_mode_v: ImageAddressMode::Repeat,
@@ -95,7 +99,15 @@ impl<'a> Reader<'a> {
         let tangents = mapped.then(|| self.tangents(n));
         let indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
-        RawMesh::new(positions, normals, uvs, colors, tangents, indices, cell)
+        RawMesh::new(
+            &positions,
+            &normals,
+            &uvs,
+            &colors,
+            tangents.as_deref(),
+            &indices,
+            cell,
+        )
     }
 }
 
@@ -115,18 +127,22 @@ pub(crate) struct RawMesh {
     pub lo: Vec3,
     pub hi: Vec3,
 }
+// These keys come from our own baked geometry.
+type FastMap<K, V> = HashMap<K, V, bevy::platform::hash::FixedHasher>;
+type FastSet<K> = HashSet<K, bevy::platform::hash::FixedHasher>;
+
 impl RawMesh {
     fn new(
-        positions: Vec<[f32; 3]>,
-        normals: Vec<[f32; 3]>,
-        uvs: Vec<[f32; 2]>,
-        colors: Vec<[f32; 4]>,
-        tangents: Option<Vec<[f32; 4]>>,
-        indices: Vec<u32>,
+        positions: &[[f32; 3]],
+        normals: &[[f32; 3]],
+        uvs: &[[f32; 2]],
+        colors: &[[f32; 4]],
+        tangents: Option<&[[f32; 4]]>,
+        indices: &[u32],
         cell: f32,
     ) -> Self {
         let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-        for p in &positions {
+        for p in positions {
             lo = lo.min(Vec3::from(*p));
             hi = hi.max(Vec3::from(*p));
         }
@@ -137,7 +153,8 @@ impl RawMesh {
         // Vertex clustering: vertices landing in the same grid cell
         // collapse to the first one. Cell size is chosen by mesh size
         // at the call site so near/small props keep their shape.
-        let mut map: HashMap<(i32, i32, i32), u32> = HashMap::new();
+        let mut map: FastMap<(i32, i32, i32), u32> =
+            FastMap::with_capacity_and_hasher(positions.len(), default());
         let mut remap = vec![0u32; positions.len()];
         let mut keep: Vec<usize> = Vec::new();
         for (i, p) in positions.iter().enumerate() {
@@ -151,15 +168,15 @@ impl RawMesh {
                 (keep.len() - 1) as u32
             });
         }
-        let pick = |i: &usize| *i;
-        let positions: Vec<_> = keep.iter().map(|&i| positions[pick(&i)]).collect();
+        let positions: Vec<_> = keep.iter().map(|&i| positions[i]).collect();
         let normals: Vec<_> = keep.iter().map(|&i| normals[i]).collect();
         let uvs: Vec<_> = keep.iter().map(|&i| uvs[i]).collect();
         let colors: Vec<_> = keep.iter().map(|&i| colors[i]).collect();
         let tangents = tangents.map(|t| keep.iter().map(|&i| t[i]).collect());
         // Drop degenerate and duplicate triangles (the bake contains
         // many exact duplicates, e.g. repeated grass blades).
-        let mut seen: HashSet<(u32, u32, u32)> = HashSet::new();
+        let mut seen: FastSet<(u32, u32, u32)> =
+            FastSet::with_capacity_and_hasher(indices.len() / 3, default());
         let mut out: Vec<u32> = Vec::with_capacity(indices.len());
         for t in indices.chunks_exact(3) {
             let (a, b, c) = (
@@ -189,12 +206,12 @@ impl RawMesh {
     }
     fn clustered(&self, cell: f32) -> RawMesh {
         RawMesh::new(
-            self.positions.clone(),
-            self.normals.clone(),
-            self.uvs.clone(),
-            self.colors.clone(),
-            self.tangents.clone(),
-            self.indices.clone(),
+            &self.positions,
+            &self.normals,
+            &self.uvs,
+            &self.colors,
+            self.tangents.as_deref(),
+            &self.indices,
             cell,
         )
     }
@@ -209,8 +226,7 @@ impl RawMesh {
             (a @ None, b) => *a = b,
             _ => {}
         }
-        self.indices
-            .extend(other.indices.iter().map(|i| i + base));
+        self.indices.extend(other.indices.iter().map(|i| i + base));
         self.lo = self.lo.min(other.lo);
         self.hi = self.hi.max(other.hi);
     }
@@ -265,7 +281,7 @@ fn greedy_planar(
         .chunks_exact(3)
         .map(|t| [t[0], t[1], t[2]])
         .collect();
-    let mut groups: HashMap<(i32, i32, i32, i32), Vec<usize>> = HashMap::new();
+    let mut groups: FastMap<(i32, i32, i32, i32), Vec<usize>> = default();
     for (i, t) in tris.iter().enumerate() {
         let n = Vec3::from(normals[t[0] as usize]);
         if n.length_squared() < 0.5 {
@@ -288,7 +304,7 @@ fn greedy_planar(
         }
         // Split into edge-connected components: a merged chunk holds
         // many separate objects that happen to share a plane.
-        let mut edge_tris: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+        let mut edge_tris: FastMap<(u32, u32), Vec<usize>> = default();
         for &i in &group {
             let t = tris[i];
             for e in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
@@ -296,7 +312,7 @@ fn greedy_planar(
                 edge_tris.entry(key).or_default().push(i);
             }
         }
-        let mut seen: HashSet<usize> = HashSet::new();
+        let mut seen: FastSet<usize> = default();
         for &seed in &group {
             if !seen.insert(seed) {
                 continue;
@@ -486,10 +502,7 @@ pub struct Part(pub usize);
 /// roughness maps. The quality tiers swap to the flat variant at
 /// Eco/Low, where fragment cost matters more than surface detail.
 #[derive(Component)]
-pub struct FlatMaterial(
-    pub Handle<StandardMaterial>,
-    pub Handle<StandardMaterial>,
-);
+pub struct FlatMaterial(pub Handle<StandardMaterial>, pub Handle<StandardMaterial>);
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -507,10 +520,104 @@ pub fn setup(
 }
 #[derive(Component)]
 pub struct Rails;
+#[derive(Component)]
+pub struct PrefabChunk(usize);
+
+// CV03 writes its complete texture table before the geometry. Texture order
+// varies by course, so match entire records, including all maps and mips.
+enum CourseMaterial {
+    Shared(StandardMaterial),
+    Packed(Vec<u8>),
+}
+
+struct CourseFile {
+    table: Vec<CourseMaterial>,
+    geometry: Vec<u8>,
+}
+
+impl CourseFile {
+    fn read(level: usize, shared: &[(Vec<u8>, StandardMaterial)]) -> std::io::Result<Self> {
+        let bytes = fs::read(format!("data/park{level}.bin"))?;
+        let mut src = Reader(&bytes);
+        assert_eq!(src.bytes(4), b"CV03", "Run ./prepare.sh");
+        let mut table = Vec::new();
+        while src.0.starts_with(&1u32.to_le_bytes()) {
+            src.int();
+            let begin = src.0;
+            src.texture_data();
+            let flags = src.int();
+            assert!(flags <= 3);
+            for _ in 0..flags.count_ones() {
+                src.texture_data();
+            }
+            let record = &begin[..begin.len() - src.0.len()];
+            table.push(match shared.iter().find(|(bytes, _)| bytes == record) {
+                Some((_, mat)) => CourseMaterial::Shared(mat.clone()),
+                None => CourseMaterial::Packed(record.to_vec()),
+            });
+        }
+        Ok(Self {
+            table,
+            geometry: src.0.to_vec(),
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct CourseCache {
+    pending: HashMap<usize, bevy::tasks::Task<std::io::Result<CourseFile>>>,
+}
+
+impl CourseCache {
+    // Called only on the first visit to each preset. Background jobs never
+    // touch the asset stores. The matching bytes are freed after the last job.
+    fn take(
+        &mut self,
+        level: usize,
+        images: &mut Assets<Image>,
+    ) -> (Vec<StandardMaterial>, Vec<u8>) {
+        let job = self.pending.remove(&level);
+        let first = job.is_none();
+        let file = match job {
+            Some(task) => bevy::tasks::block_on(task),
+            None => CourseFile::read(level, &[]),
+        }
+        .expect("Run ./prepare.sh");
+        let mut shared = Vec::new();
+        let mut textures = vec![StandardMaterial::default()];
+        for entry in file.table {
+            textures.push(match entry {
+                CourseMaterial::Shared(mat) => mat,
+                CourseMaterial::Packed(bytes) => {
+                    let mat = Reader(&bytes).material(images);
+                    if first {
+                        shared.push((bytes, mat.clone()));
+                    }
+                    mat
+                }
+            });
+        }
+        if first {
+            let shared = std::sync::Arc::new(shared);
+            for other in 1..=5 {
+                if other != level {
+                    let shared = shared.clone();
+                    let job = bevy::tasks::IoTaskPool::get()
+                        .spawn(async move { CourseFile::read(other, &shared) });
+                    self.pending.insert(other, job);
+                }
+            }
+        }
+        (textures, file.geometry)
+    }
+}
+
 pub fn change_track(
+    mut courses: Local<CourseCache>,
     day: Res<crate::day::Day>,
     mut track: ResMut<crate::ride::Track>,
     rails: Query<Entity, With<Rails>>,
+    mut chunks: Query<(&PrefabChunk, &mut Visibility)>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -531,6 +638,18 @@ pub fn change_track(
     {
         return;
     }
+    // Only immutable baked chunks are retained. The editable course and
+    // painted running rails are rebuilt from the current design and theme.
+    let mut cached = false;
+    for (chunk, mut visibility) in &mut chunks {
+        let active = design.is_none() && chunk.0 == level;
+        cached |= active;
+        visibility.set_if_neq(if active {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
     if let Some(plan) = design {
         track.level = level;
         track.install(plan.bake());
@@ -546,17 +665,24 @@ pub fn change_track(
             })),
         ));
     } else {
-        if current.is_some() || track.level != level {
+        if current.as_ref().is_some_and(|(_, _, plan)| plan.is_some()) || track.level != level {
             *track = crate::ride::Track::load(level);
         }
-        load(
-            &format!("data/park{level}.bin"),
-            Layer::Primary,
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &mut images,
-        );
+        if !cached {
+            let start = std::time::Instant::now();
+            let (textures, geometry) = courses.take(level, &mut images);
+            load_geometry(
+                start,
+                &format!("data/park{level}.bin"),
+                Reader(&geometry),
+                textures,
+                Layer::Primary(level),
+                &mut commands,
+                &mut meshes,
+                &mut materials,
+                &mut images,
+            );
+        }
     }
     commands.spawn((
         Rails,
@@ -570,7 +696,7 @@ pub fn change_track(
 pub enum Layer {
     Decor,
     Park,
-    Primary,
+    Primary(usize),
     Station,
     Secondary,
 }
@@ -582,6 +708,7 @@ pub fn load(
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
 ) {
+    let start = std::time::Instant::now();
     let data = fs::read(path).expect("Run ./prepare.sh from bevy first");
     let mut src = Reader(&data);
     assert_eq!(
@@ -589,7 +716,30 @@ pub fn load(
         b"CV03",
         "Run ./prepare.sh to update park materials"
     );
-    let mut textures = vec![StandardMaterial::default()];
+    load_geometry(
+        start,
+        path,
+        src,
+        vec![StandardMaterial::default()],
+        layer,
+        commands,
+        meshes,
+        materials,
+        images,
+    );
+}
+
+fn load_geometry(
+    start: std::time::Instant,
+    path: &str,
+    mut src: Reader,
+    mut textures: Vec<StandardMaterial>,
+    layer: Layer,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
+) {
     let mut cache = HashMap::new();
     let mut flat_cache: HashMap<(usize, u32), Handle<StandardMaterial>> = HashMap::new();
     let mut count = 0;
@@ -637,17 +787,20 @@ pub fn load(
                         ..textures[id].clone()
                     })
                 });
-                let flat = flat_cache.entry((id, surface)).or_insert_with(|| {
-                    let mut m = materials.get(&mat.clone()).unwrap().clone();
-                    m.normal_map_texture = None;
-                    m.occlusion_texture = None;
-                    m.metallic_roughness_texture = None;
-                    // Unlit: baked vertex colors already carry most shading,
-                    // and skipping PBR lighting is the single biggest
-                    // fragment saving at Eco/Low.
-                    m.unlit = true;
-                    materials.add(m)
-                }).clone();
+                let flat = flat_cache
+                    .entry((id, surface))
+                    .or_insert_with(|| {
+                        let mut m = materials.get(&mat.clone()).unwrap().clone();
+                        m.normal_map_texture = None;
+                        m.occlusion_texture = None;
+                        m.metallic_roughness_texture = None;
+                        // Unlit: baked vertex colors already carry most shading,
+                        // and skipping PBR lighting is the single biggest
+                        // fragment saving at Eco/Low.
+                        m.unlit = true;
+                        materials.add(m)
+                    })
+                    .clone();
                 // Moving parts and decor keep fine detail; static park
                 // geometry clusters harder (see RawMesh).
                 let cell = if part != 0 || matches!(layer, Layer::Decor) {
@@ -671,7 +824,7 @@ pub fn load(
                 }
                 let raw = src.mesh(mapped, cell);
                 triangles += raw.indices.len() / 3;
-                if part == 0 && matches!(layer, Layer::Park | Layer::Primary) {
+                if part == 0 && matches!(layer, Layer::Park | Layer::Primary(_)) {
                     let c = raw.center();
                     let key = (
                         id,
@@ -750,8 +903,8 @@ pub fn load(
                 } else if part != 0 {
                     entity.insert(Part(part));
                 }
-                if matches!(layer, Layer::Primary) {
-                    entity.insert(Rails);
+                if let Layer::Primary(level) = layer {
+                    entity.insert((PrefabChunk(level), Visibility::Inherited));
                 }
                 count += 1;
             }
@@ -759,12 +912,10 @@ pub fn load(
         }
     }
     assert!(count > 0 && src.0.is_empty());
+    let decoded = start.elapsed();
     let chunks = merged.len();
     for (_, (mat, flat, near, far)) in merged {
-        for (raw, range, shadow) in [
-            (near, 0. ..20., true),
-            (far, 20. ..190., false),
-        ] {
+        for (raw, range, shadow) in [(near, 0. ..20., true), (far, 20. ..190., false)] {
             let (lo, hi) = (raw.lo, raw.hi);
             let mut entity = commands.spawn((
                 Mesh3d(meshes.add(raw.into_mesh())),
@@ -780,13 +931,19 @@ pub fn load(
             if !shadow {
                 entity.insert(bevy::light::NotShadowCaster);
             }
-            if matches!(layer, Layer::Primary) {
-                entity.insert(Rails);
+            if let Layer::Primary(level) = layer {
+                entity.insert((PrefabChunk(level), Visibility::Inherited));
             }
         }
     }
     if matches!(layer, Layer::Decor) {
         commands.insert_resource(library);
+    }
+    if std::env::var_os("COASTER_PROFILE").is_some() {
+        println!(
+            "PARK {path} decode_merge={decoded:?} total={:?}",
+            start.elapsed()
+        );
     }
     println!("SURFACES {count} chunks={chunks} triangles={triangles}");
 }
@@ -804,4 +961,55 @@ fn separate_alpha_and_material_channels() {
     assert_eq!(surface_properties(63), (true, 1., 0.));
     let (mask, rough, metal) = surface_properties((9 << 1) | (31 << 6));
     assert!(!mask && (rough - 0.28).abs() < 0.02 && metal == 1.);
+}
+
+#[test]
+fn switching_presets_reuses_chunks_and_restores_track_after_editing() {
+    use crate::{course::Plan, day::Day, ride::Track};
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .init_resource::<Day>()
+        .init_resource::<Track>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Update, change_track);
+
+    let mut seen = HashMap::new();
+    let mut first_images = None;
+    for level in [1, 2, 3, 4, 5, 1, 0, 1] {
+        {
+            let mut day = app.world_mut().resource_mut::<Day>();
+            day.office.prefab = level.max(1);
+            day.office.custom = (level == 0).then(|| Plan::preset(3));
+        }
+        app.update();
+        let world = app.world_mut();
+        // The first two baked courses use the same texture records.
+        let images = world.resource::<Assets<Image>>().len();
+        if first_images.is_none() {
+            assert!(images > 0);
+            first_images = Some(images);
+        } else if level == 2 {
+            assert_eq!(Some(images), first_images);
+        }
+        let mut active = Vec::new();
+        for (chunk, visibility, mesh) in world
+            .query::<(&PrefabChunk, &Visibility, &Mesh3d)>()
+            .iter(world)
+        {
+            assert_eq!(*visibility != Visibility::Hidden, chunk.0 == level);
+            if chunk.0 == level {
+                active.push(mesh.0.id());
+            }
+        }
+        if level != 0 {
+            assert!(!active.is_empty());
+            active.sort_unstable();
+            if let Some(previous) = seen.insert(level, active.clone()) {
+                assert_eq!(active, previous);
+            }
+            assert_eq!(world.resource::<Track>().length, Track::load(level).length);
+        }
+    }
 }

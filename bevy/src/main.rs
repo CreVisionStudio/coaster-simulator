@@ -78,6 +78,11 @@ fn main() {
         office::load()
     };
     let mut app = App::new();
+    let mut pools = bevy::app::TaskPoolPlugin::default();
+    // Leave CPU capacity for rendering and gameplay on smaller machines.
+    if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
+        pools.task_pool_options.async_compute.min_threads = 2;
+    }
     app.insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
         .insert_resource(GlobalAmbientLight {
             color: Color::srgb(0.88, 0.93, 1.),
@@ -95,6 +100,7 @@ fn main() {
         .insert_resource(day)
         .add_plugins(
             DefaultPlugins
+                .set(pools)
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "遺跡探検トロッコ".into(),
@@ -105,10 +111,11 @@ fn main() {
                     ..default()
                 })
                 .set(RenderPlugin {
-                    synchronous_pipeline_compilation: true,
+                    synchronous_pipeline_compilation: false,
                     ..default()
                 }),
         );
+    render::prepare_pipelines(&mut app);
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PORTRAITS").is_some() {
         app.add_systems(Startup, (photo::setup_flash, people::portraits))
             .add_systems(Last, verify)

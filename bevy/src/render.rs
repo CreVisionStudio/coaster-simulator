@@ -133,7 +133,13 @@ pub struct SceneTarget {
 }
 impl SceneTarget {
     pub fn new(image: Handle<Image>, base: UVec2, camera: Entity, node: Entity) -> Self {
-        Self { image, base, camera, node, retired: Vec::new() }
+        Self {
+            image,
+            base,
+            camera,
+            node,
+            retired: Vec::new(),
+        }
     }
 }
 
@@ -217,8 +223,14 @@ pub fn update(
     mut quality: ResMut<Quality>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
     mut sun: Single<&mut CascadeShadowConfig>,
-    mut camera: Single<(&mut Msaa, &mut bevy::core_pipeline::tonemapping::Tonemapping), With<Camera3d>>,
-    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut camera: Single<
+        (
+            &mut Msaa,
+            &mut bevy::core_pipeline::tonemapping::Tonemapping,
+        ),
+        With<Camera3d>,
+    >,
+    _window: Single<&Window, With<PrimaryWindow>>,
     mut sun_light: Single<&mut DirectionalLight>,
     mut variants: Query<(
         &crate::park::FlatMaterial,
@@ -247,7 +259,6 @@ pub fn update(
         } else {
             bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance
         };
-        let _ = &window;
         if let Some(target) = &mut target {
             let size = (target.base.as_vec2() * quality.tier.scale())
                 .as_uvec2()
@@ -279,8 +290,7 @@ pub fn update(
                         | bevy::render::render_resource::TextureUsages::COPY_SRC;
                 let new_image = images.add(image);
                 if let Ok(mut render_target) = targets.get_mut(target.camera) {
-                    *render_target =
-                        bevy::camera::RenderTarget::Image(new_image.clone().into());
+                    *render_target = bevy::camera::RenderTarget::Image(new_image.clone().into());
                 }
                 if let Ok(mut node) = nodes.get_mut(target.node) {
                     node.image = new_image.clone();
@@ -364,4 +374,41 @@ mod tests {
             assert!(tier.shadow_size().is_power_of_two());
         }
     }
+}
+
+/// Start compilation as soon as queued draws are known. Let Bevy prepare
+/// buffers and bindings concurrently, then finish before the first draw.
+pub fn prepare_pipelines(app: &mut App) {
+    use bevy::render::{
+        Render, RenderApp, RenderSystems,
+        render_resource::{CachedPipelineState, PipelineCache},
+    };
+    let profile = std::env::var_os("COASTER_PROFILE").is_some();
+    app.sub_app_mut(RenderApp).add_systems(
+        Render,
+        (
+            (|mut cache: ResMut<PipelineCache>| cache.process_queue())
+                .after(RenderSystems::Queue)
+                .before(RenderSystems::Prepare),
+            (move |mut cache: ResMut<PipelineCache>| {
+                let start = std::time::Instant::now();
+                // Late specializations can arrive during Prepare. Wait for
+                // active tasks only, never shaders still awaiting assets.
+                cache.process_queue();
+                while cache.waiting_pipelines().next().is_some()
+                    && cache
+                        .pipelines()
+                        .any(|p| matches!(p.state, CachedPipelineState::Creating(_)))
+                {
+                    std::thread::sleep(std::time::Duration::from_micros(250));
+                    cache.process_queue();
+                }
+                if profile && start.elapsed().as_millis() > 0 {
+                    println!("PIPELINE_WAIT {:?}", start.elapsed());
+                }
+            })
+            .after(RenderSystems::Prepare)
+            .before(RenderSystems::Render),
+        ),
+    );
 }
