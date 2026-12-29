@@ -13,7 +13,7 @@ sed -i 's@res://main.tscn@res://bake.tscn@' "$work/project.godot"
 export XDG_DATA_HOME="$work/user"
 export XDG_CONFIG_HOME="$work/config"
 godot --headless --path "$work" --editor --import --quit
-godot --headless --path "$work" --fixed-fps 60 -- --quality=high | tee "$work/bake.log"
+godot --headless --path "$work" --fixed-fps 60 --quit-after 3600 -- --quality=high | tee "$work/bake.log"
 grep -q '^BAKED ' "$work/bake.log"
 python3 tools/pack.py "$work"
 mkdir -p data

@@ -42,6 +42,11 @@ Path(sys.argv[1], 'capture.gd').write_text(source)
 # Only the disposable export copy is edited. Keep the originals and ride poses.
 path = Path(sys.argv[1], 'main.gd')
 original = Path('../main.gd').read_text()
+# The disposable headless scene never presents a frame. Finish its
+# audio banks before bake.gd observes boot_done and exports the scene.
+begin = original.index('\tawait _finish_boot()')
+end = original.index('\n', original.index('\t_build_audio_deferred()', begin))
+original = original[:begin] + '\t_build_audio()\n\tboot_done = true' + original[end:]
 start = original.index('# broken stone arch over the drop')
 end = original.index('# crumbling perimeter walls', start)
 arch = original[start:end].replace('[-19.0, -24.0]', '[-16.5, -21.5]')
