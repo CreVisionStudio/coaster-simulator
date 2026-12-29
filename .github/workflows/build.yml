@@ -63,7 +63,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libx11-dev pkg-config xvfb mesa-vulkan-drivers
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libx11-dev pkg-config \
+            xauth xvfb libxkbcommon-x11-0 libxi6 libxrandr2 libxcursor1 libxinerama1 \
+            libvulkan1 mesa-vulkan-drivers vulkan-tools
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.101.0'
@@ -79,8 +81,17 @@ jobs:
       - run: python tools/package.py target/release/coaster-operator${{ matrix.suffix }} MochiCoasterOperator
       - if: runner.os == 'Linux'
         run: |
-          COASTER_SHOT="$RUNNER_TEMP/preview.png" CHECK_PORTRAITS=0 WGPU_BACKEND=vulkan xvfb-run -a ./MochiCoasterOperator/start.sh
-          test -s "$RUNNER_TEMP/preview.png"
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export VK_DRIVER_FILES="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)"
+          test -f "$VK_DRIVER_FILES"
+          export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+          export COASTER_SHOT="$RUNNER_TEMP/preview.png" CHECK_PORTRAITS=0 WGPU_BACKEND=vulkan LP_NUM_THREADS=4
+          if ! xvfb-run -a -s "-screen 0 1280x900x24" bash -ec 'vulkaninfo --summary && exec ./MochiCoasterOperator/start.sh' > "$RUNNER_TEMP/display.log" 2>&1; then
+            tail -40 "$RUNNER_TEMP/display.log"
+            tail -12 "$RUNNER_TEMP/display.log" | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          test -s "$COASTER_SHOT"
           tar -czf MochiCoasterOperator-linux-x86_64.tar.gz MochiCoasterOperator
       - if: runner.os == 'Windows'
         run: 7z a -tzip MochiCoasterOperator-windows-x86_64.zip MochiCoasterOperator
