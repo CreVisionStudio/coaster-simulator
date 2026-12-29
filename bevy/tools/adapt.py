@@ -83,3 +83,10 @@ text = path.read_text()
 start = text.index('\tvar rail_mesh := CylinderMesh.new()', text.index('func _build_track_mesh_into'))
 end = text.index('\t# Cross ties:', start)
 path.write_text(text[:start] + '\tvar step := 0.32\n\tvar count := int(length / step)\n' + text[end:])
+
+# Both layouts have the same roof geometry, translated by the station offset.
+text = path.read_text()
+hook = 'func _station_roof_underside(parent: Node, off: Vector3) -> void:\n'
+assert text.count(hook) == 1
+text = text.replace(hook, hook + '\t_canopy_fittings(parent, off + Vector3.UP * PLATFORM_Y)\n')
+path.write_text(text + Path('tools/station.inc').read_text())
