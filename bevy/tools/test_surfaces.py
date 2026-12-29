@@ -2,7 +2,7 @@ import unittest
 from io import BytesIO
 import numpy as np
 from PIL import Image
-from surfaces import detail, tangents, curve_normals, mip_chain
+from surfaces import palm_frond, detail, tangents, curve_normals, mip_chain
 
 
 class SurfaceTest(unittest.TestCase):
@@ -35,6 +35,13 @@ class SurfaceTest(unittest.TestCase):
         buf = BytesIO()
         mip_chain(buf, image, True)
         self.assertEqual(buf.getvalue()[12:12+1024],image.tobytes())
+
+    def test_palm_has_continuous_rib_and_individual_leaflets(self):
+        card = palm_frond(Image.new('RGBA',(8,8),'green'),256)
+        visible = np.asarray(card)[:,:,3] >= 108
+        self.assertTrue(visible[128].all())
+        self.assertFalse(visible[0].any())
+        self.assertGreater(np.count_nonzero(np.diff(visible[155])),24)
 
     def test_linear_maps_are_optional(self):
         img = Image.new('RGBA', (4,2))

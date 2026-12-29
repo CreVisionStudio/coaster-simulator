@@ -5,7 +5,7 @@ from struct import pack, unpack
 import sys
 import numpy as np
 from PIL import Image
-from surfaces import curve_normals, companions, detail, mip_chain, tangents
+from surfaces import palm_frond, curve_normals, companions, detail, mip_chain, tangents
 
 
 def bake(folder, suffix):
@@ -14,6 +14,7 @@ def bake(folder, suffix):
         dest.write(b'CV03')
         mapped = [False]
         cards = set()
+        hedge = {}
         softened = 0
         while True:
             tag, = unpack('<I', src.read(4))
@@ -26,6 +27,8 @@ def bake(folder, suffix):
                 img = Image.frombytes('RGBA',(w,h),src.read(w*h*4))
                 dest.write(pack('<I',1))
                 card = path.startswith('res://assets/foliage/') and 'card_paint' in path
+                if path.startswith('res://assets/foliage/hedge_paint'):
+                    hedge[len(mapped)] = img
                 if card:
                     cards.add(len(mapped))
                 mip_chain(dest,img,card)
@@ -46,7 +49,20 @@ def bake(folder, suffix):
             tile = (0,0) if part else tuple(np.floor(pos.mean(0)[[0,2]]/16))
             groups[part,tex,surface,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
                 uv, (color.clip(0,1)*255).round().astype('u1').tobytes(),idx[:,::-1]))
+        # Append generated atlases after the source textures to retain IDs.
+        palms = {}
+        for _,tex,surface,_ in groups:
+            if surface & 4096 and tex not in palms:
+                palms[tex] = len(mapped)
+                cards.add(len(mapped))
+                mapped.append(False)
+                dest.write(pack('<I',1))
+                mip_chain(dest,palm_frond(hedge[tex]),True)
+                detail(dest,None,None)
         for (part,tex,surface,_),meshes in groups.items():
+            if surface & 4096:
+                tex = palms[tex]
+                surface = (surface & ~4096) | 2049
             n = sum(len(m[0])//12 for m in meshes)
             k = sum(m[4].size for m in meshes)
             # Weld only byte-identical vertices, preserving UV seams, hard edges

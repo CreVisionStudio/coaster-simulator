@@ -108,3 +108,37 @@ def curve_normals(points, normals):
     result = normals.copy()
     result[select] = (mean[index[select]]*127).round().astype('i1')
     return result
+
+
+def palm_frond(source, size=512):
+    """Bake PALM_FROND_SHADER's feather profile in local frond UVs."""
+    def smooth(a, b, x):
+        v = np.clip((x-a)/(b-a), 0, 1)
+        return v*v*(3-2*v)
+
+    def random(k):
+        return np.mod(np.sin(k*127.1)*43758.5453, 1.)
+
+    # Supersample the narrow rachis and individual leaflet tips.
+    v,u = (np.indices((size*2, size*2), dtype='f4')+.5)/(2*size)
+    d = np.abs(v-.5)
+    along = (u-.16*d)*26
+    k = np.floor(along)
+    f = along-k
+    h = random(k+(v>.5)*17.)
+    h2 = random(k*1.7+np.where(v>.5,41.,3.))
+    profile = np.maximum(0,np.sin(np.pi*np.clip((u-.02)/.98,0,1)))**.60
+    width = .5*profile*(.80+.20*h)*np.where(h>.96,.45,1.)
+    edge = d/np.maximum(width,.001)
+    duty = (.74-.46*smooth(.35,1.,edge))*(1.-.28*smooth(.72,1.,u))
+    rib = d < .023-.016*u
+    alpha = rib | ((f<duty) & (edge<.98))
+    x = ((u*2.6+.13)*source.width).astype(int)%source.width
+    y = ((v*1.4+.47)*source.height).astype(int)%source.height
+    rgb = np.asarray(source)[y,x,:3].astype('f4')
+    vein = 1.-np.abs(np.clip(f/duty,0,1)-.5)*2.
+    shade = (.80+.30*vein)*(.86+.24*h2)*(.76+.32*u)
+    rgb *= np.sqrt(shade[:,:,None])
+    rgb[rib] = rgb[rib]*.5 + np.array([85.,88.,28.])
+    result = np.dstack([rgb.clip(0,255),alpha*255]).astype('u1')
+    return Image.fromarray(result).resize((size,size), Image.Resampling.LANCZOS)

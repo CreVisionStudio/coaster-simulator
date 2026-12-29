@@ -96,3 +96,12 @@ text = capture.read_text()
 tag = '\tfile.store_32(1)\n'
 assert text.count(tag) == 1
 capture.write_text(text.replace(tag, tag + '\tfile.store_pascal_string(tex.resource_path)\n'))
+
+# Distinguish palms from bushes even when both use the same hedge texture.
+text = path.read_text()
+hook = 'm.shader = _palm_frond_shader\n'
+assert text.count(hook) == 1
+path.write_text(text.replace(hook, hook + '\tm.set_meta("palm_frond", true)\n'))
+text = capture.read_text()
+capture.write_text(text.replace('return int(masked) |',
+    'return (4096 if mat and mat.has_meta("palm_frond") else 0) | int(masked) |'))
