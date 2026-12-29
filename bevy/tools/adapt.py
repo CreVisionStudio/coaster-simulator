@@ -124,3 +124,17 @@ for prefix in ['', 'c2_']:
     assert text.count(hook)==1
     text = text.replace(hook,'\t_leaf_fittings(pivot, dir_sign, lw, '+('true' if prefix else 'false')+')\n'+hook)
 path.write_text(text + Path('tools/hardware.inc').read_text())
+
+# Isolate shop meshes so rounding never traverses the entire park.
+text = path.read_text()
+for start, end, anchor, detail in [
+    ('var fs := Vector3(17.5', 'func _build_ruins()', 'fs', '_snack_trim'),
+    ('var sp := Vector3(-17.2, 0, 15.8)', '_crate(Vector3(-13.2', 'sp', '_goods_trim'),
+]:
+    i = text.index('\t' + start)
+    j = text.index(end, i)
+    block = text[i:j].rstrip().replace('boxm(self,', 'boxm(shop_root,').replace('cylm(self,', 'cylm(shop_root,')
+    text = (text[:i] + '\tvar shop_root := Node3D.new()\n\tadd_child(shop_root)\n' + block
+            + f'\n\t{detail}(shop_root, {anchor})\n\t_finish_solids(shop_root)\n\n'
+            + ('\t' if anchor == 'sp' else '') + text[j:])
+path.write_text(text + Path('tools/shops.inc').read_text())

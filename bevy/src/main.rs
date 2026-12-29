@@ -172,6 +172,20 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some()
+        && let Ok(view) = std::env::var("CHECK_SCENERY")
+    {
+        day.office.tutorial_done = true;
+        r.done = true;
+        day.enter(&mut r);
+        (walker.pos, walker.yaw, walker.pitch) = match view.as_str() {
+            "snacks" => (Vec3::new(17.8, 0., 21.8), 0.055, 0.046),
+            "goods" => (Vec3::new(-8.6, 0., 17.3), 1.31, 0.07),
+            "skyline" => (Vec3::new(1., 17., -68.), 0., -0.18),
+            "trees" => (Vec3::new(16., 5., 26.), -0.85, -0.26),
+            _ => panic!("unknown scenery view"),
+        };
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_HARDWARE").is_some() {
         day.office.tutorial_done = true;
         r.done = true;
