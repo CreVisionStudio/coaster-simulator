@@ -150,17 +150,20 @@ def model(path,sex,names,index):
              if d['materials'][p['material']]['name'].endswith('_body')]
     bones = [d['nodes'][j]['name'] for j in skin['joints']]
     binding = [bones.index('Bip01 '+k) for k in ('Head','Neck','Spine2')]
+    heads = list(generate(body.split('_')[0],binding))
     with (OUT/f'{index}.skin').open('wb') as f:
         f.write(b"SK02")
-        uint(f,sex,len(skin['joints']),len(primitives)+2+int(body in ('m022_body','m171_body')))
+        uint(f,sex,len(skin['joints']),len(primitives)+len(heads))
         for joint in skin['joints']:
             uint(f,names[d['nodes'][joint]['name']])
         f.write(src.array(skin['inverseBindMatrices']).astype('<f4').tobytes())
         channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
-        for arrays, indices, color, orm in generate(body.split('_')[0],binding):
+        for arrays, indices, color, orm, normal in heads:
             uint(f,len(arrays[0]),len(indices),0)
             mip_chain(f,color)
-            detail(f,None,orm)
+            detail(f,normal,orm)
+            if normal is not None:
+                f.write(tangents(arrays[0], arrays[2], arrays[1], indices))
             for attr,data in zip(channels,arrays):
                 f.write(data.astype('<u2' if attr=='JOINTS_0' else '<f4').tobytes())
             f.write(indices.tobytes())

@@ -101,8 +101,16 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 
 両ホームに共通のアーチ、柱脚、吊り下げ照明は tools/station.inc から出力します。COASTER_SHOT と CHECK_CANOPY=1 で確認できます。
 
-園内データ CV03 と人物データ SK02 は以前のデータと互換性がありません。更新時には ./prepare.sh を再実行してください。色に対応する法線・粗さ・遮蔽画像がそろっている素材は、利用可能な画像を同梱します。人物は元の GLB の法線と粗さを最大 256 px で使用します。接線は書き出し時に計算し、左右反転した UV の向きも保存します。追加の変換テストは python3 tools/test_surfaces.py で実行できます。
+園内データ CV03 と人物データ SK02 は以前のデータと互換性がありません。更新時には ./prepare.sh を再実行してください。色に対応する法線・粗さ・遮蔽画像がそろっている素材は、利用可能な画像を同梱します。人物は GLB の体・衣装と骨格を使います。頭と髪は tools/heads.py で独自に生成します。肌の色画像は 512 px、肌の法線は 256 px です。衣装の法線は最大 512 px です。接線は書き出し時に計算し、左右反転した UV の向きも保存します。追加の変換テストは python3 tools/test_surfaces.py で実行できます。
 
 ## 装飾の外観確認
 
 `tools/props.inc` はデータ生成用のコピーで装飾を造形します。更新後は `./prepare.sh` が必要です。モデル一覧の撮影例は `CHECK_CATALOG=0 COASTER_SHOT=/tmp/catalog.png cargo run --release --locked` です。先頭の番号を 0、10、22、34、46 に変えると、全58種類を確認できます。各モデルは枠に合わせて拡大縮小されます。通常プレイ時の寸法比とは異なります。
+
+
+### 人物の表示確認
+
+人物のデータだけを更新するときは bevy ディレクトリで `python3 tools/people.py` を実行します。
+`CHECK_PORTRAITS=0 COASTER_SHOT=/tmp/people.png cargo run --release --locked` で最初の15人を撮影できます。
+後半の15人は `CHECK_PORTRAITS=1` で撮影します。横顔は `CHECK_YAW=1.57`、後頭部は `CHECK_YAW=3.14` を併用します。
+これはバインドポーズの表示です。乗車中の確認には `CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1` と `COASTER_SHOT` を使用します。

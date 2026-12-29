@@ -90,17 +90,17 @@ def cranium(c, a, y):
     cosine = np.cos(a)
     x = w*np.sin(a)
     z = np.where(cosine>0,f*cosine*(1+.18*np.sin(a)**2),b*cosine)
-    level = y+sat((-y-25)/82)*(1-cosine)*sat((y+115)/24)*15
+    level = y+sat((-y-25)/82)*(1-cosine)*sat((y+115)/24)*10
     return x,level,z
 
 
 def landmarks(c,x,y):
     s = abs(x)
     eye = s-c.spacing
-    line = y-c.tilt*eye/14
+    line = y-c.tilt*eye/14-.45*np.sign(x)*np.sin(c.age)
     mouth = y+63-c.smile*(x/c.mouth)**2
     bow = 4+1.8*bell(s-5,3)-1.1*bell(s,2)
-    brow = y-18-2.7*bell(eye-5,12)+.006*eye**2
+    brow = y-(15+c.tilt)-(.85+c.cheek*.56)*bell(eye-6,12)+.005*eye**2
     return s,eye,line,mouth,bow,brow
 
 
@@ -111,8 +111,8 @@ def face(c,a,y):
     dz = (4+c.cheek)*g(s-38,20)*g(y+21,17)
     dz += 4*g(r,8)*g(e,22)-6*g(l,10)*g(e,19)
     dz += 4*g(e,12)*g(l,5)
-    dz += (c.nose*.56)*g(x,c.bridge*.74)*g(y+17,22)
-    dz += (c.nose*.81)*g(x,c.bridge*.84)*g(y+32,8)
+    dz += (c.nose*.61)*g(x,c.bridge*.74)*g(y+18,24)
+    dz += (c.nose*.61)*g(x,c.bridge*.95)*g(y+31,10.5)
     dz += 8*g(s-c.bridge,5.7)*g(y+36,5.8)
     dz -= 3*g(s-8,3)*g(y+39,2)
     dz += 4*g(x,24)*g(m,16)-1.3*g(x,2)*g(y+49,6)
@@ -129,6 +129,49 @@ def angles(u):
     return np.interp(u,[0,.16,.84,1],[-np.pi,-1.14,1.14,np.pi])
 
 
+def dermis(c,x,y,grain,rng):
+    # Multi-scale colour variation and irregular freckles. Only the face
+    # receives sun spots; the back of the head uses the same base tone.
+    def noise(size):
+        field = Image.fromarray(rng.standard_normal((size,size)).astype('f4'))
+        return np.asarray(field.resize((512,512),Image.Resampling.BICUBIC))
+    mottling = 3*noise(38)+1.8*noise(87)+noise(220)
+    color = rgb(c.skin)+mottling[...,None]*[.88,1.14,1.22]+grain[...,None]*3
+    flecks = (noise(184)>1.9)*bell(y+19,20)*bell(abs(x)-31,26)
+    color -= flecks[...,None]*[18,21,17]
+    older = sat((c.age-31)/28.)
+    forehead = sum(bell(y-h-.001*x*x-1.1*np.sin(.1*x),.9) for h in [31,38,46])
+    lines = forehead*bell(x,39)
+    for angle in [.1,.36,.57]:
+        lines += bell(y+3+angle*(abs(x)-46),.72)*bell(abs(x)-53,7)
+    fold = bell(abs(x)-18-.29*(-y-42),1.55)*bell(y+56,14)
+    color *= 1-((.05+.14*older)*fold+older*.145*lines)[...,None]
+    if c.style in ('fade','recede','parted','sweep','officer','buzz','cap'):
+        stubble = sat((-y-50+.18*abs(x))/29)*sat((abs(x)-18)/12+(-y-76)/18)
+        color = mix(color,rgb(c.hair),stubble*(.16+.067*grain))
+    return color
+
+
+def relief(c):
+    # Tangent-space detail corresponding to the same UV chart as the skin.
+    u,v = np.meshgrid((np.arange(256)+.5)/256,(np.arange(256)+.5)/256)
+    y = 104-v*219
+    a = angles(u)
+    x,_,_ = cranium(c,a,y)
+    s,e,l,m,b,r = landmarks(c,x,y)
+    lid = sat(1-(e/14.4)**2)**.72
+    h = 1.6*bell(e,10.5)*bell(l,5.8)
+    h += .79*bell(l-5.5*lid,1.5)*lid + .56*bell(l+3.7*lid,1.6)*lid
+    h -= .44*bell(l-5.5*lid-2.8,1)*lid
+    h += .62*bell(m-b*.52,1.8)*bell(x,c.mouth*.78)
+    h += .48*bell(m+3,1.7)*bell(x,c.mouth*.74)
+    h -= .76*bell(s-8,2.4)*bell(y+39,1.65)
+    h *= sat(3*np.cos(a))
+    dv,du = np.gradient(h)
+    vectors = unit(np.stack([-du*.69,-dv*.54,np.ones_like(du)],axis=-1))
+    return image((vectors+1)*127.5)
+
+
 def complexion(c,seed):
     u,v = np.meshgrid((np.arange(512)+.5)/512,(np.arange(512)+.5)/512)
     y = 104-v*219
@@ -139,7 +182,7 @@ def complexion(c,seed):
     grain = rng.standard_normal(x.shape)
     g = bell
     base = rgb(c.skin)
-    skin = base + grain[...,None]*3.2
+    skin = dermis(c,x,y,grain,rng)
     skin += (g(s-42,20)*g(y+26,18)+g(x,14)*g(y+32,11))[...,None]*[11,-7,-5]
     skin *= (1-.21*g(e,21)*g(l,12)-.12*g(m+12,4)*g(s,19)
              -.12*g(s-14,4)*g(y+38,6)-.12*g(y+42,3)*g(x,14))[...,None]
@@ -153,11 +196,11 @@ def complexion(c,seed):
     skin = mix(skin,base*.19,g(s-8,3.6)*g(y+38.7,1.85))
     # Socket shadows, wet lash line and almond-shaped palpebral opening.
     lid = sat(1-(e/14.4)**2)**.72
-    upper,lower = 5.5*lid,-3.7*lid
+    upper,lower = (5.55-.035*(c.age-30))*lid,-(3.4+.16*c.tilt)*lid
     skin *= (1-.19*g(l-upper-3,1.1)*lid-.1*g(l-lower+3,1.4)*lid)[...,None]
     opening = sat((upper-l+.4)*1.6)*sat((l-lower+.45)*1.6)*sat(lid*8)
     pupil = np.hypot(e,l-1.2)
-    iris = rgb(c.iris)*(1+.21*np.sin(47*np.arctan2(l-1.2,e))+.09*grain)[...,None]
+    iris = (rgb(c.iris)+[9,7,3])*(1+.21*np.sin(47*np.arctan2(l-1.2,e))+.09*grain)[...,None]
     iris *= (1-.58*g(pupil-5.4,.8))[...,None]
     white = (1-.23*(e/15)**2)[...,None]*[183,169,158]
     eye = mix(white,iris,sat(6.7-pupil))
@@ -170,7 +213,11 @@ def complexion(c,seed):
     skin = mix(base+grain[...,None]*2.5,skin,sat(3*np.cos(a)))
     skin *= (.84+.16*sat((y+109)/20))[...,None]
     rough = 169+grain*5-26*g(x,15)*g(y+19,26)
-    rough -= 94*opening*sat(3*np.cos(a))
+    rough -= 107*opening*sat(3*np.cos(a))
+    # Allocate the edge of the atlas for ear cartilage.
+    ear = (u-.061)/.04
+    inner = bell(ear, .48)*bell(v-.47,.051)
+    skin = mix(skin,base*[.64,.42,.41],inner*.86)
     return image(skin), image(np.stack([np.full_like(x,255),rough,np.full_like(x,255)],axis=2))
 
 
@@ -224,12 +271,17 @@ def anatomy(c,male,joints):
     mesh.add((radius*np.sin(a),-218+164*t,
               radius*1.07*np.cos(a)-31+21*t),(.015+.082*u,.84-.45*t),t)
     for sign in [-1,1]:
-        u,t = grid(20,12)
+        # Concha, outer helix and antihelix share a folded elliptical disk.
+        u,t = grid(26,12)
         a = np.pi*2*u
-        h = (t-.5)*np.pi*.99
-        disk = np.cos(h)
-        mesh.add((sign*(c.skull-3+9*disk*np.sin(a)),30*np.sin(h)-10,
-                  -6+16*disk*np.cos(a)-7*np.sin(h)),(.022+.08*u,.58-.22*t),reverse=sign<0)
+        d = .005+.995*t
+        h = 30*d*np.sin(a)
+        z = 16*d*np.cos(a)*(1+h*.008)-.21*h
+        profile = 5+5*bell(d-.84,.12)+3*bell(d-.54,.10)-5*bell(d-1,.05)
+        if c.style in ('long','bob','fringe','waves'):
+            profile *= .54
+        mesh.add((sign*(c.skull-1+profile-z*.16),h-11,z-6),
+                 (.061+.037*d*np.cos(a),.47-h*.0033),reverse=sign<0)
     return mesh.pack()
 
 
@@ -244,53 +296,80 @@ def haircut(c,male,joints):
     hairline = 57 if style!='fringe' else 11
     hairline += 14 if style=='recede' else 0
     edge = -66+66*sat((np.cos(a)+.85)*1.12)+hairline*front
+    if style in ('bob','sweep','crop','parted','crest','long','waves'):
+        edge -= (11+volume)*bell(a+.43*np.sign(c.part),.45)
+        edge += 5*bell(a-c.part,.18)
     edge += 3*np.sin(5*a+c.part*6)+1.3*np.sin(11*a)
     if style=='bald':
-        edge += 132*front
+        edge += 155*front
     edge = np.minimum(edge,103)
     y = edge+(104-edge)*t
     x,level,z = cranium(c,a,y)
     wave = np.sin(17*a+t*6)+.6*np.sin(29*a+t*8)
-    thick = (volume+wave*volume*.12)*(1-.36*bell(a-c.part,.09))
+    thick = (volume+wave*volume*.08)*(1-.62*bell(a-c.part,.09))
+    thick *= .28+.72*sat(t*8)
+    if style in ('bob','sweep','parted','crop','long'):
+        thick += front*bell(a+.41*np.sign(c.part),.47)*bell(t-.28,.3)*12
     if style=='curl':
         thick += 4*np.sin(23*a)*np.cos(t*42)
     side = sat((104-y)/29)**.5
     top = sat((y-4)/82)
-    lift = thick*top
+    lift = thick*top*(1-t**6)+volume*t**6
     if style=='crest':
         lift += 16*front*bell(a,.46)*(1-t)
     if style=='bald':
         lift *= 1-front*2
-    mesh.add((x+np.sin(a)*side*thick,level+lift,z+np.cos(a)*side*thick),
+        side *= 1-front*2
+    # Sweep the forelock sideways, keep the roots anchored.
+    sway = -c.part*22*front*np.sin(np.pi*t)
+    mesh.add((x+np.sin(a)*side*thick+sway,level+lift,z+np.cos(a)*side*thick),
              (.01+.98*u,.98-.96*t))
     if style in ('bob','long','waves','fringe'):
         u,t = grid(48,16)
-        a = .92+u*(2*np.pi-1.84)
+        a = .89+u*(2*np.pi-1.78)+.08*np.sin(4*t+c.part)
         length = dict(bob=119,long=234,waves=196,fringe=110)[style]
-        end = -length+9*np.sin(a*7)+6*np.sin(a*19)
+        end = -length+7*np.sin(a*7)+5*np.sin(a*19)
         y = end+(62-end)*t
         wave = (6 if style=='waves' else 2)*np.cos(11*a+t*16)
-        rad = c.skull+volume+wave+8*(1-t)-11*t**8
+        rad = c.skull+volume+wave+8*(1-t)-19*t**5
+        # Keep the hair outside the helix, including the valleys of waves.
+        rad += 10*bell(y+7,32)*bell(np.cos(a),.35)
+        rad += 3*bell(y+58,53)*np.sin(a*23+t*4)
         mesh.add((rad*np.sin(a)+10*c.part*(1-t),y,(rad+18)*np.cos(a)-7-12*(1-t)),
                  (.012+.976*u,.98-.95*t))
-    if style in ('pony','bun'):
-        u,t = grid(24,14)
-        a,h = 2*np.pi*u,(t-.5)*3.12
-        pony = style=='pony'
-        rad = (29 if pony else 43)*np.cos(h)
-        mesh.add((rad*np.sin(a)+9*np.sin(4*t), (104 if pony else 39)*np.sin(h)+(0 if pony else 85),
-                  rad*np.cos(a)-(117 if pony else 76)-30*(1-t)),(.05+.90*u,.97-.95*t))
+    if style=='bun':
+        u,t = grid(28,16)
+        a,h = 2*np.pi*u,(t-.5)*3.13
+        twist = a+2*h
+        rad = (44+3*np.cos(twist*7))*np.cos(h)
+        mesh.add((rad*np.sin(a),39*np.sin(h)+80,rad*np.cos(a)-78),
+                 (.04+.92*u,.96-.92*t))
+    if style=='pony':
+        # Separate tapered locks gathered at the nape.
+        for k in range(9):
+            u,t = grid(8,12)
+            phase = k*2.4
+            a = u*2*np.pi
+            width = (8+6*np.sin(t*2.8))*sat(t*5+.025)
+            spread = 18*(1-t**4)
+            dx = np.sin(phase)*spread+7*np.sin(4*t+phase)
+            dz = np.cos(phase)*spread-137+49*t**6+13*t
+            mesh.add((dx+width*np.sin(a),65-(1-t)*(192+13*np.cos(phase)),
+                      dz+width*np.cos(a)),(.03+.11*u+.085*k,.98-.95*t))
     return mesh.pack()
 
 
 def strands(c,seed):
     rng = np.random.default_rng(seed)
     u,t = grid(511,255)
-    wave = u*2*np.pi+.072*np.sin(4*t+9*u)+.24*c.part*t
+    wave = u*2*np.pi+.046*np.sin(4*t+9*u)+.62*c.part*t
     phase = np.mod(wave*512/(2*np.pi),512).astype(int)
-    value = 1+.14*np.sin(wave*23)+.08*np.cos(wave*51)+rng.normal(0,.18,512)[phase]
+    value = 1+.10*np.sin(wave*23)+.065*np.cos(wave*51)+rng.normal(0,.145,512)[phase]
     value *= .80+.21*bell(t-.35,.22)
-    return image(rgb(c.hair)*value[...,None])
+    value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
+    dy,dx = np.gradient(value)
+    normal = unit(np.stack((-dx*1.25,-dy*.75,np.ones_like(dx)),axis=-1))
+    return image(rgb(c.hair)*value[...,None]), image((normal+1)*127.5)
 
 
 def generate(name,joints):
@@ -298,8 +377,9 @@ def generate(name,joints):
     male = name.startswith('m')
     seed = int(name[1:])+1000*male
     color,orm = complexion(c,seed)
-    yield *anatomy(c,male,joints),color,orm
-    yield *haircut(c,male,joints),strands(c,seed),None
+    yield *anatomy(c,male,joints),color,orm,relief(c)
+    dye,fibers = strands(c,seed)
+    yield *haircut(c,male,joints),dye,None,fibers
     if c.style in ("officer","cap"):
         yield headwear(male,joints,c.style=="officer")
 
@@ -315,7 +395,7 @@ def headwear(male,joints,officer):
         h = 31+90*t+13*np.cos(a)*np.sin(np.pi*t)
     else:
         radius = np.sqrt(1-.999*t*t)
-        h = 35+87*t
+        h = 29+93*t
     mesh.add((90*radius*np.sin(a),h,115*radius*np.cos(a)),(u,.72-.70*t))
     u,t = grid(32,6)
     x = (2*u-1)*80
@@ -327,4 +407,4 @@ def headwear(male,joints,officer):
     if officer:
         value = np.where((y>67)&(y<87),20,value)
         value = np.where(abs(y-67)<1.2,126,value)
-    return *mesh.pack(),image(value[...,None]*[.92,.98,1.13]),None
+    return *mesh.pack(),image(value[...,None]*[.92,.98,1.13]),None,None
