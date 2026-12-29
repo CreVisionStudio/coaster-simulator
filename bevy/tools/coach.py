@@ -38,7 +38,9 @@ def block(mat, p, size, radius, tilt=0, segments=2):
     rot = Matrix.Rotation(tilt, 3, 'X')
     mapping = {v: bm.verts.new(rot @ v.co + Vector(p)) for v in piece.verts}
     for f in piece.faces:
-        bm.faces.new([mapping[v] for v in f.verts]).material_index = mat
+        face = bm.faces.new([mapping[v] for v in f.verts])
+        face.material_index = mat
+        face.smooth = True
     piece.free()
 
 
@@ -80,7 +82,14 @@ for y in (-1.129, 1.129):
 bm.to_mesh(mesh)
 bm.free()
 assert not mesh.validate()
+# Weight the flats above narrow fillets so large panels stay planar.
+mesh.update()
 obj = bpy.data.objects.new("Coach", mesh)
 bpy.context.collection.objects.link(obj)
+bpy.context.view_layer.objects.active = obj
+modifier = obj.modifiers.new("Panel normals", "WEIGHTED_NORMAL")
+modifier.mode = "FACE_AREA_WITH_ANGLE"
+modifier.weight = 40
+bpy.ops.object.modifier_apply(modifier=modifier.name)
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-2])
 bpy.ops.export_scene.gltf(filepath=sys.argv[-1], export_format='GLB')

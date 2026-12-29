@@ -115,7 +115,7 @@ fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<A
             ..default()
         }),
         Tonemapping::ReinhardLuminance,
-        Msaa::Off,
+        Msaa::Sample4,
         walker.view(),
     ));
     commands.spawn((
