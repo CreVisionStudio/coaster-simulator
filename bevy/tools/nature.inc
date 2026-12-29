@@ -25,8 +25,8 @@ func _botanic_point(v: Vector3, kind: String) -> Vector3:
 
 func _botanic_mesh(kind: String) -> ArrayMesh:
 	var shape := SphereMesh.new()
-	shape.radial_segments = 28 if kind=="bloom" else 6 if kind=="blade" else 18
-	shape.rings = 4 if kind=="blade" else 10
+	shape.radial_segments = {"bloom":28,"blade":4,"lance":10}.get(kind,16)
+	shape.rings = 2 if kind=="blade" else 5 if kind=="lance" else 9
 	var arrays := shape.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -99,3 +99,12 @@ func _forest_finish(node: Node, species: String) -> void:
 		node.mesh = _forest_meshes[src]
 	for child in node.get_children():
 		_forest_finish(child,species)
+
+func _outcrop(parent: Node, pos: Vector3, radius: float, material: Material, squash: Vector3) -> MeshInstance3D:
+	var stone := MeshInstance3D.new()
+	stone.mesh = _detail_mesh("outcrop")
+	stone.material_override = material
+	stone.position = pos
+	stone.scale = 2.0*radius*squash
+	parent.add_child(stone)
+	return stone

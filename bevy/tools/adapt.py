@@ -166,4 +166,22 @@ change_in('_detail_flower', '"sphere", pos + Vector3(cos', '"lance", pos + Vecto
 change_in('_detail_flower', '"sphere", pos + Vector3(0, h + 0.06', '"bloom", pos + Vector3(0, h + 0.02')
 change_in('_oss_tree', '_override_tree_foliage(inst)', '_forest_finish(inst,name)\n\t_override_tree_foliage(inst)')
 change_in('_build_kenney_nature', 'if pick.contains("flower"):', '_forest_finish(kinst,pick)\n\t\t\tif pick.contains("flower"):')
+
+# Sculpt the fixed stones and palms too, including the secondary ride.
+for fn in ('_rock', '_rock_at'):
+    change_in(fn, 'spherem(', '_outcrop(')
+change_in('_detail_mesh', 'match kind:', '''match kind:
+		"palm_stem":
+			var stem := CylinderMesh.new()
+			stem.top_radius = 0.38
+			stem.bottom_radius = 0.62
+			stem.height = 1.0
+			stem.radial_segments = 20
+			mesh = stem''')
+change_in('_detail_palm', '_detail_part("cyl"', '_detail_part("palm_stem"')
+change_in('_palm', 'beam(self, pos + Vector3(0, 0.1, 0), top, 0.15 * sc, MATS["bark"], 10)',
+          '''var stem := beam(self, pos + Vector3(0, 0.1, 0), top, 0.15 * sc, MATS["bark"], 20)
+	if stem.mesh is CylinderMesh:
+		stem.mesh.top_radius = 0.118*sc
+		stem.mesh.bottom_radius = 0.185*sc''')
 path.write_text(text + Path('tools/nature.inc').read_text())

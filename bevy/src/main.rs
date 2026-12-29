@@ -175,6 +175,11 @@ fn check_view(
     if std::env::var_os("COASTER_SHOT").is_some()
         && let Ok(view) = std::env::var("CHECK_SCENERY")
     {
+        if view == "temple-entrance" {
+            day.office.temple = Some(course::Plan::preset(1));
+            day.office.levels[..3].fill(1);
+            day.temple_ready = true;
+        }
         day.office.tutorial_done = true;
         r.done = true;
         day.enter(&mut r);
@@ -183,6 +188,8 @@ fn check_view(
             "goods" => (Vec3::new(-8.6, 0., 17.3), 1.31, 0.07),
             "skyline" => (Vec3::new(1., 17., -68.), 0., -0.18),
             "trees" => (Vec3::new(16., 5., 26.), -0.85, -0.26),
+            "entrance" => (Vec3::new(11.5, 0., 24.6), -0.285, -0.19),
+            "temple-entrance" => (temple::OFFSET + Vec3::new(11.5, 0., 24.6), -0.285, -0.19),
             _ => panic!("unknown scenery view"),
         };
     }
