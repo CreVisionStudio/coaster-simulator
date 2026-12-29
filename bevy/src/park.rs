@@ -822,7 +822,10 @@ fn load_geometry(
                     let _ = src.mesh(mapped, cell);
                     continue;
                 }
-                let raw = src.mesh(mapped, cell);
+                let mut raw = src.mesh(mapped, cell);
+                if surface & (1 << 11) != 0 {
+                    shade_canopy(&mut raw);
+                }
                 triangles += raw.indices.len() / 3;
                 if part == 0 && matches!(layer, Layer::Park | Layer::Primary(_)) {
                     let c = raw.center();
@@ -914,11 +917,23 @@ fn load_geometry(
     assert!(count > 0 && src.0.is_empty());
     let decoded = start.elapsed();
     let chunks = merged.len();
-    for (_, (mat, flat, near, far)) in merged {
-        for (raw, range, shadow) in [(near, 0. ..20., true), (far, 20. ..190., false)] {
-            let (lo, hi) = (raw.lo, raw.hi);
+    // Process independent near/far pairs on Bevy workers. Asset stores
+    // and Commands remain on this system's thread.
+    let ready = bevy::tasks::ComputeTaskPool::get().scope(|scope| {
+        for (mat, flat, near, far) in merged.into_values() {
+            scope.spawn(async move {
+                let pair = [near, far].map(|raw| (raw.lo, raw.hi, raw.into_mesh()));
+                (mat, flat, pair)
+            });
+        }
+    });
+    for (mat, flat, pair) in ready {
+        for ((lo, hi, mesh), (range, shadow)) in pair
+            .into_iter()
+            .zip([(0. ..20., true), (20. ..190., false)])
+        {
             let mut entity = commands.spawn((
-                Mesh3d(meshes.add(raw.into_mesh())),
+                Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(mat.clone()),
                 FlatMaterial(mat.clone(), flat.clone()),
                 bevy::camera::primitives::Aabb::from_min_max(lo, hi),
@@ -946,6 +961,30 @@ fn load_geometry(
         );
     }
     println!("SURFACES {count} chunks={chunks} triangles={triangles}");
+}
+
+// Bake variation once in world space. Near and far foliage share the
+// same palette instead of changing colour on a distance transition.
+fn shade_canopy(raw: &mut RawMesh) {
+    for ((pos, normal), color) in raw
+        .positions
+        .iter()
+        .zip(&mut raw.normals)
+        .zip(&mut raw.colors)
+    {
+        let [x, y, z] = *pos;
+        let patch = (x * 0.72 + z * 0.41).sin() * (z * 0.89 - x * 0.32).cos();
+        let exposure = (y * 0.13 + patch * 0.17).clamp(0., 1.);
+        let filter = Vec3::new(0.68, 0.82, 0.84).lerp(Vec3::new(1.19, 1.07, 0.91), exposure);
+        for ch in 0..3 {
+            color[ch] = (color[ch] * filter[ch]).min(1.);
+        }
+        // Tilt the card normals toward the sky to soften hard planar seams.
+        let n = Vec3::from(*normal);
+        *normal = (n + Vec3::Y * 0.32 * n.y.signum())
+            .normalize_or_zero()
+            .to_array();
+    }
 }
 
 fn surface_properties(key: u32) -> (bool, f32, f32) {

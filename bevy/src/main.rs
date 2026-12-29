@@ -72,11 +72,25 @@ fn extract_android_assets() {
 fn main() {
     #[cfg(target_os = "android")]
     extract_android_assets();
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(folder) = exe.parent()
+            && folder.join("data/park.bin").is_file()
+        {
+            std::env::set_current_dir(folder).expect("Cannot access game folder");
+        }
+        eprintln!("Startup: loading game data, backend {:?}", std::env::var_os("WGPU_BACKEND"));
+    }
     let day = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
         day::Day::default()
     } else {
         office::load()
     };
+    let compatibility = std::env::var_os("COASTER_COMPAT").is_some();
+    if compatibility {
+        eprintln!("Compatibility: preparing mesh instances on the CPU");
+    }
     let mut app = App::new();
     let mut pools = bevy::app::TaskPoolPlugin::default();
     // Leave CPU capacity for rendering and gameplay on smaller machines.
@@ -101,11 +115,19 @@ fn main() {
         .add_plugins(
             DefaultPlugins
                 .set(pools)
+                .set(bevy::pbr::PbrPlugin {
+                    use_gpu_instance_buffer_builder: !compatibility,
+                    ..default()
+                })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "遺跡探検トロッコ".into(),
                         resolution: WindowResolution::new(1280, 720),
-                        present_mode: PresentMode::AutoNoVsync,
+                        present_mode: if compatibility {
+                            PresentMode::AutoVsync
+                        } else {
+                            PresentMode::AutoNoVsync
+                        },
                         ..default()
                     }),
                     ..default()
@@ -115,6 +137,11 @@ fn main() {
                     ..default()
                 }),
         );
+    #[cfg(target_os = "windows")]
+    eprintln!("Startup: plugins registered, preparing renderer");
+    if compatibility {
+        render::cpu_instances(&mut app);
+    }
     render::prepare_pipelines(&mut app);
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PORTRAITS").is_some() {
         app.add_systems(Startup, (photo::setup_flash, people::portraits))
@@ -270,6 +297,14 @@ fn verify(
     mut previous: Local<Option<std::time::Instant>>,
     mut samples: Local<Vec<f64>>,
 ) {
+    #[cfg(target_os = "windows")]
+    {
+        static FRAMES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if matches!(n, 0 | 9 | 59) {
+            eprintln!("Startup: simulation frame {}", n + 1);
+        }
+    }
     // COASTER_BENCH=<frames>: skip 5 warmup frames, then print average FPS
     // over the next <frames> frames and exit. Used for VM/device perf checks.
     if let Ok(n) = std::env::var("COASTER_BENCH") {

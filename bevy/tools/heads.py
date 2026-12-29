@@ -221,6 +221,11 @@ def relief(c):
     h += .62*bell(m-b*.52,1.8)*bell(x,c.mouth*.78)
     h += .48*bell(m+3,1.7)*bell(x,c.mouth*.74)
     h -= .76*bell(s-8,2.4)*bell(y+39,1.65)
+    # Broad pores around the nose and fine lip furrows. Keep the eye wet.
+    pores = np.random.default_rng(int(c.age*113+c.nose)).normal(0,.046,x.shape)
+    opening = sat(upper-l)*sat(l-lower)
+    h += pores*(1-opening)*(.42+.58*bell(x,23))
+    h += .053*np.sin(2.3*x+.25*m)*bell(m,4)*bell(x,c.mouth)
     h *= sat(3*np.cos(a))
     dv,du = np.gradient(h)
     vectors = unit(np.stack([-du*.69,-dv*.54,np.ones_like(du)],axis=-1))
@@ -243,7 +248,8 @@ def complexion(c,seed):
              -.12*g(s-14,4)*g(y+38,6)-.12*g(y+42,3)*g(x,14))[...,None]
     skin = mix(skin,base*[.43,.31,.26],g(r,2.2)*g(e,19))
     brows = sat((2.35-.045*e-abs(r+.38*grain))*1.7)*sat((21-abs(e))/5)
-    skin = mix(skin,rgb(c.hair)*.63,brows*.74)
+    hairs = .5+.5*np.cos(3.8*e+.24*r*e+grain*.65)
+    skin = mix(skin,rgb(c.hair)*.58,brows*(.53+.39*hairs))
     # The mouth corners follow the individual smile curvature.
     lip = sat(1-(s/c.mouth)**2)
     lift,bias,gap,_,_,dx,dy = EXPRESSION[c]
@@ -270,9 +276,13 @@ def complexion(c,seed):
     iris_x = e-np.sign(x)*dx+.55
     iris_y = l-.78-dy
     pupil = np.hypot(iris_x,iris_y)
-    iris = (rgb(c.iris)+[9,7,3])*(1+.21*np.sin(47*np.arctan2(iris_y,iris_x))+.09*grain)[...,None]
+    angle = np.arctan2(iris_y,iris_x)
+    fibres = np.sin(47*angle+.5*pupil)+.6*np.cos(71*angle-.9*pupil)
+    iris = (rgb(c.iris)+[6,4,1])*(1+.15*fibres+.06*grain)[...,None]
+    iris += (g(pupil-3.2,.65)*(.8+.2*fibres))[...,None]*[24,14,4]
     iris *= (1-.58*g(pupil-5.4,.8))[...,None]
-    white = (1-.23*(e/15)**2)[...,None]*[183,169,158]
+    white = (1-.26*(e/15)**2)[...,None]*[175,164,151]
+    white += (g(e+12,2.4)*g(l,3.2))[...,None]*[16,-23,-19]
     eye = mix(white,iris,sat(6.7-pupil))
     eye = mix(eye,np.array([13,10,9]),sat((3.55-pupil)*1.8))
     eye *= (1-.42*g(l-upper,3))[...,None]
@@ -285,7 +295,8 @@ def complexion(c,seed):
     skin = mix(base+grain[...,None]*2.5,skin,sat(3*np.cos(a)))
     skin *= (.84+.16*sat((y+109)/20))[...,None]
     rough = 169+grain*5-26*g(x,15)*g(y+19,26)
-    rough -= 57*opening*sat(3*np.cos(a))
+    # Suppress the broad blue environment reflection washing out the iris.
+    rough -= (32*opening+24*vermilion+11*g(r,4)*g(e,18))*sat(3*np.cos(a))
     # Allocate the edge of the atlas for ear cartilage.
     ear = (u-.061)/.04
     inner = bell(ear, .48)*bell(v-.47,.051)

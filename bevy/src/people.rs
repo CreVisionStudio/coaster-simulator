@@ -117,6 +117,8 @@ impl Model {
                 },
                 cull_mode: None,
                 double_sided: mask,
+                // Natural dielectric reflectance, with a softer lobe on skin.
+                reflectance: if part == 0 { 0.36 } else { 0.5 },
                 perceptual_roughness: if maps.metallic_roughness_texture.is_some() {
                     1.
                 } else {
@@ -154,21 +156,24 @@ impl Model {
                 }
                 heads.push(meshes.add(head));
             }
-            let mut map: HashMap<(i32, i32, i32), u32> = HashMap::new();
+            let cell = people_cell();
+            let mut map = HashMap::with_capacity_and_hasher(n, bevy::platform::hash::FixedHasher);
             let mut remap = vec![0u32; n];
             let mut keep: Vec<usize> = Vec::new();
             for (i, p) in positions.iter().enumerate() {
                 let key = (
-                    (p[0] / people_cell()).round() as i32,
-                    (p[1] / people_cell()).round() as i32,
-                    (p[2] / people_cell()).round() as i32,
+                    (p[0] / cell).round() as i32,
+                    (p[1] / cell).round() as i32,
+                    (p[2] / cell).round() as i32,
                 );
                 remap[i] = *map.entry(key).or_insert_with(|| {
                     keep.push(i);
                     (keep.len() - 1) as u32
                 });
             }
-            let mut seen = std::collections::HashSet::new();
+            let mut seen = std::collections::HashSet::with_capacity_and_hasher(
+                indices.len() / 3, bevy::platform::hash::FixedHasher,
+            );
             let mut out: Vec<u32> = Vec::with_capacity(indices.len());
             for t in indices.chunks_exact(3) {
                 let (a, b, c) = (

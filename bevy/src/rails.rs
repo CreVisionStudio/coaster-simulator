@@ -30,11 +30,22 @@ fn sweep(track: &Track, theme: usize) -> Mesh {
         for i in 0..count {
             let frame = track.pose(track.length * i as f32 / count as f32);
             let center = frame.transform_point(Vec3::new(x, 0.105, 0.));
+            // Keep the running band bright, darken oxidised steel near
+            // the sleepers. World-space variation closes across the seam.
+            let patina = 0.86
+                + 0.09 * (center.x * 1.61 + center.z * 0.73).sin()
+                + 0.05 * (center.z * 4.13 - center.y).cos();
             for (j, (local, color)) in ring.iter().enumerate() {
                 let n = frame.rotation * *local;
                 points.push((center + n * RADIUS).to_array());
                 normals.push(n.to_array());
-                colors.push(*color);
+                let edge = (1. - local.y.max(0.).powi(16)) * (1. - patina);
+                colors.push([
+                    color[0] * (1. - edge * 0.68),
+                    color[1] * (1. - edge),
+                    color[2] * (1. - edge * 1.19),
+                    1.,
+                ]);
                 let at = |row: usize, k: usize| base + ((row % count) * SIDES + k % SIDES) as u32;
                 let (a, b, c, d) = (at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
                 indices.extend([a, b, c, a, c, d]);
@@ -60,8 +71,8 @@ pub fn pair(
     (
         Mesh3d(meshes.add(sweep(track, theme))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            metallic: 0.78,
-            perceptual_roughness: 0.285,
+            metallic: if theme == 0 { 0.92 } else { 0.78 },
+            perceptual_roughness: if theme == 0 { 0.245 } else { 0.285 },
             ..default()
         })),
     )

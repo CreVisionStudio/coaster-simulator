@@ -152,3 +152,19 @@ VCRUNTIME140.dll がないと表示された場合は
 配布版は `bevy` で `cargo build --release --locked` を実行した後、
 `python tools/package.py target/release/coaster-operator.exe MochiCoasterOperator`
 で作成します。
+
+### 互換起動と診断
+
+新版の Windows x64 パッケージの `start-compat.cmd` は、メッシュの描画準備を
+CPUに任せ、垂直同期を使います。既存の画質指定がなければ Balanced を選びます。
+通常起動の画質設定、ゲーム進行、セーブ形式は変わりません。
+beta17の実行ファイルにはこの互換モードがありません。
+`SURFACES` は園内データの処理結果で、画面表示の成功を示すものではありません。
+`Startup: simulation frame` はゲーム側の更新、`PIPELINE_WAIT` は描画直前の待ち時間です。
+画面全体が消えた場合は起動を繰り返さず、グラフィックドライバーや
+Windowsの信頼性履歴に残った障害を確認してください。
+
+GitHub Actions の Bevy Windows validation を手動実行すると、Windows上で
+起動スクリプトとRustテストを検証し、配布用ファイルを成果物にまとめます。
+スクリプトの検証には代替の実行ファイルを使用します。
+ゲームの描画は実機で別途確認が必要です。

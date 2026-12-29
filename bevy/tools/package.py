@@ -32,7 +32,7 @@ def stage(binary, output):
         shutil.copy2(doc,output/doc.name)
     if windows:
         launcher = (root/'start.cmd').read_text(encoding='ascii')
-        for name in ('start.cmd', 'start-dx12.cmd'):
+        for name in ('start.cmd', 'start-dx12.cmd', 'start-compat.cmd'):
             (output/name).write_text(launcher, encoding='ascii', newline='\r\n')
     else:
         start = output/'start.sh'

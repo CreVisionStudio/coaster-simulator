@@ -395,7 +395,15 @@ pub fn prepare_pipelines(app: &mut App) {
                 // Late specializations can arrive during Prepare. Wait for
                 // active tasks only, never shaders still awaiting assets.
                 cache.process_queue();
-                while cache.waiting_pipelines().next().is_some()
+                // Keep the Windows event loop responsive during slow driver
+                // compilation. Bevy retries unfinished pipelines next frame.
+                let budget = if cfg!(target_os = "windows") {
+                    std::time::Duration::from_millis(2)
+                } else {
+                    std::time::Duration::from_secs(3)
+                };
+                while start.elapsed() < budget
+                    && cache.waiting_pipelines().next().is_some()
                     && cache
                         .pipelines()
                         .any(|p| matches!(p.state, CachedPipelineState::Creating(_)))
@@ -411,4 +419,25 @@ pub fn prepare_pipelines(app: &mut App) {
             .before(RenderSystems::Render),
         ),
     );
+}
+
+/// Match Bevy's render phases to the CPU instance builder, including after
+/// device recovery. Otherwise a capable adapter still queues indirect draws.
+pub fn cpu_instances(app: &mut App) {
+    use bevy::render::{
+        RenderApp, RenderStartup,
+        batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport},
+        init_gpu_resource,
+    };
+    app.sub_app_mut(RenderApp)
+        .insert_resource(GpuPreprocessingSupport {
+            max_supported_mode: GpuPreprocessingMode::None,
+        })
+        .add_systems(
+            RenderStartup,
+            (|mut support: ResMut<GpuPreprocessingSupport>| {
+                support.max_supported_mode = GpuPreprocessingMode::None;
+            })
+            .after(init_gpu_resource::<GpuPreprocessingSupport>),
+        );
 }

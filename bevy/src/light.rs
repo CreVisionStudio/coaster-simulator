@@ -67,13 +67,14 @@ pub fn update(
     sun.1.look_to(-dir, Vec3::Y);
     let energy = sample(t, [v(1.04, 0.78, 0.), v(1.16, 0.82, 0.), v(0.94, 0.68, 0.)]);
     sun.0.color = color(v(1., 0.82, 0.62), v(1., 0.95, 0.86), v(1., 0.55, 0.32));
-    sun.0.illuminance = 13000. * energy.x * dim;
+    sun.0.illuminance = 14600. * energy.x * dim;
     ambient.color = color(
         v(0.70, 0.72, 0.76),
         v(0.62, 0.67, 0.72),
         v(0.56, 0.53, 0.64),
     );
-    ambient.brightness = 1500. * energy.y * dim.sqrt();
+    // Preserve cool skylight in the shadows and soften contrast under clouds.
+    ambient.brightness = (1230. + grey * 380.) * energy.y * dim.sqrt();
     probe.intensity = 1800. * energy.y * dim.sqrt();
     sky.0 = color(
         v(0.88, 0.78, 0.68),
@@ -86,8 +87,8 @@ pub fn update(
         v(0.92, 0.58, 0.42),
     );
     fog.falloff = FogFalloff::Linear {
-        start: 12. * dim,
-        end: 180. * dim,
+        start: 18. * dim,
+        end: 215. * dim,
     };
 }
 
@@ -140,6 +141,19 @@ fn sky_cube(size: u32, diffuse: bool) -> Image {
                     c += Vec3::new(0.55, 0.34, 0.16)
                         * (1. - blur)
                         * (-(h - 0.19).powi(2) / (0.005 + horizon * horizon)).exp();
+                    // A strip of reflected vegetation on the lower horizon.
+                    // Fade fine detail as roughness increases.
+                    let azimuth = match face {
+                        0 => (-u).atan2(1.),
+                        1 => u.atan2(-1.),
+                        4 => 1f32.atan2(u),
+                        5 => (-1f32).atan2(-u),
+                        _ => 0.,
+                    };
+                    let crown = 0.04 + 0.036 * (7. * azimuth).sin() + 0.022 * (19. * azimuth).cos();
+                    let band = 0.032 + blur * 0.25;
+                    let canopy = (-(h - crown).powi(2) / (band * band)).exp();
+                    c = c.lerp(Vec3::new(0.062, 0.105, 0.046), canopy * 0.86 * (1. - blur));
                     if diffuse {
                         c *= 0.21;
                     }

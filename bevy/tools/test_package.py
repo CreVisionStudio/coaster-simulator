@@ -17,18 +17,19 @@ class PackageTest(unittest.TestCase):
             binary.write_bytes(b"stub")
             with patch.object(shutil, "copy2"), patch.object(shutil, "copytree"):
                 package.stage(binary, folder)
-            for name in ("start.cmd", "start-dx12.cmd"):
+            for name in ("start.cmd", "start-dx12.cmd", "start-compat.cmd"):
                 script = (folder / name).read_bytes()
                 self.assertEqual(script.replace(b"\r\n", b"").count(b"\n"), 0)
                 self.assertIn(b'pushd "%~dp0"', script)
                 self.assertIn(b"WGPU_BACKEND=dx12", script)
                 self.assertIn(b"pause", script)
             if os.name == "nt":
-                cmd = ["cmd.exe", "/d", "/c", str(folder / "start.cmd")]
-                missing = subprocess.run(cmd, input=b"x", capture_output=True, timeout=10)
+                cmd = ["cmd.exe", "/d", "/c", "start.cmd"]
+                missing = subprocess.run(cmd, cwd=folder, input=b"x", capture_output=True, timeout=10)
                 self.assertEqual(missing.returncode, 2)
                 for asset in ("park.bin", "font.otf"):
                     (folder / "data" / asset).touch()
                 shutil.copy2(Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe",
                              folder / binary.name)
-                subprocess.run(cmd, check=True, timeout=10)
+                for name in ("start.cmd", "start-dx12.cmd", "start-compat.cmd"):
+                    subprocess.run(cmd[:-1] + [name], cwd=folder, check=True, timeout=10)
