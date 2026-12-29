@@ -128,6 +128,7 @@ fn main() {
         )
             .chain(),
     )
+    .add_systems(Update, hud::fps)
     .add_systems(Last, verify)
     .run();
 }

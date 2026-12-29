@@ -12,6 +12,8 @@ use bevy::{
 pub struct Face(pub Handle<Font>);
 #[derive(Component)]
 pub struct Status;
+#[derive(Component)]
+pub struct Fps;
 pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     let font = fonts.add(Font::from_bytes(std::fs::read("data/font.otf").unwrap()));
     crate::guide::setup(&mut commands, &font);
@@ -31,6 +33,24 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
             ..default()
         },
         BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.88)),
+        Visibility::Hidden,
+    ));
+    commands.spawn((
+        Fps,
+        Text::new(""),
+        TextFont {
+            font: font.clone().into(),
+            font_size: FontSize::Px(16.),
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(10),
+            bottom: px(10),
+            padding: UiRect::axes(px(10), px(4)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.8)),
         Visibility::Hidden,
     ));
     commands.insert_resource(Face(font.clone()));
@@ -157,6 +177,40 @@ pub fn status(
     };
     if label.0 != value {
         label.0 = value;
+    }
+}
+/// Debug FPS readout (settings toggle, default off). Counts frames and
+/// refreshes the label about 4x/sec so text shaping stays negligible;
+/// the quality tier is shown alongside for on-device verification.
+pub fn fps(
+    time: Res<Time>,
+    d: Res<Day>,
+    quality: Res<crate::render::Quality>,
+    mut label: Single<(&mut Text, &mut Visibility), With<Fps>>,
+    mut acc: Local<(u32, f32)>,
+) {
+    if !d.office.sound.show_fps {
+        if *label.1 != Visibility::Hidden {
+            *label.1 = Visibility::Hidden;
+        }
+        *acc = (0, 0.);
+        return;
+    }
+    if *label.1 != Visibility::Inherited {
+        *label.1 = Visibility::Inherited;
+    }
+    acc.0 += 1;
+    acc.1 += time.delta_secs();
+    if acc.1 >= 0.25 {
+        let value = format!(
+            "{:.0} fps  {}",
+            acc.0 as f32 / acc.1,
+            quality.tier().label()
+        );
+        if label.0 .0 != value {
+            label.0 .0 = value;
+        }
+        *acc = (0, 0.);
     }
 }
 #[derive(Component)]

@@ -20,6 +20,9 @@ const NAMES: [&str; 3] = ["朝の園路", "遺跡の昼下がり", "夕方の観
 pub struct Settings {
     #[serde(default)]
     pub english: bool,
+    /// Debug FPS readout in the corner (with the render-quality tier).
+    #[serde(default)]
+    pub show_fps: bool,
     pub volume: u8,
     muted: bool,
     #[serde(skip)]
@@ -34,6 +37,7 @@ impl Default for Settings {
         Self {
             volume: 80,
             english: false,
+            show_fps: false,
             muted: false,
             open: false,
             next: false,
@@ -44,6 +48,7 @@ impl Default for Settings {
 #[derive(Clone, Copy)]
 pub enum Op {
     Language,
+    Fps,
     Toggle,
     Next,
     Mute,
@@ -53,6 +58,7 @@ impl Settings {
     pub fn act(&mut self, op: Op) {
         match op {
             Op::Language => self.english = !self.english,
+            Op::Fps => self.show_fps = !self.show_fps,
             Op::Toggle => self.open = !self.open,
             Op::Next => self.next = true,
             Op::Mute => self.muted = !self.muted,
@@ -95,6 +101,15 @@ impl Settings {
         ] {
             rows.push((name.into(), Some(Action::Sound(op))))
         }
+        rows.push((
+            local_fmt!(
+                en,
+                "FPS表示　{}",
+                "Show FPS   {}",
+                if self.show_fps { "ON" } else { "OFF" }
+            ),
+            Some(Action::Sound(Op::Fps)),
+        ));
         rows.push((format!("BGM　{}", tr(en, NAMES[self.index])), None));
         rows.push((tr(en, "次の曲").into(), Some(Action::Sound(Op::Next))));
         rows.push((tr(en, "戻る").into(), Some(Action::Sound(Op::Toggle))));
@@ -435,6 +450,20 @@ fn original_audio_decodes() {
     assert_eq!(count, 27)
 }
 #[test]
+fn fps_toggle_defaults_off_and_persists() {
+    let mut settings = Settings::default();
+    assert!(!settings.show_fps);
+    settings.act(Op::Fps);
+    assert!(settings.show_fps);
+    let bytes = serde_json::to_vec(&settings).unwrap();
+    let restored: Settings = serde_json::from_slice(&bytes).unwrap();
+    assert!(restored.show_fps);
+    // Settings files saved before this option existed still load.
+    let old: Settings =
+        serde_json::from_slice(br#"{"english":true,"volume":50,"muted":false}"#).unwrap();
+    assert!(!old.show_fps);
+}
+#[test]
 fn mixer_transitions() {
     let mut settings = Settings::default();
     settings.act(Op::Mute);
@@ -470,13 +499,15 @@ pub fn restore(mut d: ResMut<Day>) {
         match arg.as_str() {
             "--lang=en" => d.office.sound.english = true,
             "--lang=ja" => d.office.sound.english = false,
+            "--fps=on" => d.office.sound.show_fps = true,
+            "--fps=off" => d.office.sound.show_fps = false,
             _ => {}
         }
     }
 }
-pub fn persist(d: Res<Day>, mut last: Local<Option<(u8, bool, bool)>>) {
+pub fn persist(d: Res<Day>, mut last: Local<Option<(u8, bool, bool, bool)>>) {
     let s = &d.office.sound;
-    let values = (s.volume, s.muted, s.english);
+    let values = (s.volume, s.muted, s.english, s.show_fps);
     if last
         .replace(values)
         .is_none_or(|previous| previous == values)

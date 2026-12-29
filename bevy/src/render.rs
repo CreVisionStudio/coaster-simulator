@@ -28,6 +28,14 @@ pub enum Tier {
     Low,
 }
 impl Tier {
+    pub fn label(self) -> &'static str {
+        match self {
+            Tier::High => "High",
+            Tier::Balanced => "Balanced",
+            Tier::Eco => "Eco",
+            Tier::Low => "Low",
+        }
+    }
     fn shadow_size(self) -> usize {
         match self {
             Tier::High => 2048,
@@ -149,6 +157,9 @@ impl Default for Quality {
     }
 }
 impl Quality {
+    pub fn tier(&self) -> Tier {
+        self.tier
+    }
     /// Feed one frame time; returns true when the tier changed.
     fn tick(&mut self, dt: f32) -> bool {
         if !self.auto || dt <= 0. || dt > 0.25 {
