@@ -5,10 +5,21 @@ import numpy as np
 from PIL import Image
 
 
-def mip_chain(out, image):
+def mip_chain(out, image, card=False):
+    coverage = np.mean(np.asarray(image.getchannel('A')) >= 108) if card else 0
     out.write(pack('<3I', *image.size, max(image.size).bit_length()))
+    full_size = image.size
     while True:
-        out.write(image.tobytes())
+        # Preserve thin leaves across mip levels without feeding adjusted
+        # alpha back into subsequent resizes.
+        if card and image.size != full_size and 0 < coverage < 1 and min(image.size) >= 4:
+            cutoff = np.quantile(np.asarray(image.getchannel('A')), 1-coverage)
+            gain = np.clip(108/max(1.,cutoff), .75, 2.)
+            adjusted = image.copy()
+            adjusted.putalpha(image.getchannel('A').point(lambda a: a*gain))
+            out.write(adjusted.tobytes())
+        else:
+            out.write(image.tobytes())
         if image.size == (1, 1):
             break
         image = image.resize(tuple(max(1, n//2) for n in image.size), Image.Resampling.LANCZOS)
@@ -24,6 +35,8 @@ def companions(folder, name):
 
     def sibling(kind):
         file = path.with_name(path.name.replace("_color" if "_color" in path.name else "_paint", '_'+kind))
+        if file.suffix == '.png' and not file.is_file():
+            file = file.with_suffix('.jpg')
         if not file.is_file():
             return None
         with Image.open(file) as src:
@@ -75,3 +88,23 @@ def tangents(pos, uv, normals, indices):
     t /= np.maximum(np.linalg.norm(t,axis=1,keepdims=True),1e-9)
     sign = np.where(np.sum(np.cross(n,t)*bitangent,axis=1)<0,-1,1)
     return (np.column_stack([t,sign])*127).round().astype('i1').tobytes()
+
+
+def curve_normals(points, normals):
+    """Blend faceted arcs at shared vertices, protecting creases and sheet backs."""
+    keys = np.rint(points * 100000).astype('<i4').view('V12').ravel()
+    unique, index, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    index = index.ravel()
+    n = normals.astype('f4') / 127.
+    total = np.zeros((len(unique),3), dtype='f4')
+    np.add.at(total, index, n)
+    mean = total / np.maximum(np.linalg.norm(total,axis=1,keepdims=True),1e-8)
+    alignment = np.sum(mean[index]*n,axis=1)
+    worst = np.ones(len(unique),dtype='f4')
+    np.minimum.at(worst,index,alignment)
+    # Reject the full group if any side diverges by over 24 degrees.
+    allowed = (counts>1) & (worst>0.914) & (worst<0.99999)
+    select = allowed[index]
+    result = normals.copy()
+    result[select] = (mean[index[select]]*127).round().astype('i1')
+    return result

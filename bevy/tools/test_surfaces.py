@@ -2,7 +2,7 @@ import unittest
 from io import BytesIO
 import numpy as np
 from PIL import Image
-from surfaces import detail, tangents
+from surfaces import detail, tangents, curve_normals, mip_chain
 
 
 class SurfaceTest(unittest.TestCase):
@@ -19,6 +19,22 @@ class SurfaceTest(unittest.TestCase):
             if scale:
                 np.testing.assert_allclose(t[:,0], scale)
                 np.testing.assert_allclose(t[:,3], scale)
+
+    def test_smooth_only_shallow_creases(self):
+        p = np.zeros((6,3),dtype='f4')
+        p[:,0] = [0,0,1,1,2,2]
+        normals = np.array([[120,41,0],[120,-41,0],[127,0,0],[0,127,0],
+                            [0,0,-127],[0,0,127]],dtype='i1')
+        result = curve_normals(p, normals)
+        np.testing.assert_array_equal(result[:2], [[127,0,0],[127,0,0]])
+        np.testing.assert_array_equal(result[2:], normals[2:])
+
+    def test_leaf_cutout_keeps_base_level(self):
+        image = Image.new('RGBA',(16,16))
+        image.putalpha(Image.fromarray(np.tile(np.arange(16,dtype='u1')*17,(16,1))))
+        buf = BytesIO()
+        mip_chain(buf, image, True)
+        self.assertEqual(buf.getvalue()[12:12+1024],image.tobytes())
 
     def test_linear_maps_are_optional(self):
         img = Image.new('RGBA', (4,2))

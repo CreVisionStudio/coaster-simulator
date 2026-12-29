@@ -228,7 +228,10 @@ pub fn load(
                         perceptual_roughness: roughness,
                         metallic,
                         cull_mode: None,
-                        alpha_mode: if mask {
+                        double_sided: surface & (1 << 11) != 0,
+                        alpha_mode: if surface & (1 << 11) != 0 {
+                            AlphaMode::Mask(0.42)
+                        } else if mask {
                             AlphaMode::Mask(0.5)
                         } else {
                             AlphaMode::Opaque
