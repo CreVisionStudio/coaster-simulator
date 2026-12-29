@@ -90,3 +90,9 @@ hook = 'func _station_roof_underside(parent: Node, off: Vector3) -> void:\n'
 assert text.count(hook) == 1
 text = text.replace(hook, hook + '\t_canopy_fittings(parent, off + Vector3.UP * PLATFORM_Y)\n')
 path.write_text(text + Path('tools/station.inc').read_text())
+
+# Preserve original source names offline for matching PBR maps.
+text = capture.read_text()
+tag = '\tfile.store_32(1)\n'
+assert text.count(tag) == 1
+capture.write_text(text.replace(tag, tag + '\tfile.store_pascal_string(tex.resource_path)\n'))

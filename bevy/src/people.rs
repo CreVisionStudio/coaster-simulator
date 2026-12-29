@@ -71,6 +71,11 @@ impl Model {
         let data =
             fs::read(format!("data/people/{index}.skin")).expect("Run prepare.sh for guest models");
         let mut src = Reader(&data);
+        assert_eq!(
+            src.bytes(4),
+            b"SK02",
+            "Run ./prepare.sh to update character materials"
+        );
         let sex = src.int() as usize;
         let n = src.int() as usize;
         let count = src.int();
@@ -84,18 +89,23 @@ impl Model {
             let n = src.int() as usize;
             let k = src.int();
             let mask = src.int() != 0;
+            let maps = src.material(images);
+            let tangent = maps.normal_map_texture.is_some().then(|| src.tangents(n));
             let mat = mats.add(StandardMaterial {
-                base_color_texture: Some(images.add(src.texture())),
                 alpha_mode: if mask {
                     AlphaMode::Mask(0.42)
                 } else {
                     AlphaMode::Opaque
                 },
                 cull_mode: None,
-                perceptual_roughness: 0.78,
-                ..default()
+                perceptual_roughness: if maps.metallic_roughness_texture.is_some() {
+                    1.
+                } else {
+                    0.78
+                },
+                ..maps
             });
-            let mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
+            let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, src.vectors::<3>(n))
                 .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, src.vectors::<3>(n))
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, src.vectors::<2>(n))
@@ -113,6 +123,9 @@ impl Model {
                 )
                 .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, src.vectors::<4>(n))
                 .with_inserted_indices(Indices::U32((0..k).map(|_| src.int()).collect()));
+            if let Some(t) = tangent {
+                mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+            }
             parts.push((meshes.add(mesh), mat));
         }
         assert!(src.0.is_empty());

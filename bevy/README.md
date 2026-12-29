@@ -96,3 +96,9 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 ## 連続レール
 
 レールは車両と共通の姿勢データから左右の円管を生成します。旧データには円柱が含まれるため更新後は ./prepare.sh で再生成してください。
+
+## 駅舎と素材
+
+両ホームに共通のアーチ、柱脚、吊り下げ照明は tools/station.inc から出力します。COASTER_SHOT と CHECK_CANOPY=1 で確認できます。
+
+園内データ CV03 と人物データ SK02 は以前のデータと互換性がありません。更新時には ./prepare.sh を再実行してください。色に対応する法線・粗さ・遮蔽画像がそろっている素材は、利用可能な画像を同梱します。人物は元の GLB の法線と粗さを最大 256 px で使用します。接線は書き出し時に計算し、左右反転した UV の向きも保存します。追加の変換テストは python3 tools/test_surfaces.py で実行できます。

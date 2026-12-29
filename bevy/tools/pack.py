@@ -5,25 +5,28 @@ from struct import pack, unpack
 import sys
 import numpy as np
 from PIL import Image
+from surfaces import companions, detail, mip_chain, tangents
 
 
 def bake(folder, suffix):
     groups = defaultdict(list)
     with (folder/f'scene{suffix}.raw').open('rb') as src, (folder/f'park{suffix}.bin').open('wb') as dest:
-        dest.write(b'CV02')
+        dest.write(b'CV03')
+        mapped = [False]
         while True:
             tag, = unpack('<I', src.read(4))
             if tag == 0:
                 break
             if tag == 1:
+                length, = unpack('<I',src.read(4))
+                path = src.read(length).decode()
                 w,h = unpack('<II',src.read(8))
                 img = Image.frombytes('RGBA',(w,h),src.read(w*h*4))
-                dest.write(pack('<4I',1,w,h,max(w,h).bit_length()))
-                while True:
-                    dest.write(img.tobytes())
-                    if img.size == (1,1):
-                        break
-                    img = img.resize((max(1,img.width//2),max(1,img.height//2)),Image.Resampling.LANCZOS)
+                dest.write(pack('<I',1))
+                mip_chain(dest,img)
+                normal, orm = companions(folder,path)
+                mapped.append(normal is not None)
+                detail(dest,normal,orm)
                 continue
             assert tag == 2
             part,tex,surface,n,k = unpack('<5I',src.read(20))
@@ -52,12 +55,22 @@ def bake(folder, suffix):
             dest.write(pack('<6I',2,part,tex,surface,len(keep),k))
             for stream in streams:
                 dest.write(stream[keep].tobytes())
+            if mapped[tex]:
+                positions = streams[0][keep].view('<f4')
+                normals = streams[1][keep].view('i1').astype('f4')
+                uv = streams[2][keep].view('<f4')
+                offset = 0
+                triangles = []
+                for mesh in meshes:
+                    triangles.append(remap[mesh[4]+offset])
+                    offset += len(mesh[0])//12
+                dest.write(tangents(positions,uv,normals,np.concatenate(triangles)))
             base = 0
             for mesh in meshes:
                 dest.write(remap[mesh[4]+np.uint32(base)].tobytes())
                 base += len(mesh[0])//12
         dest.write(bytes(4))
-    print(len(groups), 'mesh batches')
+    print(len(groups), 'mesh batches,',sum(mapped),'normal maps')
 
 
 if __name__ == '__main__':

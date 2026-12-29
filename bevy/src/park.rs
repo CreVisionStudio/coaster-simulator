@@ -54,7 +54,31 @@ impl<'a> Reader<'a> {
         });
         image
     }
-    fn mesh(&mut self) -> Mesh {
+    pub(crate) fn material(&mut self, images: &mut Assets<Image>) -> StandardMaterial {
+        let color = images.add(self.texture());
+        let flags = self.int();
+        assert!(flags <= 3);
+        let mut linear = || {
+            let mut image = self.texture();
+            image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
+            images.add(image)
+        };
+        let normal = (flags & 1 != 0).then(&mut linear);
+        let orm = (flags & 2 != 0).then(&mut linear);
+        StandardMaterial {
+            base_color_texture: Some(color),
+            normal_map_texture: normal,
+            occlusion_texture: orm.clone(),
+            metallic_roughness_texture: orm,
+            ..default()
+        }
+    }
+    pub(crate) fn tangents(&mut self, n: usize) -> Vec<[f32; 4]> {
+        (0..n)
+            .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as i8 as f32 / 127.))
+            .collect()
+    }
+    fn mesh(&mut self, mapped: bool) -> Mesh {
         let n = self.int() as usize;
         let k = self.int();
         let positions = self.vectors::<3>(n);
@@ -65,9 +89,10 @@ impl<'a> Reader<'a> {
         let colors: Vec<[f32; 4]> = (0..n)
             .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as f32 / 255.))
             .collect();
+        let tangent = mapped.then(|| self.tangents(n));
         let indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
-        Mesh::new(
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
@@ -75,7 +100,11 @@ impl<'a> Reader<'a> {
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices))
+        .with_inserted_indices(Indices::U32(indices));
+        if let Some(t) = tangent {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+        }
+        mesh
     }
 }
 
@@ -175,23 +204,27 @@ pub fn load(
 ) {
     let data = fs::read(path).expect("Run ./prepare.sh from bevy first");
     let mut src = Reader(&data);
-    assert_eq!(src.bytes(4), b"CV02");
-    let mut textures = vec![None];
+    assert_eq!(
+        src.bytes(4),
+        b"CV03",
+        "Run ./prepare.sh to update park materials"
+    );
+    let mut textures = vec![StandardMaterial::default()];
     let mut cache = HashMap::new();
     let mut count = 0;
     let mut library = crate::decor::Library::default();
     loop {
         match src.int() {
             0 => break,
-            1 => textures.push(Some(images.add(src.texture()))),
+            1 => textures.push(src.material(images)),
             2 => {
                 let part = src.int() as usize;
                 let id = src.int() as usize;
                 let surface = src.int();
                 let (mask, roughness, metallic) = surface_properties(surface);
+                let mapped = textures[id].normal_map_texture.is_some();
                 let mat = cache.entry((id, surface)).or_insert_with(|| {
                     materials.add(StandardMaterial {
-                        base_color_texture: textures[id].clone(),
                         perceptual_roughness: roughness,
                         metallic,
                         cull_mode: None,
@@ -200,20 +233,22 @@ pub fn load(
                         } else {
                             AlphaMode::Opaque
                         },
-                        ..default()
+                        ..textures[id].clone()
                     })
                 });
                 if matches!(layer, Layer::Decor) {
-                    library.0[part].push((meshes.add(src.mesh()), mat.clone()));
+                    library.0[part].push((meshes.add(src.mesh(mapped)), mat.clone()));
                     count += 1;
                     continue;
                 }
                 if part >= 100 {
-                    let _ = src.mesh();
+                    let _ = src.mesh(mapped);
                     continue;
                 }
-                let mut entity =
-                    commands.spawn((Mesh3d(meshes.add(src.mesh())), MeshMaterial3d(mat.clone())));
+                let mut entity = commands.spawn((
+                    Mesh3d(meshes.add(src.mesh(mapped))),
+                    MeshMaterial3d(mat.clone()),
+                ));
                 if matches!(layer, Layer::Station) {
                     entity.insert(crate::temple::Station(if part == 91 { 0 } else { part }));
                     if part == 91 {

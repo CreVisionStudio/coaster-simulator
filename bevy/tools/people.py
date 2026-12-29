@@ -5,6 +5,7 @@ import json
 import struct
 import numpy as np
 from PIL import Image
+from surfaces import detail, mip_chain, tangents
 
 ROOT = Path('../assets/rocketbox')
 OUT = Path('data/people')
@@ -88,6 +89,7 @@ def model(path,sex,names,index):
     skin,=d['skins']
     primitives=[p for mesh in d['meshes'] for p in mesh['primitives']]
     with (OUT/f'{index}.skin').open('wb') as f:
+        f.write(b"SK02")
         uint(f,sex,len(skin['joints']),len(primitives))
         for joint in skin['joints']:
             uint(f,names[d['nodes'][joint]['name']])
@@ -95,19 +97,28 @@ def model(path,sex,names,index):
         for p in primitives:
             attrs=p['attributes']
             material=d['materials'][p['material']]
-            tex=material['pbrMetallicRoughness']['baseColorTexture']['index']
-            ref=d['textures'][tex]
-            img=d['images'][ref['source'] if 'source' in ref else ref['extensions']['EXT_texture_webp']['source']]
-            image=Image.open(BytesIO(src.view(img['bufferView']))).convert('RGBA')
-            image.thumbnail((512,512))
+            def texture(slot, limit):
+                if slot is None:
+                    return None
+                ref = d['textures'][slot['index']]
+                img = d['images'][ref['source'] if 'source' in ref else ref['extensions']['EXT_texture_webp']['source']]
+                image = Image.open(BytesIO(src.view(img['bufferView']))).convert('RGBA')
+                image.thumbnail((limit,limit))
+                return image
+            pbr = material['pbrMetallicRoughness']
+            normal = texture(material.get('normalTexture'), 256)
+            orm = texture(pbr.get('metallicRoughnessTexture'), 256)
+            if orm is not None:
+                # glTF's R channel is unused without a matching occlusion map.
+                orm.putalpha(255)
+                orm = Image.merge('RGBA',(orm.getchannel('A'),*orm.split()[1:]))
             indices=src.array(p['indices']).astype('<u4')
             uint(f,len(src.array(attrs['POSITION'])),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
-            uint(f,*image.size,max(image.size).bit_length())
-            while True:
-                f.write(image.tobytes())
-                if image.size==(1,1):
-                    break
-                image=image.resize(tuple(max(1,v//2) for v in image.size),Image.Resampling.LANCZOS)
+            mip_chain(f,texture(pbr['baseColorTexture'],512))
+            detail(f,normal,orm)
+            if normal is not None:
+                f.write(tangents(src.array(attrs['POSITION']),src.array(attrs['TEXCOORD_0']),
+                                 src.array(attrs['NORMAL']),indices))
             for attr in ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']:
                 data=src.array(attrs[attr])
                 if attr=='JOINTS_0':
