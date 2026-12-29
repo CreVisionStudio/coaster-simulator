@@ -71,6 +71,11 @@ impl Model {
         let data =
             fs::read(format!("data/people/{index}.skin")).expect("Run prepare.sh for guest models");
         let mut src = Reader(&data);
+        assert_eq!(
+            src.bytes(4),
+            b"SK02",
+            "Run ./prepare.sh to update character materials"
+        );
         let sex = src.int() as usize;
         let n = src.int() as usize;
         let count = src.int();
@@ -84,18 +89,24 @@ impl Model {
             let n = src.int() as usize;
             let k = src.int();
             let mask = src.int() != 0;
+            let maps = src.material(images);
+            let tangent = maps.normal_map_texture.is_some().then(|| src.tangents(n));
             let mat = mats.add(StandardMaterial {
-                base_color_texture: Some(images.add(src.texture())),
                 alpha_mode: if mask {
-                    AlphaMode::Mask(0.42)
+                    AlphaMode::AlphaToCoverage
                 } else {
                     AlphaMode::Opaque
                 },
                 cull_mode: None,
-                perceptual_roughness: 0.78,
-                ..default()
+                double_sided: mask,
+                perceptual_roughness: if maps.metallic_roughness_texture.is_some() {
+                    1.
+                } else {
+                    0.78
+                },
+                ..maps
             });
-            let mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
+            let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, default())
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, src.vectors::<3>(n))
                 .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, src.vectors::<3>(n))
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, src.vectors::<2>(n))
@@ -113,6 +124,9 @@ impl Model {
                 )
                 .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, src.vectors::<4>(n))
                 .with_inserted_indices(Indices::U32((0..k).map(|_| src.int()).collect()));
+            if let Some(t) = tangent {
+                mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+            }
             parts.push((meshes.add(mesh), mat));
         }
         assert!(src.0.is_empty());
@@ -422,5 +436,102 @@ fn walking_uses_game_motion_without_root_drift() {
         assert!(
             motion.sample(2, 0., hip).translation.y < motion.sample(0, 0., hip).translation.y - 0.2
         );
+    }
+}
+
+/// Inspect the actual packed surfaces in bind pose without crowd occlusion.
+pub fn portraits(
+    mut cmd: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut clear: ResMut<ClearColor>,
+) {
+    let page: usize = std::env::var("CHECK_PORTRAITS").unwrap().parse().unwrap();
+    let outfit = std::env::var_os("CHECK_OUTFIT").is_some();
+    let pitch = if outfit { 1.93 } else { 0.345 };
+    clear.0 = Color::srgb_u8(65, 77, 87);
+    cmd.spawn((
+        Camera3d::default(),
+        bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance,
+        crate::light::reflections(&mut images),
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: bevy::camera::ScalingMode::FixedVertical {
+                viewport_height: pitch * 3.,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_xyz(0., 0., 8.),
+    ));
+    for (x, y, lux) in [(-3., 4., 5800.), (4., 1., 2200.), (2., 3., 3200.)] {
+        cmd.spawn((
+            DirectionalLight {
+                illuminance: lux,
+                ..default()
+            },
+            Transform::from_xyz(x, y, if lux == 3200. { -4. } else { 5. })
+                .looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+    }
+    for i in 0..15 {
+        let actor = Model::load(
+            page * 15 + i,
+            &mut meshes,
+            &mut mats,
+            &mut images,
+            &mut binds,
+        );
+        let center = if outfit {
+            0.9
+        } else if actor.sex == 0 {
+            1.596
+        } else {
+            1.666
+        };
+        let pivot = Vec3::new(0., center, if actor.sex == 0 { -0.038 } else { 0.032 });
+        let angle: f32 = std::env::var("CHECK_YAW")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0.);
+        let rot = Quat::from_rotation_y(if outfit {
+            0.28
+        } else {
+            angle + 0.16 * ((i % 3) as f32 - 1.)
+        });
+        let at = Vec3::new((i % 5) as f32 - 2., 1. - (i / 5) as f32, 0.) * pitch;
+        for (handle, material) in actor.parts {
+            let mut mesh = meshes.get_mut(&handle).unwrap();
+            mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_INDEX);
+            mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);
+            if !outfit {
+                let Some(Indices::U32(ids)) = mesh.remove_indices() else {
+                    unreachable!()
+                };
+                let Some(VertexAttributeValues::Float32x3(points)) =
+                    mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+                else {
+                    unreachable!()
+                };
+                let crop = ids
+                    .chunks_exact(3)
+                    .filter(|f| f.iter().any(|&j| points[j as usize][1] > center - 0.152))
+                    .flatten()
+                    .copied()
+                    .collect::<Vec<_>>();
+                if crop.is_empty() {
+                    continue;
+                }
+                for point in points {
+                    point[1] = point[1].max(center - 0.152);
+                }
+                mesh.insert_indices(Indices::U32(crop));
+            }
+            cmd.spawn((
+                Mesh3d(handle),
+                MeshMaterial3d(material),
+                Transform::from_translation(at - rot * pivot).with_rotation(rot),
+            ));
+        }
     }
 }

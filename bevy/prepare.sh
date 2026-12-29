@@ -6,6 +6,7 @@ export BAKE_DIR="$work"
 godot --version | grep '^4\.8\.stable'
 (cd .. && cp -a assets third_party *.gd *.uid *.tscn *.png* *.otf* project.godot "$work/")
 cp tools/*.gd "$work/"
+cp models/coach.glb "$work/"
 python3 tools/adapt.py "$work"
 sed 's/profile.gd/bake.gd/' ../benchmark/profile.tscn >"$work/bake.tscn"
 sed -i 's@res://main.tscn@res://bake.tscn@' "$work/project.godot"

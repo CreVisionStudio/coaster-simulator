@@ -1,0 +1,144 @@
+"""Pack small linear PBR textures and tangent frames at export time."""
+from pathlib import Path
+from struct import pack
+import numpy as np
+from PIL import Image
+
+
+def mip_chain(out, image, card=False):
+    coverage = np.mean(np.asarray(image.getchannel('A')) >= 108) if card else 0
+    out.write(pack('<3I', *image.size, max(image.size).bit_length()))
+    full_size = image.size
+    while True:
+        # Preserve thin leaves across mip levels without feeding adjusted
+        # alpha back into subsequent resizes.
+        if card and image.size != full_size and 0 < coverage < 1 and min(image.size) >= 4:
+            cutoff = np.quantile(np.asarray(image.getchannel('A')), 1-coverage)
+            gain = np.clip(108/max(1.,cutoff), .75, 2.)
+            adjusted = image.copy()
+            adjusted.putalpha(image.getchannel('A').point(lambda a: a*gain))
+            out.write(adjusted.tobytes())
+        else:
+            out.write(image.tobytes())
+        if image.size == (1, 1):
+            break
+        image = image.resize(tuple(max(1, n//2) for n in image.size), Image.Resampling.LANCZOS)
+
+
+def companions(folder, name):
+    # Limit lookups to the source material's sibling files in the export.
+    if not name.startswith('res://assets/') or not ("_color" in name or "_paint" in name):
+        return None, None
+    path = (folder / name[6:]).resolve()
+    if not path.is_relative_to((folder/'assets').resolve()):
+        return None, None
+
+    def sibling(kind):
+        file = path.with_name(path.name.replace("_color" if "_color" in path.name else "_paint", '_'+kind))
+        if file.suffix == '.png' and not file.is_file():
+            file = file.with_suffix('.jpg')
+        if not file.is_file():
+            return None
+        with Image.open(file) as src:
+            src.thumbnail((512, 512))
+            return src.convert('RGBA')
+
+    normal = sibling('normal')
+    rough = sibling('rough')
+    ao = sibling('ao')
+    if rough is None and ao is None:
+        return normal, None
+    size = (rough or ao).size
+    white = Image.new('L', size, 255)
+    occlusion = ao.convert('L').resize(size) if ao else white
+    # Preserve the scalar finish and attenuate only local highlights.
+    gloss = rough.convert('L').point(lambda v: 155+v*.39) if rough else white
+    return normal, Image.merge('RGBA', (occlusion, gloss, white, white))
+
+
+def detail(out, normal, orm):
+    out.write(pack('<I', int(normal is not None) | (int(orm is not None)<<1)))
+    for image in (normal, orm):
+        if image is not None:
+            mip_chain(out, image)
+
+
+def tangents(pos, uv, normals, indices):
+    # Vertices are split at UV seams. Area-weight the triangles and keep
+    # handedness for mirrored islands. Singular UV faces get a finite fallback.
+    a,b,c = indices.reshape(-1,3).T
+    e,f = pos[b]-pos[a], pos[c]-pos[a]
+    u,v = uv[b]-uv[a], uv[c]-uv[a]
+    det = u[:,0]*v[:,1]-u[:,1]*v[:,0]
+    scale = np.zeros_like(det)
+    np.divide(np.linalg.norm(np.cross(e,f),axis=1),det,out=scale,where=np.abs(det)>1e-10)
+
+    def gather(vec):
+        result = np.zeros_like(pos)
+        for corner in (a,b,c):
+            np.add.at(result, corner, vec * scale[:,None])
+        return result
+
+    t = gather(e*v[:,1:]-f*u[:,1:])
+    bitangent = gather(f*u[:,:1]-e*v[:,:1])
+    n = normals / np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-9)
+    t -= n * np.sum(n*t,axis=1,keepdims=True)
+    missing = np.linalg.norm(t,axis=1)<1e-8
+    t[missing] = np.cross(n[missing], np.eye(3)[np.argmin(abs(n[missing]),axis=1)])
+    t /= np.maximum(np.linalg.norm(t,axis=1,keepdims=True),1e-9)
+    sign = np.where(np.sum(np.cross(n,t)*bitangent,axis=1)<0,-1,1)
+    return (np.column_stack([t,sign])*127).round().astype('i1').tobytes()
+
+
+def curve_normals(points, normals):
+    """Blend faceted arcs at shared vertices, protecting creases and sheet backs."""
+    keys = np.rint(points * 100000).astype('<i4').view('V12').ravel()
+    unique, index, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    index = index.ravel()
+    n = normals.astype('f4') / 127.
+    total = np.zeros((len(unique),3), dtype='f4')
+    np.add.at(total, index, n)
+    mean = total / np.maximum(np.linalg.norm(total,axis=1,keepdims=True),1e-8)
+    alignment = np.sum(mean[index]*n,axis=1)
+    worst = np.ones(len(unique),dtype='f4')
+    np.minimum.at(worst,index,alignment)
+    # Reject the full group if any side diverges by over 24 degrees.
+    allowed = (counts>1) & (worst>0.914) & (worst<0.99999)
+    select = allowed[index]
+    result = normals.copy()
+    result[select] = (mean[index[select]]*127).round().astype('i1')
+    return result
+
+
+def palm_frond(source, size=512):
+    """Bake PALM_FROND_SHADER's feather profile in local frond UVs."""
+    def smooth(a, b, x):
+        v = np.clip((x-a)/(b-a), 0, 1)
+        return v*v*(3-2*v)
+
+    def random(k):
+        return np.mod(np.sin(k*127.1)*43758.5453, 1.)
+
+    # Supersample the narrow rachis and individual leaflet tips.
+    v,u = (np.indices((size*2, size*2), dtype='f4')+.5)/(2*size)
+    d = np.abs(v-.5)
+    along = (u-.16*d)*26
+    k = np.floor(along)
+    f = along-k
+    h = random(k+(v>.5)*17.)
+    h2 = random(k*1.7+np.where(v>.5,41.,3.))
+    profile = np.maximum(0,np.sin(np.pi*np.clip((u-.02)/.98,0,1)))**.60
+    width = .5*profile*(.80+.20*h)*np.where(h>.96,.45,1.)
+    edge = d/np.maximum(width,.001)
+    duty = (.74-.46*smooth(.35,1.,edge))*(1.-.28*smooth(.72,1.,u))
+    rib = d < .023-.016*u
+    alpha = rib | ((f<duty) & (edge<.98))
+    x = ((u*2.6+.13)*source.width).astype(int)%source.width
+    y = ((v*1.4+.47)*source.height).astype(int)%source.height
+    rgb = np.asarray(source)[y,x,:3].astype('f4')
+    vein = 1.-np.abs(np.clip(f/duty,0,1)-.5)*2.
+    shade = (.80+.30*vein)*(.86+.24*h2)*(.76+.32*u)
+    rgb *= np.sqrt(shade[:,:,None])
+    rgb[rib] = rgb[rib]*.5 + np.array([85.,88.,28.])
+    result = np.dstack([rgb.clip(0,255),alpha*255]).astype('u1')
+    return Image.fromarray(result).resize((size,size), Image.Resampling.LANCZOS)

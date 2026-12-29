@@ -54,6 +54,31 @@ impl<'a> Reader<'a> {
         });
         image
     }
+    pub(crate) fn material(&mut self, images: &mut Assets<Image>) -> StandardMaterial {
+        let color = images.add(self.texture());
+        let flags = self.int();
+        assert!(flags <= 3);
+        let mut linear = || {
+            let mut image = self.texture();
+            image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
+            images.add(image)
+        };
+        let normal = (flags & 1 != 0).then(&mut linear);
+        let orm = (flags & 2 != 0).then(&mut linear);
+        StandardMaterial {
+            base_color_texture: Some(color),
+            normal_map_texture: normal,
+            occlusion_texture: orm.clone(),
+            metallic_roughness_texture: orm,
+            ..default()
+        }
+    }
+    pub(crate) fn tangents(&mut self, n: usize) -> Vec<[f32; 4]> {
+        (0..n)
+            .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as i8 as f32 / 127.))
+            .collect()
+    }
+    fn mesh(&mut self, mapped: bool) -> Mesh {
     fn mesh(&mut self) -> (Mesh, Vec3, Vec3) {
         let n = self.int() as usize;
         let k = self.int();
@@ -65,8 +90,10 @@ impl<'a> Reader<'a> {
         let colors: Vec<[f32; 4]> = (0..n)
             .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as f32 / 255.))
             .collect();
+        let tangent = mapped.then(|| self.tangents(n));
         let indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
+        let mut mesh = Mesh::new(
         let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         for p in &positions {
             lo = lo.min(Vec3::from(*p));
@@ -81,6 +108,10 @@ impl<'a> Reader<'a> {
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
         .with_inserted_indices(Indices::U32(indices));
+        if let Some(t) = tangent {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+        }
+        mesh
         (mesh, lo, hi)
     }
 }
@@ -155,6 +186,10 @@ pub fn change_track(
             &mut images,
         );
     }
+    commands.spawn((
+        Rails,
+        crate::rails::pair(&track, theme, &mut meshes, &mut materials),
+    ));
     for e in &rails {
         commands.entity(e).despawn();
     }
@@ -177,43 +212,57 @@ pub fn load(
 ) {
     let data = fs::read(path).expect("Run ./prepare.sh from bevy first");
     let mut src = Reader(&data);
-    assert_eq!(src.bytes(4), b"CV02");
-    let mut textures = vec![None];
+    assert_eq!(
+        src.bytes(4),
+        b"CV03",
+        "Run ./prepare.sh to update park materials"
+    );
+    let mut textures = vec![StandardMaterial::default()];
     let mut cache = HashMap::new();
     let mut count = 0;
     let mut library = crate::decor::Library::default();
     loop {
         match src.int() {
             0 => break,
-            1 => textures.push(Some(images.add(src.texture()))),
+            1 => textures.push(src.material(images)),
             2 => {
                 let part = src.int() as usize;
                 let id = src.int() as usize;
                 let surface = src.int();
                 let (mask, roughness, metallic) = surface_properties(surface);
+                let mapped = textures[id].normal_map_texture.is_some();
                 let mat = cache.entry((id, surface)).or_insert_with(|| {
                     materials.add(StandardMaterial {
-                        base_color_texture: textures[id].clone(),
                         perceptual_roughness: roughness,
                         metallic,
+                        cull_mode: None,
+                        double_sided: surface & (1 << 11) != 0,
+                        alpha_mode: if surface & (1 << 11) != 0 {
+                            AlphaMode::Mask(0.42)
+                        } else if mask {
                         cull_mode: if mask { None } else { Some(bevy::render::render_resource::Face::Back) },
                         alpha_mode: if mask {
                             AlphaMode::Mask(0.5)
                         } else {
                             AlphaMode::Opaque
                         },
-                        ..default()
+                        ..textures[id].clone()
                     })
                 });
                 if matches!(layer, Layer::Decor) {
+                    library.0[part].push((meshes.add(src.mesh(mapped)), mat.clone()));
                     library.0[part].push((meshes.add(src.mesh().0), mat.clone()));
                     count += 1;
                     continue;
                 }
                 if part >= 100 {
-                    let _ = src.mesh();
+                    let _ = src.mesh(mapped);
                     continue;
                 }
+                let mut entity = commands.spawn((
+                    Mesh3d(meshes.add(src.mesh(mapped))),
+                    MeshMaterial3d(mat.clone()),
+                ));
                 let (mesh, lo, hi) = src.mesh();
                 let diag = (hi - lo).length();
                 // Meshes are RENDER_WORLD-only, so Bevy cannot derive an

@@ -68,3 +68,120 @@ text = text.replace('match id:\n\t\t"statue":\n\t\t\t_statue', '''if color_idx >
 path.write_text(text)
 capture = path.parent / 'capture.gd'
 capture.write_text(capture.read_text().replace('file.store_32(part)', 'file.store_32(part + 1 if mat and mat.has_meta("custom_paint") else part)'))
+
+# Preserve the mechanical underframe, opening, pivot nodes and ride transforms.
+# Replace only the bench assembly in the temporary Godot scene.
+text = path.read_text()
+start = text.index('\tboxm(car, Vector3(0, 0.68, 0.32)')
+end = text.index('\t# Bogies', start)
+text = text[:start] + '\tcar.add_child(preload("res://coach.glb").instantiate())\n' + text[end:]
+path.write_text(text)
+
+# Rust sweeps both running tubes along the actual ride poses. Retain the
+# sampling interval used below by the original spine and the cross ties.
+text = path.read_text()
+start = text.index('\tvar rail_mesh := CylinderMesh.new()', text.index('func _build_track_mesh_into'))
+end = text.index('\t# Cross ties:', start)
+path.write_text(text[:start] + '\tvar step := 0.32\n\tvar count := int(length / step)\n' + text[end:])
+
+# Both layouts have the same roof geometry, translated by the station offset.
+text = path.read_text()
+hook = 'func _station_roof_underside(parent: Node, off: Vector3) -> void:\n'
+assert text.count(hook) == 1
+text = text.replace(hook, hook + '\t_canopy_fittings(parent, off + Vector3.UP * PLATFORM_Y)\n')
+path.write_text(text + Path('tools/station.inc').read_text())
+
+# Preserve original source names offline for matching PBR maps.
+text = capture.read_text()
+tag = '\tfile.store_32(1)\n'
+assert text.count(tag) == 1
+capture.write_text(text.replace(tag, tag + '\tfile.store_pascal_string(tex.resource_path)\n'))
+
+# Distinguish palms from bushes even when both use the same hedge texture.
+text = path.read_text()
+hook = 'm.shader = _palm_frond_shader\n'
+assert text.count(hook) == 1
+path.write_text(text.replace(hook, hook + '\tm.set_meta("palm_frond", true)\n'))
+text = capture.read_text()
+capture.write_text(text.replace('return int(masked) |',
+    'return (4096 if mat and mat.has_meta("palm_frond") else 0) | int(masked) |'))
+
+# Extra geometry is authored only in the offline copy. Both color variants
+# go through the same construction, including the paintable accent material.
+text = path.read_text()
+hook = '\tif with_base:\n\t\t_add_decor_base_ring(root, _decor_feet(id))'
+assert text.count(hook) == 1
+text = text.replace(hook, '\t_finish_prop(root, id, accent)\n' + hook)
+path.write_text(text + Path('tools/props.inc').read_text())
+
+# Fittings share the existing hierarchy. Reuse the exported button positions.
+text = path.read_text()
+hook = '\nfunc _panel_button_enabled('
+assert text.count(hook) == 1
+text = text.replace(hook, '\t_panel_fittings(root, console_c, slope)\n' + hook)
+for prefix in ['', 'c2_']:
+    hook = '\t' + prefix + 'gate_pivots.append({"pivot": pivot, "sign": -dir_sign * side, "side": side})'
+    assert text.count(hook)==1
+    text = text.replace(hook,'\t_leaf_fittings(pivot, dir_sign, lw, '+('true' if prefix else 'false')+')\n'+hook)
+path.write_text(text + Path('tools/hardware.inc').read_text())
+
+# Isolate shop meshes so rounding never traverses the entire park.
+text = path.read_text()
+for start, end, anchor, detail in [
+    ('var fs := Vector3(17.5', 'func _build_ruins()', 'fs', '_snack_trim'),
+    ('var sp := Vector3(-17.2, 0, 15.8)', '_crate(Vector3(-13.2', 'sp', '_goods_trim'),
+]:
+    i = text.index('\t' + start)
+    j = text.index(end, i)
+    block = text[i:j].rstrip().replace('boxm(self,', 'boxm(shop_root,').replace('cylm(self,', 'cylm(shop_root,')
+    text = (text[:i] + '\tvar shop_root := Node3D.new()\n\tadd_child(shop_root)\n' + block
+            + f'\n\t{detail}(shop_root, {anchor})\n\t_finish_solids(shop_root)\n\n'
+            + ('\t' if anchor == 'sp' else '') + text[j:])
+path.write_text(text + Path('tools/shops.inc').read_text())
+
+text = path.read_text()
+for fn, angle in [('_building', '0.0'), ('_detail_building', 'rot_y')]:
+    start = text.index('func ' + fn + '(')
+    offset = text.index('\t# facade shader', start)
+    text = text[:offset] + f'\t_city_trim(pos, w, h, d, {angle}, base)\n' + text[offset:]
+path.write_text(text + Path('tools/city.inc').read_text())
+
+text = path.read_text()
+def change_in(fn, before, after):
+    global text
+    begin = text.index('func ' + fn + '(')
+    end = text.index('\nfunc ', begin)
+    block = text[begin:end]
+    assert before in block, (fn, before)
+    text = text[:begin] + block.replace(before, after) + text[end:]
+
+change_in('_detail_mesh', 'match kind:', '''match kind:
+		"outcrop", "shrub", "bloom", "blade", "lance":
+			mesh = _botanic_mesh(kind)''')
+for name, kind in [('bush', 'shrub'), ('hedge', 'shrub'), ('rock', 'outcrop')]:
+    change_in('_detail_' + name, '"sphere"', '"' + kind + '"')
+change_in('_detail_grass', '"box"', '"blade"')
+change_in('_detail_flower', '"box"', '"cyl"')
+change_in('_detail_flower', '"sphere", pos + Vector3(cos', '"lance", pos + Vector3(cos')
+change_in('_detail_flower', '"sphere", pos + Vector3(0, h + 0.06', '"bloom", pos + Vector3(0, h + 0.02')
+change_in('_oss_tree', '_override_tree_foliage(inst)', '_forest_finish(inst,name)\n\t_override_tree_foliage(inst)')
+change_in('_build_kenney_nature', 'if pick.contains("flower"):', '_forest_finish(kinst,pick)\n\t\t\tif pick.contains("flower"):')
+
+# Sculpt the fixed stones and palms too, including the secondary ride.
+for fn in ('_rock', '_rock_at'):
+    change_in(fn, 'spherem(', '_outcrop(')
+change_in('_detail_mesh', 'match kind:', '''match kind:
+		"palm_stem":
+			var stem := CylinderMesh.new()
+			stem.top_radius = 0.38
+			stem.bottom_radius = 0.62
+			stem.height = 1.0
+			stem.radial_segments = 20
+			mesh = stem''')
+change_in('_detail_palm', '_detail_part("cyl"', '_detail_part("palm_stem"')
+change_in('_palm', 'beam(self, pos + Vector3(0, 0.1, 0), top, 0.15 * sc, MATS["bark"], 10)',
+          '''var stem := beam(self, pos + Vector3(0, 0.1, 0), top, 0.15 * sc, MATS["bark"], 20)
+	if stem.mesh is CylinderMesh:
+		stem.mesh.top_radius = 0.118*sc
+		stem.mesh.bottom_radius = 0.185*sc''')
+path.write_text(text + Path('tools/nature.inc').read_text())

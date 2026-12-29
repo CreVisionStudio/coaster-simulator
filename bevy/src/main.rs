@@ -15,6 +15,7 @@ mod office;
 mod park;
 mod parts;
 mod photo;
+mod rails;
 mod render;
 mod ride;
 mod second;
@@ -33,8 +34,8 @@ use bevy::{
 };
 fn main() {
     let day = office::load();
-    App::new()
-        .insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
         .insert_resource(GlobalAmbientLight {
             color: Color::srgb(0.88, 0.93, 1.),
             brightness: 800.,
@@ -64,9 +65,17 @@ fn main() {
                     synchronous_pipeline_compilation: true,
                     ..default()
                 }),
-        )
-        .add_systems(
+        );
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PORTRAITS").is_some() {
+        app.add_systems(Startup, (photo::setup_flash, people::portraits))
+            .add_systems(Last, verify)
+            .run();
+        return;
+    }
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CATALOG").is_some() {
+        app.add_systems(
             Startup,
+            (photo::setup_flash, decor::catalog_load, decor::catalog_view).chain(),
             (
                 photo::setup_flash,
                 sound::restore,
@@ -104,10 +113,52 @@ fn main() {
         )
         .add_systems(Last, verify)
         .run();
+        return;
+    }
+    app.add_systems(
+        Startup,
+        (
+            photo::setup_flash,
+            sound::restore,
+            park::setup,
+            scene,
+            hud::setup,
+            check_view,
+        ),
+    )
+    .add_systems(
+        Update,
+        (
+            (touch::input, hud::click).chain(),
+            walk::walk,
+            ride::drive,
+            editor::update,
+            (land::update, decor::render).chain(),
+            park::change_track,
+            temple::rebuild,
+            temple::operate,
+            temple::animate,
+            day::operate,
+            second::update,
+            ride::duplicate,
+            (photo::update, sound::update, sound::persist).chain(),
+            light::update,
+            ride::animate,
+            people::update,
+            hud::status,
+            (hud::info, guide::update).chain(),
+            (hud::menu, touch::draw, locale::title).chain(),
+            office::save,
+        )
+            .chain(),
+    )
+    .add_systems(Last, verify)
+    .run();
 }
-fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
+fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<Assets<Image>>) {
     commands.spawn((
         Camera3d::default(),
+        light::reflections(&mut images),
         DistanceFog::default(),
         Projection::Perspective(PerspectiveProjection {
             fov: 72f32.to_radians(),
@@ -116,7 +167,7 @@ fn scene(mut commands: Commands, walker: Res<walk::Walker>) {
             ..default()
         }),
         Tonemapping::ReinhardLuminance,
-        Msaa::Off,
+        Msaa::Sample4,
         walker.view(),
     ));
     commands.spawn((
@@ -181,6 +232,41 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some()
+        && let Ok(view) = std::env::var("CHECK_SCENERY")
+    {
+        if view == "temple-entrance" {
+            day.office.temple = Some(course::Plan::preset(1));
+            day.office.levels[..3].fill(1);
+            day.temple_ready = true;
+        }
+        day.office.tutorial_done = true;
+        r.done = true;
+        day.enter(&mut r);
+        (walker.pos, walker.yaw, walker.pitch) = match view.as_str() {
+            "snacks" => (Vec3::new(17.8, 0., 21.8), 0.055, 0.046),
+            "goods" => (Vec3::new(-8.6, 0., 17.3), 1.31, 0.07),
+            "skyline" => (Vec3::new(1., 17., -68.), 0., -0.18),
+            "trees" => (Vec3::new(16., 5., 26.), -0.85, -0.26),
+            "entrance" => (Vec3::new(11.5, 0., 24.6), -0.285, -0.19),
+            "temple-entrance" => (temple::OFFSET + Vec3::new(11.5, 0., 24.6), -0.285, -0.19),
+            _ => panic!("unknown scenery view"),
+        };
+    }
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_HARDWARE").is_some() {
+        day.office.tutorial_done = true;
+        r.done = true;
+        day.enter(&mut r);
+        walker.pos = Vec3::new(8.53, 3.2, 3.81);
+        walker.yaw = -0.045;
+        walker.pitch = -0.443;
+    }
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CANOPY").is_some() {
+        day.office.tutorial_done = true;
+        walker.pos = Vec3::new(-4.4, 3.2, 6.45);
+        walker.yaw = -1.96;
+        walker.pitch = 0.35;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_SOUND").is_some() {
         day.office.sound.open = true;
     }
@@ -311,6 +397,11 @@ fn check_view(
             walker.pos = Vec3::new(4., 3.2, 5.);
             walker.yaw = 0.66;
             walker.pitch = -0.15;
+            if std::env::var_os("CHECK_CAR").is_some() {
+                walker.pos = Vec3::new(4.96, 3.55, 2.05);
+                walker.yaw = 0.685;
+                walker.pitch = -0.39;
+            }
         }
         if std::env::var_os("CHECK_PHOTO").is_some() {
             day.selected = None;

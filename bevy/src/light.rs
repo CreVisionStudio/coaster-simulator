@@ -35,6 +35,7 @@ pub fn update(
     mut sky: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform)>,
+    mut probe: Single<&mut EnvironmentMapLight>,
     mut fog: Single<&mut DistanceFog>,
 ) {
     let t = if day.editor.is_some() || day.office.page >= 10 {
@@ -73,6 +74,7 @@ pub fn update(
         v(0.56, 0.53, 0.64),
     );
     ambient.brightness = 1500. * energy.y * dim.sqrt();
+    probe.intensity = 1800. * energy.y * dim.sqrt();
     sky.0 = color(
         v(0.88, 0.78, 0.68),
         v(0.62, 0.76, 0.88),
@@ -100,4 +102,87 @@ fn solar_keys() {
     for (i, key) in Vec3::AXES.into_iter().enumerate() {
         assert_eq!(sample(i as f32 * 0.5, Vec3::AXES), key);
     }
+}
+
+// Small analytical sky probe. The horizon widens at rougher mip levels.
+// Keep direct sunlight in the shadowed directional light only.
+fn sky_cube(size: u32, diffuse: bool) -> Image {
+    use bevy::{
+        asset::RenderAssetUsages,
+        render::render_resource::{
+            Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+        },
+    };
+    let levels = size.ilog2() + 1;
+    let mut pixels = Vec::new();
+    for face in 0..6 {
+        for mip in 0..levels {
+            let width = size >> mip;
+            let blur = if diffuse {
+                1.0
+            } else {
+                mip as f32 / (levels - 1) as f32
+            };
+            for y in 0..width {
+                for x in 0..width {
+                    let coord = |i: u32| (2. * i as f32 + 1.) / width as f32 - 1.;
+                    let (u, v) = (coord(x), coord(y));
+                    let h = match face {
+                        2 => 1.,
+                        3 => -1.,
+                        _ => -v,
+                    } / (1. + u * u + v * v).sqrt();
+                    let horizon = 0.04 + blur * blur;
+                    let sky = ((h - 0.09) / horizon * 0.5 + 0.5).clamp(0., 1.);
+                    let ground = Vec3::new(0.16, 0.112, 0.078);
+                    let zenith = Vec3::new(0.40, 0.64, 0.98);
+                    let mut c = ground.lerp(zenith, sky);
+                    c += Vec3::new(0.55, 0.34, 0.16)
+                        * (1. - blur)
+                        * (-(h - 0.19).powi(2) / (0.005 + horizon * horizon)).exp();
+                    if diffuse {
+                        c *= 0.21;
+                    }
+                    pixels.extend(c.to_array().map(|n| (255. * n) as u8));
+                    pixels.push(255);
+                }
+            }
+        }
+    }
+    let mut map = Image::new_uninit(
+        Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 6,
+        },
+        TextureDimension::D2,
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    map.texture_descriptor.mip_level_count = levels;
+    map.texture_view_descriptor = Some(TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::Cube),
+        ..default()
+    });
+    map.data = Some(pixels);
+    map
+}
+
+pub fn reflections(images: &mut Assets<Image>) -> EnvironmentMapLight {
+    EnvironmentMapLight {
+        diffuse_map: images.add(sky_cube(8, true)),
+        specular_map: images.add(sky_cube(64, false)),
+        intensity: 1450.,
+        ..default()
+    }
+}
+
+#[test]
+fn probe_has_six_complete_mip_chains() {
+    let sky = sky_cube(64, false);
+    assert_eq!(sky.texture_descriptor.mip_level_count, 7);
+    assert_eq!(
+        sky.data.unwrap().len(),
+        6 * 4 * (4096 + 1024 + 256 + 64 + 16 + 4 + 1)
+    );
 }

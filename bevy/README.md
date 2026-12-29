@@ -81,6 +81,39 @@ Choose English under 音量・言語設定 before opening or in park management.
 
 手動巻き上げ中は着席した運転者を表示し、車速に合わせてクランクとドラムを回します。足先はペダルに追従しません。COASTER_SHOT と CHECK_BIKE=1 で確認できます。機構の分割を反映するため、以前のデータは ./prepare.sh で再生成してください。
 
+## 車両の内装と外装
+
+`models/coach.glb` は座席、手すりの上端、装飾帯、金具とステップをまとめた車両用部品です。元の台車、乗降口、安全バーの支点はそのまま使います。両コースターに反映するには `./prepare.sh` でデータを再出力します。通常のビルドには Blender は不要です。
+
+Blender 4.3 でモデルを再生成する場合はこのディレクトリで以下を実行します。出力先の GLB は上書きされます。
+
+```sh
+blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/models/coach.glb"
+```
+
+車両の接写には `CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1 COASTER_SHOT=/tmp/car.png cargo run --locked --release` を使います。反射は空と地面の色を近似した環境マップで、駅や乗客の実際の映り込みはありません。
+
+## 連続レール
+
+レールは車両と共通の姿勢データから左右の円管を生成します。旧データには円柱が含まれるため更新後は ./prepare.sh で再生成してください。
+
+## 駅舎と素材
+
+両ホームに共通のアーチ、柱脚、吊り下げ照明は tools/station.inc から出力します。COASTER_SHOT と CHECK_CANOPY=1 で確認できます。
+
+園内データ CV03 と人物データ SK02 は以前のデータと互換性がありません。更新時には ./prepare.sh を再実行してください。色に対応する法線・粗さ・遮蔽画像がそろっている素材は、利用可能な画像を同梱します。人物は GLB の体・衣装と骨格を使います。頭と髪は tools/heads.py で独自に生成します。肌の色画像は 512 px、肌の法線は 256 px です。衣装の法線は最大 512 px です。接線は書き出し時に計算し、左右反転した UV の向きも保存します。追加の変換テストは python3 tools/test_surfaces.py で実行できます。
+
+## 装飾の外観確認
+
+`tools/props.inc` はデータ生成用のコピーで装飾を造形します。更新後は `./prepare.sh` が必要です。モデル一覧の撮影例は `CHECK_CATALOG=0 COASTER_SHOT=/tmp/catalog.png cargo run --release --locked` です。先頭の番号を 0、10、22、34、46 に変えると、全58種類を確認できます。各モデルは枠に合わせて拡大縮小されます。通常プレイ時の寸法比とは異なります。
+
+
+### 人物の表示確認
+
+人物のデータだけを更新するときは bevy ディレクトリで `python3 tools/people.py` を実行します。
+`CHECK_PORTRAITS=0 COASTER_SHOT=/tmp/people.png cargo run --release --locked` で最初の15人を撮影できます。
+後半の15人は `CHECK_PORTRAITS=1` で撮影します。横顔は `CHECK_YAW=1.57`、後頭部は `CHECK_YAW=3.14` を併用します。
+これはバインドポーズの表示です。乗車中の確認には `CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1` と `COASTER_SHOT` を使用します。
 ## 描画品質（自動調整）
 
 影のパイプライン（シャドウマップ解像度・カスケード数・影の距離）はフレーム時間に応じて4段階（High/Balanced/Eco/Low）で自動調整します。段階ごとに閾値とヒステリシスを持ち、10〜20fps程度の端末では中間段階に落ち着いて最下段まで落ちません。Lowでもカスケードは2つ残すため近くの影が荒くなりすぎません。シミュレーションは常にフルレートで動きます。AndroidではBalancedから開始します。`COASTER_QUALITY=high|balanced|eco|low`で固定、`auto`（既定）で自動調整です。

@@ -196,7 +196,7 @@ impl Path {
     }
 }
 
-// Batch rails, cross ties and supports in one mesh per course.
+// Batch cross ties and supports in one mesh per course.
 #[derive(Default)]
 struct Beams {
     pos: Vec<[f32; 3]>,
@@ -232,11 +232,6 @@ pub fn mesh(track: &crate::ride::Track, steel: bool, theme: usize) -> Mesh {
     let paint = |i: usize| {
         let [r, g, b] = crate::decor::PAINT[i];
         Color::srgb(r, g, b).to_linear().to_f32_array()
-    };
-    let rail = if theme == 0 {
-        [0.56, 0.55, 0.49, 1.]
-    } else {
-        paint([0, 4, 5, 4, 0, 7, 9][theme])
     };
     let tie = if steel {
         [0.07, 0.22, 0.29, 1.]
@@ -281,10 +276,6 @@ pub fn mesh(track: &crate::ride::Track, steel: bool, theme: usize) -> Mesh {
                 ),
                 _ => {}
             }
-        }
-        for x in [-0.53, 0.53] {
-            let p = Vec3::new(x, 0.105, 0.);
-            m.beam(a.transform_point(p), b.transform_point(p), 0.061, rail);
         }
         if i % 3 == 0 {
             m.beam(

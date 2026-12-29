@@ -72,6 +72,16 @@ pub fn rebuild(
     site.ride = Ride::default();
     if level > 0 {
         site.track = Some(Track::temple(level));
+        commands.spawn((
+            TempleRails,
+            Transform::from_translation(OFFSET),
+            crate::rails::pair(
+                site.track.as_ref().unwrap(),
+                theme,
+                &mut meshes,
+                &mut materials,
+            ),
+        ));
         crate::park::load(
             &format!("data/park{level}.bin"),
             crate::park::Layer::Secondary,
@@ -87,6 +97,11 @@ pub fn rebuild(
     }
     let track = site.track.as_mut().unwrap();
     track.install(plan.bake());
+    commands.spawn((
+        TempleRails,
+        Transform::from_translation(OFFSET),
+        crate::rails::pair(track, theme, &mut meshes, &mut materials),
+    ));
     commands.spawn((
         TempleRails,
         Transform::from_translation(OFFSET),

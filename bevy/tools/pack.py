@@ -5,28 +5,41 @@ from struct import pack, unpack
 import sys
 import numpy as np
 from PIL import Image
+from surfaces import palm_frond, curve_normals, companions, detail, mip_chain, tangents
 
 
 def bake(folder, suffix):
     groups = defaultdict(list)
     with (folder/f'scene{suffix}.raw').open('rb') as src, (folder/f'park{suffix}.bin').open('wb') as dest:
-        dest.write(b'CV02')
+        dest.write(b'CV03')
+        mapped = [False]
+        cards = set()
+        hedge = {}
+        softened = 0
         while True:
             tag, = unpack('<I', src.read(4))
             if tag == 0:
                 break
             if tag == 1:
+                length, = unpack('<I',src.read(4))
+                path = src.read(length).decode()
                 w,h = unpack('<II',src.read(8))
                 img = Image.frombytes('RGBA',(w,h),src.read(w*h*4))
-                dest.write(pack('<4I',1,w,h,max(w,h).bit_length()))
-                while True:
-                    dest.write(img.tobytes())
-                    if img.size == (1,1):
-                        break
-                    img = img.resize((max(1,img.width//2),max(1,img.height//2)),Image.Resampling.LANCZOS)
+                dest.write(pack('<I',1))
+                card = path.startswith('res://assets/foliage/') and 'card_paint' in path
+                if path.startswith('res://assets/foliage/hedge_paint'):
+                    hedge[len(mapped)] = img
+                if card:
+                    cards.add(len(mapped))
+                mip_chain(dest,img,card)
+                normal, orm = companions(folder,path)
+                mapped.append(normal is not None)
+                detail(dest,normal,orm)
                 continue
             assert tag == 2
             part,tex,surface,n,k = unpack('<5I',src.read(20))
+            if tex in cards:
+                surface |= (1<<11) | 1
             pos = np.frombuffer(src.read(n*12),'<f4').reshape(-1,3)
             norm = np.frombuffer(src.read(n*12),'<f4').reshape(-1,3)
             uv = src.read(n*8)
@@ -36,13 +49,30 @@ def bake(folder, suffix):
             tile = (0,0) if part else tuple(np.floor(pos.mean(0)[[0,2]]/16))
             groups[part,tex,surface,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
                 uv, (color.clip(0,1)*255).round().astype('u1').tobytes(),idx[:,::-1]))
+        # Append generated atlases after the source textures to retain IDs.
+        palms = {}
+        for _,tex,surface,_ in groups:
+            if surface & 4096 and tex not in palms:
+                palms[tex] = len(mapped)
+                cards.add(len(mapped))
+                mapped.append(False)
+                dest.write(pack('<I',1))
+                mip_chain(dest,palm_frond(hedge[tex]),True)
+                detail(dest,None,None)
         for (part,tex,surface,_),meshes in groups.items():
+            if surface & 4096:
+                tex = palms[tex]
+                surface = (surface & ~4096) | 2049
             n = sum(len(m[0])//12 for m in meshes)
             k = sum(m[4].size for m in meshes)
             # Weld only byte-identical vertices, preserving UV seams, hard edges
             # and triangle order. Retain first-use order for vertex fetch locality.
             streams = [np.frombuffer(b''.join(m[i] for m in meshes), 'u1').reshape(n, size)
                        for i, size in enumerate((12, 3, 8, 4))]
+            if tex not in cards and not surface & 1:
+                smooth = curve_normals(streams[0].view('<f4'), streams[1].view('i1'))
+                softened += np.count_nonzero(np.any(smooth != streams[1].view('i1'),axis=1))
+                streams[1] = smooth.view('u1')
             vertices = np.concatenate(streams, axis=1).view('V27').ravel()
             _, first, inverse = np.unique(vertices, return_index=True, return_inverse=True)
             order = first.argsort()
@@ -52,12 +82,22 @@ def bake(folder, suffix):
             dest.write(pack('<6I',2,part,tex,surface,len(keep),k))
             for stream in streams:
                 dest.write(stream[keep].tobytes())
+            if mapped[tex]:
+                positions = streams[0][keep].view('<f4')
+                normals = streams[1][keep].view('i1').astype('f4')
+                uv = streams[2][keep].view('<f4')
+                offset = 0
+                triangles = []
+                for mesh in meshes:
+                    triangles.append(remap[mesh[4]+offset])
+                    offset += len(mesh[0])//12
+                dest.write(tangents(positions,uv,normals,np.concatenate(triangles)))
             base = 0
             for mesh in meshes:
                 dest.write(remap[mesh[4]+np.uint32(base)].tobytes())
                 base += len(mesh[0])//12
         dest.write(bytes(4))
-    print(len(groups), 'mesh batches')
+    print(len(groups), 'mesh batches,',sum(mapped),'normal maps,',softened,'smoothed vertices,',len(cards),'leaf atlases')
 
 
 if __name__ == '__main__':
