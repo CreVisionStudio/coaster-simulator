@@ -895,15 +895,40 @@ func _boot_step(label_ja: String, label_en: String, frac: float) -> void:
 func _finish_boot() -> void:
 	if boot_bar:
 		boot_bar.value = 1.0
-	get_viewport().disable_3d = false
-	# one real 3D frame behind the overlay (shader compile etc.)
+	# Staged reveal: enabling the full scene in one frame (shader
+	# compile + shadow pass + every mesh's first draw at full scale)
+	# made weak Android GPUs unresponsive long enough for the driver
+	# to reset itself (Vulkan device lost / TDR, then abort in
+	# VkThread). Start cheap behind the overlay, then ramp up.
+	var vp := get_viewport()
+	vp.scaling_3d_scale = minf(vp.scaling_3d_scale, 0.5)
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	if sun_light:
+		sun_light.shadow_enabled = false
+	if env_ref:
+		env_ref.glow_enabled = false
+		if RenderingServer.get_current_rendering_method() == "forward_plus":
+			env_ref.ssao_enabled = false
+			env_ref.ssil_enabled = false
+			env_ref.volumetric_fog_enabled = false
+	vp.disable_3d = false
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_boot_mark("first_3d_frame")
 	if boot_layer:
 		boot_layer.queue_free()
 		boot_layer = null
 	boot_done = true
 	_boot_mark("boot_done")
+	# Ramp to the real settings over the next seconds, one cost at a
+	# time, so no single frame carries the whole jump.
+	await get_tree().create_timer(0.5).timeout
+	if sun_light:
+		sun_light.shadow_enabled = not autotest and bool(_quality_settings()["shadows"])
+	await get_tree().create_timer(0.5).timeout
+	_apply_graphics_settings()
+	_boot_mark("quality_ramped")
 var cheer_cooldown := 0.0
 var coin_cooldown := 0.0
 var pedal_click_timer := 0.0
@@ -22130,6 +22155,10 @@ func _detect_graphics_quality() -> void:
 		("high" if score < 88 else "ultra"))
 	# safe-side caps for automatic choice only; manual override can exceed
 	if web and mobile:
+		tier = "low"
+	elif mobile and ram_gb > 0.0 and ram_gb < 6.0:
+		# 4GB-class tablets: medium (MSAA + glow + 2-split shadows)
+		# OOM/TDR-crashed on the first frame; auto stays at low.
 		tier = "low"
 	elif web or mobile:
 		if _tier_rank(tier) > _tier_rank("medium"):

@@ -43,7 +43,7 @@ impl Tier {
             Tier::Low => 512,
         }
     }
-    fn msaa(self) -> Msaa {
+    pub fn msaa(self) -> Msaa {
         match self {
             Tier::High => Msaa::Sample4,
             Tier::Balanced => Msaa::Off,
@@ -55,7 +55,7 @@ impl Tier {
     /// Internal render-resolution scale (window logical size is kept,
     /// so UI layout is unchanged). Fill rate is the bottleneck on
     /// handheld GPUs, so this is the biggest lever at low tiers.
-    fn scale(self) -> f32 {
+    pub fn scale(self) -> f32 {
         match self {
             Tier::High => 1.,
             Tier::Balanced => 0.85,
@@ -123,6 +123,18 @@ impl Tier {
 pub struct SceneTarget {
     pub image: Handle<Image>,
     pub base: UVec2,
+    pub camera: Entity,
+    pub node: Entity,
+    /// Replaced targets kept alive for a few seconds. Resizing the
+    /// image in place destroys the GPU texture the previous frame's
+    /// command buffers still reference, which traps (SIGTRAP in the
+    /// Vulkan thread) on some Android drivers at tier transitions.
+    retired: Vec<(Handle<Image>, u32)>,
+}
+impl SceneTarget {
+    pub fn new(image: Handle<Image>, base: UVec2, camera: Entity, node: Entity) -> Self {
+        Self { image, base, camera, node, retired: Vec::new() }
+    }
 }
 
 #[derive(Resource)]
@@ -212,10 +224,19 @@ pub fn update(
         &crate::park::FlatMaterial,
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
-    target: Option<Res<SceneTarget>>,
+    target: Option<ResMut<SceneTarget>>,
     mut images: ResMut<Assets<Image>>,
+    mut targets: Query<&mut bevy::camera::RenderTarget>,
+    mut nodes: Query<&mut ImageNode>,
 ) {
     quality.tick(time.delta_secs());
+    let mut target = target;
+    if let Some(target) = &mut target {
+        target.retired.retain_mut(|(_, frames)| {
+            *frames = frames.saturating_sub(1);
+            *frames > 0
+        });
+    }
     if quality.applied != Some(quality.tier) {
         quality.applied = Some(quality.tier);
         shadow_map.size = quality.tier.shadow_size();
@@ -227,18 +248,45 @@ pub fn update(
             bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance
         };
         let _ = &window;
-        if let Some(target) = &target {
+        if let Some(target) = &mut target {
             let size = (target.base.as_vec2() * quality.tier.scale())
                 .as_uvec2()
                 .max(UVec2::splat(16));
-            if let Some(mut image) = images.get_mut(&target.image)
-                && image.texture_descriptor.size.width != size.x
-            {
-                image.resize(bevy::render::render_resource::Extent3d {
-                    width: size.x,
-                    height: size.y,
-                    depth_or_array_layers: 1,
-                });
+            let current = images.get(&target.image).map(|image| {
+                UVec2::new(
+                    image.texture_descriptor.size.width,
+                    image.texture_descriptor.size.height,
+                )
+            });
+            if current != Some(size) {
+                // Swap in a fresh image instead of resizing in place;
+                // the old handle is retired for a few seconds so the
+                // GPU texture outlives in-flight command buffers.
+                let mut image = Image::new_fill(
+                    bevy::render::render_resource::Extent3d {
+                        width: size.x,
+                        height: size.y,
+                        depth_or_array_layers: 1,
+                    },
+                    bevy::render::render_resource::TextureDimension::D2,
+                    &[0, 0, 0, 255],
+                    bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+                    bevy::asset::RenderAssetUsages::default(),
+                );
+                image.sampler = bevy::image::ImageSampler::linear();
+                image.texture_descriptor.usage |=
+                    bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT
+                        | bevy::render::render_resource::TextureUsages::COPY_SRC;
+                let new_image = images.add(image);
+                if let Ok(mut render_target) = targets.get_mut(target.camera) {
+                    *render_target =
+                        bevy::camera::RenderTarget::Image(new_image.clone().into());
+                }
+                if let Ok(mut node) = nodes.get_mut(target.node) {
+                    node.image = new_image.clone();
+                }
+                let old = std::mem::replace(&mut target.image, new_image);
+                target.retired.push((old, 300));
             }
         }
         // Shadow pass re-draws the park; at Low it costs more than

@@ -32,7 +32,46 @@ use bevy::{
     },
     window::{PresentMode, WindowResolution},
 };
+#[cfg(target_os = "android")]
+fn extract_android_assets() {
+    // The game reads data/ via std::fs; on Android those files ship
+    // as APK assets, so unpack them once into internal storage and
+    // run from there.
+    use std::io::Read;
+    let Some(app) = bevy_android::ANDROID_APP.get() else { return };
+    let Some(base) = app.internal_data_path() else { return };
+    let marker = base.join("data/.extracted-v1");
+    if !marker.exists() {
+        let manager = app.asset_manager();
+        for dir in ["data", "data/people", "data/sound"] {
+            let Ok(cdir) = std::ffi::CString::new(dir) else { continue };
+            let Some(mut listing) = manager.open_dir(&cdir) else { continue };
+            let names: Vec<std::ffi::CString> = listing.by_ref().collect();
+            for name in names {
+                let file = name.to_string_lossy().into_owned();
+                let rel = format!("{dir}/{file}");
+                let Ok(cpath) = std::ffi::CString::new(rel.clone()) else { continue };
+                let Some(mut asset) = manager.open(&cpath) else { continue };
+                let dest = base.join(&rel);
+                if let Some(parent) = dest.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if let Ok(mut out) = std::fs::File::create(&dest) {
+                    let _ = std::io::copy(&mut asset, &mut out);
+                }
+            }
+        }
+        let _ = std::fs::write(&marker, b"1");
+    }
+    let _ = std::env::set_current_dir(&base);
+    // SAFETY: called before any threads are spawned.
+    unsafe { std::env::set_var("XDG_DATA_HOME", &base) };
+}
+
+#[bevy_main]
 fn main() {
+    #[cfg(target_os = "android")]
+    extract_android_assets();
     let day = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
         day::Day::default()
     } else {
@@ -135,14 +174,20 @@ fn main() {
 fn scene(
     mut commands: Commands,
     walker: Res<walk::Walker>,
+    quality: Res<render::Quality>,
     mut images: ResMut<Assets<Image>>,
     window: Single<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
-    let base = window.resolution.physical_size();
+    // Android may report a placeholder physical size before the
+    // surface is ready; never create a zero-sized render target.
+    let base = window.resolution.physical_size().max(UVec2::splat(16));
+    let initial = (base.as_vec2() * quality.tier().scale())
+        .as_uvec2()
+        .max(UVec2::splat(16));
     let mut image = Image::new_fill(
         bevy::render::render_resource::Extent3d {
-            width: base.x,
-            height: base.y,
+            width: initial.x,
+            height: initial.y,
             depth_or_array_layers: 1,
         },
         bevy::render::render_resource::TextureDimension::D2,
@@ -155,25 +200,23 @@ fn scene(
         bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT
             | bevy::render::render_resource::TextureUsages::COPY_SRC;
     let target = images.add(image);
-    commands.insert_resource(render::SceneTarget {
-        image: target.clone(),
-        base,
-    });
-    commands.spawn((
-        Camera3d::default(),
-        bevy::camera::RenderTarget::Image(target.clone().into()),
-        light::reflections(&mut images),
-        DistanceFog::default(),
-        Projection::Perspective(PerspectiveProjection {
-            fov: 72f32.to_radians(),
-            near: 0.05,
-            far: 700.,
-            ..default()
-        }),
-        Tonemapping::ReinhardLuminance,
-        Msaa::Sample4,
-        walker.view(),
-    ));
+    let camera = commands
+        .spawn((
+            Camera3d::default(),
+            bevy::camera::RenderTarget::Image(target.clone().into()),
+            light::reflections(&mut images),
+            DistanceFog::default(),
+            Projection::Perspective(PerspectiveProjection {
+                fov: 72f32.to_radians(),
+                near: 0.05,
+                far: 700.,
+                ..default()
+            }),
+            Tonemapping::ReinhardLuminance,
+            quality.tier().msaa(),
+            walker.view(),
+        ))
+        .id();
     // UI camera renders HUD at native resolution over the upscaled
     // 3D target image.
     commands.spawn((
@@ -185,18 +228,21 @@ fn scene(
         },
         bevy::ui::IsDefaultUiCamera,
     ));
-    commands.spawn((
-        ImageNode::new(target),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            top: px(0),
-            width: percent(100.),
-            height: percent(100.),
-            ..default()
-        },
-        GlobalZIndex(-1),
-    ));
+    let node = commands
+        .spawn((
+            ImageNode::new(target.clone()),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100.),
+                height: percent(100.),
+                ..default()
+            },
+            GlobalZIndex(-1),
+        ))
+        .id();
+    commands.insert_resource(render::SceneTarget::new(target, base, camera, node));
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(1., 0.9, 0.77),
