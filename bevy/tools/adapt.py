@@ -76,3 +76,10 @@ start = text.index('\tboxm(car, Vector3(0, 0.68, 0.32)')
 end = text.index('\t# Bogies', start)
 text = text[:start] + '\tcar.add_child(preload("res://coach.glb").instantiate())\n' + text[end:]
 path.write_text(text)
+
+# Rust sweeps both running tubes along the actual ride poses. Retain the
+# sampling interval used below by the original spine and the cross ties.
+text = path.read_text()
+start = text.index('\tvar rail_mesh := CylinderMesh.new()', text.index('func _build_track_mesh_into'))
+end = text.index('\t# Cross ties:', start)
+path.write_text(text[:start] + '\tvar step := 0.32\n\tvar count := int(length / step)\n' + text[end:])

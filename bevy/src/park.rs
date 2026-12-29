@@ -149,6 +149,10 @@ pub fn change_track(
             &mut images,
         );
     }
+    commands.spawn((
+        Rails,
+        crate::rails::pair(&track, theme, &mut meshes, &mut materials),
+    ));
     for e in &rails {
         commands.entity(e).despawn();
     }

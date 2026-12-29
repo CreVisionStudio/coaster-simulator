@@ -92,3 +92,7 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 ```
 
 車両の接写には `CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1 COASTER_SHOT=/tmp/car.png cargo run --locked --release` を使います。反射は空と地面の色を近似した環境マップで、駅や乗客の実際の映り込みはありません。
+
+## 連続レール
+
+レールは車両と共通の姿勢データから左右の円管を生成します。旧データには円柱が含まれるため更新後は ./prepare.sh で再生成してください。

@@ -15,6 +15,7 @@ mod office;
 mod park;
 mod parts;
 mod photo;
+mod rails;
 mod ride;
 mod second;
 mod sound;
