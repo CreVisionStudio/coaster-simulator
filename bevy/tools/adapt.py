@@ -145,3 +145,25 @@ for fn, angle in [('_building', '0.0'), ('_detail_building', 'rot_y')]:
     offset = text.index('\t# facade shader', start)
     text = text[:offset] + f'\t_city_trim(pos, w, h, d, {angle}, base)\n' + text[offset:]
 path.write_text(text + Path('tools/city.inc').read_text())
+
+text = path.read_text()
+def change_in(fn, before, after):
+    global text
+    begin = text.index('func ' + fn + '(')
+    end = text.index('\nfunc ', begin)
+    block = text[begin:end]
+    assert before in block, (fn, before)
+    text = text[:begin] + block.replace(before, after) + text[end:]
+
+change_in('_detail_mesh', 'match kind:', '''match kind:
+		"outcrop", "shrub", "bloom", "blade", "lance":
+			mesh = _botanic_mesh(kind)''')
+for name, kind in [('bush', 'shrub'), ('hedge', 'shrub'), ('rock', 'outcrop')]:
+    change_in('_detail_' + name, '"sphere"', '"' + kind + '"')
+change_in('_detail_grass', '"box"', '"blade"')
+change_in('_detail_flower', '"box"', '"cyl"')
+change_in('_detail_flower', '"sphere", pos + Vector3(cos', '"lance", pos + Vector3(cos')
+change_in('_detail_flower', '"sphere", pos + Vector3(0, h + 0.06', '"bloom", pos + Vector3(0, h + 0.02')
+change_in('_oss_tree', '_override_tree_foliage(inst)', '_forest_finish(inst,name)\n\t_override_tree_foliage(inst)')
+change_in('_build_kenney_nature', 'if pick.contains("flower"):', '_forest_finish(kinst,pick)\n\t\t\tif pick.contains("flower"):')
+path.write_text(text + Path('tools/nature.inc').read_text())
