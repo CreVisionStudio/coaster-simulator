@@ -136,3 +136,19 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 軽量メッシュに戻ります。服と遠方の人物は従来どおり頂点をまとめます。
 生え際の透過と表情の更新を反映するには `python3 tools/people.py` で
 30人分のデータを再生成してください。顔の確認用の撮影では常に高精細版を使います。
+
+### Windows x64で起動できないとき
+
+ZIPをすべて展開し、`coaster-operator.exe` と `data` が並ぶフォルダーから
+`start.cmd` を実行してください。失敗すると終了コードとログの場所が表示されます。
+ログを共有する際はユーザー名などを伏せてください。
+DirectX 12を試すには `start-dx12.cmd` を使います。beta17にはこの新版の起動ファイルが
+含まれないため、リポジトリの `bevy/start.cmd` を同じフォルダーに
+`start-dx12.cmd` として保存しても試せます。
+VCRUNTIME140.dll がないと表示された場合は
+[MicrosoftのVisual C++ x64再頒布可能パッケージ](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+をインストールしてください。
+
+配布版は `bevy` で `cargo build --release --locked` を実行した後、
+`python tools/package.py target/release/coaster-operator.exe MochiCoasterOperator`
+で作成します。
