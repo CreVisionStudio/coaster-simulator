@@ -83,6 +83,54 @@ def clips(sex):
     return names
 
 
+def refine_skin(data, indices, face):
+    """Split mutually longest interior edges with a bounded Hermite midpoint.
+
+    Keep UV island borders intact, including seams between separate primitives.
+    Only split pairs whose combined skin weights fit the four-influence rig.
+    """
+    pos, normal, uv, joints, weights = data
+    tri = indices.reshape(-1, 3)
+    edge = np.roll(tri, -1, axis=1)
+    length = np.linalg.norm(pos[edge] - pos[tri], axis=2)
+    corner = length.argmax(axis=1)
+    ordered = np.take_along_axis(tri, (corner[:, None] + np.arange(3)) % 3, axis=1)
+    base = np.int64(len(pos))
+    key = np.minimum(tri, edge).astype('i8') * base + np.maximum(tri, edge)
+    ids, counts = np.unique(key, return_counts=True)
+    chosen = key[np.arange(len(tri)), corner]
+    unique, n = np.unique(chosen, return_counts=True)
+    pairs = unique[(n == 2) & (counts[np.searchsorted(ids, unique)] == 2)]
+    a, b = divmod(pairs, base)
+    delta = pos[b] - pos[a]
+    bend = (delta * (normal[b] - normal[a])).sum(axis=1) / 8
+    smooth = ((normal[a] * normal[b]).sum(axis=1) > 0.55)
+    good = smooth & (np.abs(bend) > (0.00013 if face else 0.00055))
+    pairs, a, b, bend = (x[good] for x in (pairs, a, b, bend))
+    influence = np.zeros((len(a), int(joints.max()) + 1), dtype='f4')
+    for endpoints in (a, b):
+        np.add.at(influence, (np.arange(len(a))[:, None], joints[endpoints]), weights[endpoints] / 2)
+    keep = (influence > 0).sum(axis=1) <= 4
+    pairs, a, b, bend, influence = (x[keep] for x in (pairs, a, b, bend, influence))
+    if not len(a):
+        return data, indices
+    mid_j = np.argsort(-influence, axis=1)[:, :4]
+    mid_j = np.pad(mid_j, ((0, 0), (0, 4 - mid_j.shape[1])))
+    mid_w = np.take_along_axis(influence, mid_j, axis=1)
+    mid_w[:, min(4, influence.shape[1]):] = 0
+    mid_n = normal[a] + normal[b]
+    mid_n /= np.linalg.norm(mid_n, axis=1, keepdims=True)
+    limit = 0.0012 if face else 0.003
+    mid_p = (pos[a] + pos[b]) / 2 + mid_n * bend.clip(-limit, limit)[:, None]
+    new = [mid_p, mid_n, (uv[a] + uv[b]) / 2, mid_j, mid_w]
+    split = np.isin(chosen, pairs)
+    i, j, k = ordered[split].T
+    m = base + np.searchsorted(pairs, chosen[split])
+    result = np.vstack((tri[~split], np.column_stack((i, m, k)), np.column_stack((m, j, k))))
+    assert len(result) == len(tri) + 2 * len(a)
+    return [np.vstack((old, extra)) for old, extra in zip(data, new)], result.astype('<u4').ravel()
+
+
 def model(path,sex,names,index):
     src=Glb(path)
     d=src.doc
@@ -113,14 +161,17 @@ def model(path,sex,names,index):
                 orm.putalpha(255)
                 orm = Image.merge('RGBA',(orm.getchannel('A'),*orm.split()[1:]))
             indices=src.array(p['indices']).astype('<u4')
-            uint(f,len(src.array(attrs['POSITION'])),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
+            channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
+            arrays = [src.array(attrs[attr]) for attr in channels]
+            part = material['name'].split('_')[-1]
+            if part in ('head', 'body'):
+                arrays, indices = refine_skin(arrays, indices, part == 'head')
+            uint(f,len(arrays[0]),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
             mip_chain(f,texture(pbr['baseColorTexture'],512))
             detail(f,normal,orm)
             if normal is not None:
-                f.write(tangents(src.array(attrs['POSITION']),src.array(attrs['TEXCOORD_0']),
-                                 src.array(attrs['NORMAL']),indices))
-            for attr in ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']:
-                data=src.array(attrs[attr])
+                f.write(tangents(arrays[0], arrays[2], arrays[1], indices))
+            for attr, data in zip(channels, arrays):
                 if attr=='JOINTS_0':
                     assert data.max()<len(skin['joints'])
                 if attr=='WEIGHTS_0':
