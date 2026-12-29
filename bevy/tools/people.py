@@ -6,6 +6,7 @@ import struct
 import numpy as np
 from PIL import Image
 from faces import rebuild
+from fibers import comb, textile
 from surfaces import detail, mip_chain, tangents
 
 ROOT = Path('../assets/rocketbox')
@@ -155,7 +156,9 @@ def model(path,sex,names,index):
                 image.thumbnail((limit,limit))
                 return image
             pbr = material['pbrMetallicRoughness']
-            normal = texture(material.get('normalTexture'), 256)
+            part = material['name'].split('_')[-1]
+            color = texture(pbr['baseColorTexture'],512)
+            normal = texture(material.get('normalTexture'), 512 if part in ('head','body') else 256)
             orm = texture(pbr.get('metallicRoughnessTexture'), 256)
             if orm is not None:
                 # glTF's R channel is unused without a matching occlusion map.
@@ -164,13 +167,16 @@ def model(path,sex,names,index):
             indices=src.array(p['indices']).astype('<u4')
             channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
             arrays = [src.array(attrs[attr]) for attr in channels]
-            part = material['name'].split('_')[-1]
+            if part == 'opacity' or (part in ('body','head') and normal and orm):
+                normal, orm = textile(color,normal,orm,part)
+            if part == 'opacity':
+                arrays = comb(arrays,sex)
             if part == 'head':
                 arrays, indices = rebuild(material['name'].split('_')[0], arrays, indices)
             elif part == 'body':
                 arrays, indices = refine_skin(arrays, indices, part == 'head')
             uint(f,len(arrays[0]),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
-            mip_chain(f,texture(pbr['baseColorTexture'],512))
+            mip_chain(f,color,part == 'opacity')
             detail(f,normal,orm)
             if normal is not None:
                 f.write(tangents(arrays[0], arrays[2], arrays[1], indices))

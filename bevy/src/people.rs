@@ -93,11 +93,12 @@ impl Model {
             let tangent = maps.normal_map_texture.is_some().then(|| src.tangents(n));
             let mat = mats.add(StandardMaterial {
                 alpha_mode: if mask {
-                    AlphaMode::Mask(0.42)
+                    AlphaMode::AlphaToCoverage
                 } else {
                     AlphaMode::Opaque
                 },
                 cull_mode: None,
+                double_sided: mask,
                 perceptual_roughness: if maps.metallic_roughness_texture.is_some() {
                     1.
                 } else {
@@ -504,18 +505,21 @@ pub fn portraits(
                     unreachable!()
                 };
                 let Some(VertexAttributeValues::Float32x3(points)) =
-                    mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                    mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
                 else {
                     unreachable!()
                 };
                 let crop = ids
                     .chunks_exact(3)
-                    .filter(|f| f.iter().all(|&j| points[j as usize][1] > center - 0.152))
+                    .filter(|f| f.iter().any(|&j| points[j as usize][1] > center - 0.152))
                     .flatten()
                     .copied()
                     .collect::<Vec<_>>();
                 if crop.is_empty() {
                     continue;
+                }
+                for point in points {
+                    point[1] = point[1].max(center - 0.152);
                 }
                 mesh.insert_indices(Indices::U32(crop));
             }
