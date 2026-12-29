@@ -1,6 +1,6 @@
 """Validate the topology and skinning of every refined guest and operator."""
 import unittest
-from heads import CAST, anatomy, haircut
+from heads import CAST, anatomy, haircut, roots, scalp, strands
 import numpy as np
 from people import ROOT, Glb, tailor
 from fibers import WARDROBE, weave
@@ -40,6 +40,20 @@ class People(unittest.TestCase):
                 self.assertGreater(gained, 0)
         self.assertEqual(seen, set(CAST))
         self.assertEqual(seen, set(WARDROBE))
+
+    def test_hairline_coverage(self):
+        a = np.linspace(-np.pi,np.pi,401)
+        for i,c in enumerate(CAST.values()):
+            line = roots(c,a)
+            self.assertTrue(np.isfinite(line).all())
+            self.assertAlmostEqual(line[0],line[-1],places=5)
+            self.assertTrue((scalp(c,a,line-16,0)==0).all())
+            self.assertTrue((scalp(c,a,line+10,0)[abs(a)>1.65]==0).all())
+            color,_ = strands(c,i)
+            alpha = np.asarray(color)[:,:,3]
+            self.assertTrue((alpha[:200]==255).all())
+            self.assertTrue(np.any((alpha>0)&(alpha<255)))
+            self.assertLess(alpha[-1].mean(),30)
 
     def test_distinct_surfaces(self):
         shapes = set()

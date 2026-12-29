@@ -218,6 +218,8 @@ def complexion(c,seed):
     ear = (u-.061)/.04
     inner = bell(ear, .48)*bell(v-.47,.051)
     skin = mix(skin,base*[.64,.42,.41],inner*.86)
+    density = scalp(c,a,y,grain)
+    skin = mix(skin,rgb(c.hair)*.76,density*.89)
     return image(skin), image(np.stack([np.full_like(x,255),rough,np.full_like(x,255)],axis=2))
 
 
@@ -285,14 +287,11 @@ def anatomy(c,male,joints):
     return mesh.pack()
 
 
-def haircut(c,male,joints):
-    mesh = Surface(male,joints)
+def roots(c,a):
+    """Hairline height in the shared cylindrical scalp coordinates."""
     style = c.style
-    u,t = grid(56,20)
-    a = (u-.5)*2*np.pi
     front = sat((np.cos(a)-.32)*1.65)
-    volume = {'buzz':2,'recede':5,'crop':10,'curl':19,'crest':21,'sweep':13,
-              'bob':15,'fringe':12,'patrol':2,'hood':2,'cap':2,'officer':2}.get(style,8)
+    volume = {'crop':10,'crest':21,'sweep':13,'bob':15}.get(style,8)
     hairline = 57 if style!='fringe' else 11
     hairline += 14 if style=='recede' else 0
     edge = -66+66*sat((np.cos(a)+.85)*1.12)+hairline*front
@@ -302,12 +301,42 @@ def haircut(c,male,joints):
     edge += 3*np.sin(5*a+c.part*6)+1.3*np.sin(11*a)
     if style=='bald':
         edge += 155*front
-    edge = np.minimum(edge,103)
+    # Widows peak, temple recesses and asymmetry follow the part.
+    edge += (4+c.age*.054)*bell(abs(a)-.65,.23)*front
+    edge -= (1.5+c.cheek*.58)*bell(a-.12*c.part,.24)
+    edge += .52*np.sin(21*a+c.age)+.26*np.cos(37*a+5*c.part)
+    return np.minimum(edge,103)
+
+
+def scalp(c,a,y,grain):
+    # Restrict to the front and sides: the back UV strip doubles as neck/ear skin.
+    depth = y-roots(c,a)
+    flow = a + .003*depth*np.sin(3*a+c.part)+.006*c.part*depth
+    wisps = .45*np.cos(137*flow+c.age)+.35*np.sin(213*flow)+.2*grain
+    density = sat((depth+10+2.7*wisps)/18)
+    density *= sat((1.65-abs(a))/.37)
+    if c.style=='bald':
+        density *= sat((96-y)/16)
+    return density
+
+
+def haircut(c,male,joints):
+    mesh = Surface(male,joints)
+    style = c.style
+    u,t = grid(104,20)
+    a = (u-.5)*2*np.pi
+    front = sat((np.cos(a)-.32)*1.65)
+    volume = {'buzz':2,'recede':5,'crop':10,'curl':19,'crest':21,'sweep':13,
+              'bob':15,'fringe':12,'patrol':2,'hood':2,'cap':2,'officer':2}.get(style,8)
+    edge = roots(c,a)
+    # Extend the shell into the fine hair zone. Alpha coverage below
+    # blends this overlap into the short hairs painted on the scalp.
+    edge -= (2+1.5*front)*sat((102-edge)/14)
     y = edge+(104-edge)*t
     x,level,z = cranium(c,a,y)
     wave = np.sin(17*a+t*6)+.6*np.sin(29*a+t*8)
     thick = (volume+wave*volume*.08)*(1-.62*bell(a-c.part,.09))
-    thick *= .28+.72*sat(t*8)
+    thick *= .085+.915*sat(t*6)
     if style in ('bob','sweep','parted','crop','long'):
         thick += front*bell(a+.41*np.sign(c.part),.47)*bell(t-.28,.3)*12
     if style=='curl':
@@ -369,7 +398,13 @@ def strands(c,seed):
     value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
     dy,dx = np.gradient(value)
     normal = unit(np.stack((-dx*1.25,-dy*.75,np.ones_like(dx)),axis=-1))
-    return image(rgb(c.hair)*value[...,None]), image((normal+1)*127.5)
+    # Fine tapered ends across the perimeter; retain a fully covered core.
+    filament = rng.uniform(-1,1,512)[phase]
+    clump = .45*np.sin(wave*33)+.33*np.sin(wave*51)+.22*np.cos(wave*17)
+    alpha = sat((.909-t+.012*clump+.025*filament)/.102+.5)
+    color = image(rgb(c.hair)*value[...,None])
+    color.putalpha(Image.fromarray(np.round(alpha*255).astype('u1')))
+    return color, image((normal+1)*127.5)
 
 
 def generate(name,joints):

@@ -159,8 +159,9 @@ def model(path,sex,names,index):
         f.write(src.array(skin['inverseBindMatrices']).astype('<f4').tobytes())
         channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
         for arrays, indices, color, orm, normal in heads:
-            uint(f,len(arrays[0]),len(indices),0)
-            mip_chain(f,color)
+            coverage = color.getextrema()[3][0] < 255
+            uint(f,len(arrays[0]),len(indices),int(coverage))
+            mip_chain(f,color,coverage)
             detail(f,normal,orm)
             if normal is not None:
                 f.write(tangents(arrays[0], arrays[2], arrays[1], indices))

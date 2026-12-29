@@ -76,40 +76,6 @@ fn main() {
         app.add_systems(
             Startup,
             (photo::setup_flash, decor::catalog_load, decor::catalog_view).chain(),
-            (
-                photo::setup_flash,
-                sound::restore,
-                park::setup,
-                scene,
-                hud::setup,
-                check_view,
-            ),
-        )
-        .add_systems(
-            Update,
-            (
-                (touch::input, hud::click).chain(),
-                walk::walk,
-                ride::drive,
-                editor::update,
-                (land::update, decor::render).chain(),
-                park::change_track,
-                temple::rebuild,
-                temple::operate,
-                temple::animate,
-                day::operate,
-                second::update,
-                ride::duplicate,
-                (photo::update, sound::update, sound::persist).chain(),
-                (light::update, render::update).chain(),
-                ride::animate,
-                people::update,
-                hud::status,
-                (hud::info, guide::update).chain(),
-                (hud::menu, touch::draw, locale::title).chain(),
-                office::save,
-            )
-                .chain(),
         )
         .add_systems(Last, verify)
         .run();
@@ -142,7 +108,7 @@ fn main() {
             second::update,
             ride::duplicate,
             (photo::update, sound::update, sound::persist).chain(),
-            light::update,
+            (light::update, render::update).chain(),
             ride::animate,
             people::update,
             hud::status,

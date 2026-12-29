@@ -78,8 +78,7 @@ impl<'a> Reader<'a> {
             .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as i8 as f32 / 127.))
             .collect()
     }
-    fn mesh(&mut self, mapped: bool) -> Mesh {
-    fn mesh(&mut self) -> (Mesh, Vec3, Vec3) {
+    fn mesh(&mut self, mapped: bool) -> (Mesh, Vec3, Vec3) {
         let n = self.int() as usize;
         let k = self.int();
         let positions = self.vectors::<3>(n);
@@ -93,13 +92,12 @@ impl<'a> Reader<'a> {
         let tangent = mapped.then(|| self.tangents(n));
         let indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
-        let mut mesh = Mesh::new(
         let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         for p in &positions {
             lo = lo.min(Vec3::from(*p));
             hi = hi.max(Vec3::from(*p));
         }
-        let mesh = Mesh::new(
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
@@ -111,7 +109,6 @@ impl<'a> Reader<'a> {
         if let Some(t) = tangent {
             mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
         }
-        mesh
         (mesh, lo, hi)
     }
 }
@@ -235,13 +232,15 @@ pub fn load(
                     materials.add(StandardMaterial {
                         perceptual_roughness: roughness,
                         metallic,
-                        cull_mode: None,
+                        cull_mode: if mask {
+                            None
+                        } else {
+                            Some(bevy::render::render_resource::Face::Back)
+                        },
                         double_sided: surface & (1 << 11) != 0,
                         alpha_mode: if surface & (1 << 11) != 0 {
                             AlphaMode::Mask(0.42)
                         } else if mask {
-                        cull_mode: if mask { None } else { Some(bevy::render::render_resource::Face::Back) },
-                        alpha_mode: if mask {
                             AlphaMode::Mask(0.5)
                         } else {
                             AlphaMode::Opaque
@@ -250,8 +249,7 @@ pub fn load(
                     })
                 });
                 if matches!(layer, Layer::Decor) {
-                    library.0[part].push((meshes.add(src.mesh(mapped)), mat.clone()));
-                    library.0[part].push((meshes.add(src.mesh().0), mat.clone()));
+                    library.0[part].push((meshes.add(src.mesh(mapped).0), mat.clone()));
                     count += 1;
                     continue;
                 }
@@ -259,11 +257,7 @@ pub fn load(
                     let _ = src.mesh(mapped);
                     continue;
                 }
-                let mut entity = commands.spawn((
-                    Mesh3d(meshes.add(src.mesh(mapped))),
-                    MeshMaterial3d(mat.clone()),
-                ));
-                let (mesh, lo, hi) = src.mesh();
+                let (mesh, lo, hi) = src.mesh(mapped);
                 let diag = (hi - lo).length();
                 // Meshes are RENDER_WORLD-only, so Bevy cannot derive an
                 // Aabb from CPU data; without one frustum culling and
