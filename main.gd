@@ -1863,9 +1863,12 @@ func _ready() -> void:
 	_apply_upgrades_visual()
 	_apply_stage3()
 	_rebuild_staff_visuals()
-	await _boot_step("音を準備しています", "Preparing sound", 0.64)
-	_build_audio()
-	_boot_mark("audio")
+	# Audio synthesis is deferred until after boot (see below): on
+	# low-memory Android devices the scene + merge peak is already
+	# close to the limit at this point, and building every SFX/loop
+	# stream here was where the process got killed. All audio entry
+	# points already guard on audio_ready, so the game can open
+	# silently and gain sound a moment later.
 	await _boot_step("開園の準備をしています", "Preparing to open", 0.7)
 	_start_day()
 	_boot_mark("start_day")
@@ -1885,6 +1888,10 @@ func _ready() -> void:
 	_merge_scene_static()
 	_boot_mark("merge")
 	await _finish_boot()
+	# Deferred audio build: after the merge peak has passed and the
+	# first real frame is on screen. Sliced over frames so it does
+	# not stall (or spike memory) in one synchronous block.
+	_build_audio_deferred()
 	if shot_mode > 0:
 		_setup_shot(shot_mode)
 		_refresh_overlay()
@@ -10809,6 +10816,10 @@ func _merge_subtree(root: Node3D, exclude: Array = [],
 		if int(g["vcount"]) == 0:
 			continue
 		var am: ArrayMesh = (g["tool"] as SurfaceTool).commit()
+		# Release this group's SurfaceTool copy before building the
+		# next one: holding every group's tool + arrays + final mesh
+		# at once is the boot memory peak on low-memory devices.
+		g["tool"] = null
 		if am == null:
 			continue
 		# bake albedo into vertex colours (append_from leaves them black,
@@ -10845,6 +10856,9 @@ func _merge_subtree(root: Node3D, exclude: Array = [],
 		var final: ArrayMesh = out_meshes[cast_i]
 		final.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		final.surface_set_material(final.get_surface_count() - 1, g["mat"])
+		arrays.clear()
+		colors.clear()
+		(g["ranges"] as Array).clear()
 	for entry in out_list:
 		var merged := MeshInstance3D.new()
 		merged.mesh = entry[0]
@@ -21750,7 +21764,9 @@ func _bgm_job_step(job: Dictionary, deadline_usec: int) -> bool:
 				job["ci"] = ci2
 				job["data"] = data
 				if ci2 >= n:
-					job["buf"] = buf
+					# Float buffer is fully encoded; drop it instead
+					# of keeping both copies in the job dictionary.
+					job["buf"] = PackedFloat32Array()
 					return true
 	job["buf"] = buf
 	return false
@@ -21784,6 +21800,15 @@ func _update_bgm_deferred() -> void:
 			elif not bgm_player.playing:
 				_start_bgm(idx)
 			bgm_want = -1
+
+func _build_audio_deferred() -> void:
+	# Let the first frames render (and the merge intermediates get
+	# freed) before synthesising audio streams.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not audio_ready:
+		_build_audio()
+		_boot_mark("audio/deferred")
 
 func _build_audio() -> void:
 	var t0 := Time.get_ticks_msec()
