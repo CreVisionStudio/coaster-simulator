@@ -113,3 +113,14 @@ hook = '\tif with_base:\n\t\t_add_decor_base_ring(root, _decor_feet(id))'
 assert text.count(hook) == 1
 text = text.replace(hook, '\t_finish_prop(root, id, accent)\n' + hook)
 path.write_text(text + Path('tools/props.inc').read_text())
+
+# Fittings share the existing hierarchy. Reuse the exported button positions.
+text = path.read_text()
+hook = '\nfunc _panel_button_enabled('
+assert text.count(hook) == 1
+text = text.replace(hook, '\t_panel_fittings(root, console_c, slope)\n' + hook)
+for prefix in ['', 'c2_']:
+    hook = '\t' + prefix + 'gate_pivots.append({"pivot": pivot, "sign": -dir_sign * side, "side": side})'
+    assert text.count(hook)==1
+    text = text.replace(hook,'\t_leaf_fittings(pivot, dir_sign, lw, '+('true' if prefix else 'false')+')\n'+hook)
+path.write_text(text + Path('tools/hardware.inc').read_text())

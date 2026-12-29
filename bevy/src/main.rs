@@ -172,6 +172,14 @@ fn check_view(
     mut r: ResMut<ride::Ride>,
     mut t: ResMut<ride::Track>,
 ) {
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_HARDWARE").is_some() {
+        day.office.tutorial_done = true;
+        r.done = true;
+        day.enter(&mut r);
+        walker.pos = Vec3::new(8.53, 3.2, 3.81);
+        walker.yaw = -0.045;
+        walker.pitch = -0.443;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CANOPY").is_some() {
         day.office.tutorial_done = true;
         walker.pos = Vec3::new(-4.4, 3.2, 6.45);
