@@ -64,6 +64,12 @@ fn main() {
                     ..default()
                 }),
         );
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PORTRAITS").is_some() {
+        app.add_systems(Startup, (photo::setup_flash, people::portraits))
+            .add_systems(Last, verify)
+            .run();
+        return;
+    }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CATALOG").is_some() {
         app.add_systems(
             Startup,

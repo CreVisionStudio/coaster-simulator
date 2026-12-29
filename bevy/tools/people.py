@@ -5,6 +5,7 @@ import json
 import struct
 import numpy as np
 from PIL import Image
+from faces import rebuild
 from surfaces import detail, mip_chain, tangents
 
 ROOT = Path('../assets/rocketbox')
@@ -164,7 +165,9 @@ def model(path,sex,names,index):
             channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
             arrays = [src.array(attrs[attr]) for attr in channels]
             part = material['name'].split('_')[-1]
-            if part in ('head', 'body'):
+            if part == 'head':
+                arrays, indices = rebuild(material['name'].split('_')[0], arrays, indices)
+            elif part == 'body':
                 arrays, indices = refine_skin(arrays, indices, part == 'head')
             uint(f,len(arrays[0]),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
             mip_chain(f,texture(pbr['baseColorTexture'],512))

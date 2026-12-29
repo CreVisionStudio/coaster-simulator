@@ -1,5 +1,6 @@
 """Validate the topology and skinning of every refined guest and operator."""
 import unittest
+from faces import PROFILES, rebuild, surface
 import numpy as np
 from people import ROOT, Glb, refine_skin
 
@@ -8,6 +9,7 @@ class People(unittest.TestCase):
     def test_all_rigs(self):
         models = sorted(ROOT.glob('*_Adult_*.glb')) + sorted(ROOT.glob('Security_*_01.glb'))
         self.assertEqual(len(models), 30)
+        seen = set()
         for path in models:
             with self.subTest(model=path.name):
                 src = Glb(path)
@@ -20,9 +22,18 @@ class People(unittest.TestCase):
                         old = [src.array(p['attributes'][k]) for k in
                                ('POSITION', 'NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0')]
                         tri = src.array(p['indices']).ravel()
-                        data, result = refine_skin(old, tri, part == 'head')
+                        if part == 'head':
+                            name = src.doc['materials'][p['material']]['name'].split('_')[0]
+                            seen.add(name)
+                            data, result = rebuild(name, old, tri)
+                            self.assertGreater(len(data[0]) - len(old[0]), 100)
+                            self.assertGreater(np.count_nonzero(np.linalg.norm(
+                                data[0][:len(old[0])] - old[0],axis=1) > .001), 40)
+                        else:
+                            data, result = refine_skin(old, tri, False)
                         for before, after in zip(old, data):
-                            np.testing.assert_array_equal(before, after[:len(before)])
+                            if part != 'head' or before is not old[0] and before is not old[1]:
+                                np.testing.assert_array_equal(before, after[:len(before)])
                             self.assertTrue(np.isfinite(after).all())
                         self.assertLess(result.max(), len(data[0]))
                         self.assertLess(data[3].max(), len(src.doc['skins'][0]['joints']))
@@ -31,6 +42,11 @@ class People(unittest.TestCase):
                         self.assertEqual(len(result) - len(tri), 6 * added)
                         gained += added
                 self.assertGreater(gained, 0)
+        self.assertEqual(seen, set(PROFILES))
+
+    def test_distinct_surfaces(self):
+        uv = np.array([[128,88],[135,91],[145,82],[136,118],[132,100]])/256
+        self.assertEqual(len({surface(k, uv).round(5).tobytes() for k in PROFILES}),30)
 
 
 if __name__ == '__main__':

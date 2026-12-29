@@ -437,3 +437,93 @@ fn walking_uses_game_motion_without_root_drift() {
         );
     }
 }
+
+/// Inspect the actual packed surfaces in bind pose without crowd occlusion.
+pub fn portraits(
+    mut cmd: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut clear: ResMut<ClearColor>,
+) {
+    let page: usize = std::env::var("CHECK_PORTRAITS").unwrap().parse().unwrap();
+    let outfit = std::env::var_os("CHECK_OUTFIT").is_some();
+    let pitch = if outfit { 1.93 } else { 0.345 };
+    clear.0 = Color::srgb_u8(65, 77, 87);
+    cmd.spawn((
+        Camera3d::default(),
+        bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance,
+        crate::light::reflections(&mut images),
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: bevy::camera::ScalingMode::FixedVertical {
+                viewport_height: pitch * 3.,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_xyz(0., 0., 8.),
+    ));
+    for (x, y, lux) in [(-3., 4., 5800.), (4., 1., 2200.), (2., 3., 3200.)] {
+        cmd.spawn((
+            DirectionalLight {
+                illuminance: lux,
+                ..default()
+            },
+            Transform::from_xyz(x, y, if lux == 3200. { -4. } else { 5. })
+                .looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+    }
+    for i in 0..15 {
+        let actor = Model::load(
+            page * 15 + i,
+            &mut meshes,
+            &mut mats,
+            &mut images,
+            &mut binds,
+        );
+        let center = if outfit {
+            0.9
+        } else if actor.sex == 0 {
+            1.596
+        } else {
+            1.666
+        };
+        let pivot = Vec3::new(0., center, if actor.sex == 0 { -0.038 } else { 0.032 });
+        let rot = Quat::from_rotation_y(if outfit {
+            0.28
+        } else {
+            0.16 * ((i % 3) as f32 - 1.)
+        });
+        let at = Vec3::new((i % 5) as f32 - 2., 1. - (i / 5) as f32, 0.) * pitch;
+        for (handle, material) in actor.parts {
+            let mut mesh = meshes.get_mut(&handle).unwrap();
+            mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_INDEX);
+            mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);
+            if !outfit {
+                let Some(Indices::U32(ids)) = mesh.remove_indices() else {
+                    unreachable!()
+                };
+                let Some(VertexAttributeValues::Float32x3(points)) =
+                    mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                else {
+                    unreachable!()
+                };
+                let crop = ids
+                    .chunks_exact(3)
+                    .filter(|f| f.iter().all(|&j| points[j as usize][1] > center - 0.152))
+                    .flatten()
+                    .copied()
+                    .collect::<Vec<_>>();
+                if crop.is_empty() {
+                    continue;
+                }
+                mesh.insert_indices(Indices::U32(crop));
+            }
+            cmd.spawn((
+                Mesh3d(handle),
+                MeshMaterial3d(material),
+                Transform::from_translation(at - rot * pivot).with_rotation(rot),
+            ));
+        }
+    }
+}
