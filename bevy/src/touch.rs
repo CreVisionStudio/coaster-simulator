@@ -2,7 +2,7 @@
 use crate::{
     day::{Boarding, Day, Phase, Place},
     hud::Face,
-    ride::{OFFSETS, Ride, State, Track},
+    ride::{Ride, State, Track},
     sound::Op,
     walk::Walker,
 };
@@ -183,11 +183,7 @@ fn pick(
     } else if let Some((s, _)) = (0..d.capacity())
         .filter(|&s| (!d.checked[s] || d.loose == Some(s)) && r.bars[d.bar_index(s)] >= 0.7)
         .filter_map(|s| {
-            let pos = Vec3::new(
-                OFFSETS[d.bar_index(s) / 2] - 0.36 + 0.72 * (s % 2) as f32,
-                4.25,
-                0.,
-            );
+            let pos = d.bar_pos(s);
             (w.pos.distance(pos) <= 3.4 && dist(pos) < 84.).then_some((s, dist(pos)))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))

@@ -114,3 +114,6 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 `CHECK_PORTRAITS=0 COASTER_SHOT=/tmp/people.png cargo run --release --locked` で最初の15人を撮影できます。
 後半の15人は `CHECK_PORTRAITS=1` で撮影します。横顔は `CHECK_YAW=1.57`、後頭部は `CHECK_YAW=3.14` を併用します。
 これはバインドポーズの表示です。乗車中の確認には `CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1` と `COASTER_SHOT` を使用します。
+## 描画品質（自動調整）
+
+影のパイプライン（シャドウマップ解像度・カスケード数・影の距離）はフレーム時間に応じて4段階（High/Balanced/Eco/Low）で自動調整します。段階ごとに閾値とヒステリシスを持ち、10〜20fps程度の端末では中間段階に落ち着いて最下段まで落ちません。Lowでもカスケードは2つ残すため近くの影が荒くなりすぎません。シミュレーションは常にフルレートで動きます。AndroidではBalancedから開始します。`COASTER_QUALITY=high|balanced|eco|low`で固定、`auto`（既定）で自動調整です。

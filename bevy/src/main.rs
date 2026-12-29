@@ -16,6 +16,7 @@ mod park;
 mod parts;
 mod photo;
 mod rails;
+mod render;
 mod ride;
 mod second;
 mod sound;
@@ -40,6 +41,7 @@ fn main() {
             brightness: 800.,
             ..default()
         })
+        .init_resource::<render::Quality>()
         .init_resource::<photo::Album>()
         .init_resource::<touch::Pad>()
         .init_resource::<temple::Temple>()
@@ -74,6 +76,40 @@ fn main() {
         app.add_systems(
             Startup,
             (photo::setup_flash, decor::catalog_load, decor::catalog_view).chain(),
+            (
+                photo::setup_flash,
+                sound::restore,
+                park::setup,
+                scene,
+                hud::setup,
+                check_view,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                (touch::input, hud::click).chain(),
+                walk::walk,
+                ride::drive,
+                editor::update,
+                (land::update, decor::render).chain(),
+                park::change_track,
+                temple::rebuild,
+                temple::operate,
+                temple::animate,
+                day::operate,
+                second::update,
+                ride::duplicate,
+                (photo::update, sound::update, sound::persist).chain(),
+                (light::update, render::update).chain(),
+                ride::animate,
+                people::update,
+                hud::status,
+                (hud::info, guide::update).chain(),
+                (hud::menu, touch::draw, locale::title).chain(),
+                office::save,
+            )
+                .chain(),
         )
         .add_systems(Last, verify)
         .run();
@@ -141,6 +177,7 @@ fn scene(mut commands: Commands, walker: Res<walk::Walker>, mut images: ResMut<A
             shadow_maps_enabled: true,
             ..default()
         },
+        bevy::light::CascadeShadowConfig::default(),
         Transform::from_xyz(-24., 35., 13.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 }
@@ -149,7 +186,24 @@ fn verify(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut frame: Local<u32>,
+    mut bench_start: Local<Option<std::time::Instant>>,
 ) {
+    // COASTER_BENCH=<frames>: skip 5 warmup frames, then print average FPS
+    // over the next <frames> frames and exit. Used for VM/device perf checks.
+    if let Ok(n) = std::env::var("COASTER_BENCH") {
+        let n: u32 = n.parse().unwrap_or(60);
+        *frame += 1;
+        if *frame == 5 {
+            *bench_start = Some(std::time::Instant::now());
+        } else if *frame >= 5 + n {
+            if let Some(t) = *bench_start {
+                let secs = t.elapsed().as_secs_f64();
+                println!("BENCH frames={n} secs={secs:.3} fps={:.2}", n as f64 / secs);
+            }
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     let Ok(path) = std::env::var("COASTER_SHOT") else {
         return;
     };
