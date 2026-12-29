@@ -6,7 +6,7 @@ import struct
 import numpy as np
 from PIL import Image
 from faces import rebuild
-from fibers import comb, textile
+from fibers import comb, textile, garment, FINISH, WARDROBE
 from surfaces import detail, mip_chain, tangents
 
 ROOT = Path('../assets/rocketbox')
@@ -85,7 +85,7 @@ def clips(sex):
     return names
 
 
-def refine_skin(data, indices, face):
+def refine_skin(data, indices, garment_name=None):
     """Split mutually longest interior edges with a bounded Hermite midpoint.
 
     Keep UV island borders intact, including seams between separate primitives.
@@ -107,7 +107,9 @@ def refine_skin(data, indices, face):
     delta = pos[b] - pos[a]
     bend = (delta * (normal[b] - normal[a])).sum(axis=1) / 8
     smooth = ((normal[a] * normal[b]).sum(axis=1) > 0.55)
-    good = smooth & (np.abs(bend) > (0.00013 if face else 0.00055))
+    good = smooth & (np.abs(bend) > 0.00055)
+    if garment_name:
+        good &= garment(garment_name,(pos[a]+pos[b])/2)
     pairs, a, b, bend = (x[good] for x in (pairs, a, b, bend))
     influence = np.zeros((len(a), int(joints.max()) + 1), dtype='f4')
     for endpoints in (a, b):
@@ -122,7 +124,7 @@ def refine_skin(data, indices, face):
     mid_w[:, min(4, influence.shape[1]):] = 0
     mid_n = normal[a] + normal[b]
     mid_n /= np.linalg.norm(mid_n, axis=1, keepdims=True)
-    limit = 0.0012 if face else 0.003
+    limit = FINISH[WARDROBE[garment_name][0]][2] if garment_name else 0.003
     mid_p = (pos[a] + pos[b]) / 2 + mid_n * bend.clip(-limit, limit)[:, None]
     new = [mid_p, mid_n, (uv[a] + uv[b]) / 2, mid_j, mid_w]
     split = np.isin(chosen, pairs)
@@ -131,6 +133,11 @@ def refine_skin(data, indices, face):
     result = np.vstack((tri[~split], np.column_stack((i, m, k)), np.column_stack((m, j, k))))
     assert len(result) == len(tri) + 2 * len(a)
     return [np.vstack((old, extra)) for old, extra in zip(data, new)], result.astype('<u4').ravel()
+
+
+def tailor(name, arrays, indices):
+    arrays, indices = refine_skin(arrays, indices)
+    return refine_skin(arrays, indices, name)
 
 
 def model(path,sex,names,index):
@@ -168,13 +175,14 @@ def model(path,sex,names,index):
             channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
             arrays = [src.array(attrs[attr]) for attr in channels]
             if part == 'opacity' or (part in ('body','head') and normal and orm):
-                normal, orm = textile(color,normal,orm,part)
+                clothing = (material['name'].split('_')[0], arrays, indices) if part == 'body' else None
+                normal, orm = textile(color,normal,orm,part,clothing)
             if part == 'opacity':
                 arrays = comb(arrays,sex)
             if part == 'head':
                 arrays, indices = rebuild(material['name'].split('_')[0], arrays, indices)
             elif part == 'body':
-                arrays, indices = refine_skin(arrays, indices, part == 'head')
+                arrays, indices = tailor(material['name'].split('_')[0], arrays, indices)
             uint(f,len(arrays[0]),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
             mip_chain(f,color,part == 'opacity')
             detail(f,normal,orm)

@@ -2,7 +2,8 @@
 import unittest
 from faces import PROFILES, rebuild, surface
 import numpy as np
-from people import ROOT, Glb, refine_skin
+from people import ROOT, Glb, tailor
+from fibers import WARDROBE, weave
 
 
 class People(unittest.TestCase):
@@ -30,7 +31,10 @@ class People(unittest.TestCase):
                             self.assertGreater(np.count_nonzero(np.linalg.norm(
                                 data[0][:len(old[0])] - old[0],axis=1) > .001), 40)
                         else:
-                            data, result = refine_skin(old, tri, False)
+                            name = src.doc['materials'][p['material']]['name'].split('_')[0]
+                            coverage = weave(name,old,tri,(128,128)).mean()
+                            self.assertTrue(.01 < coverage < .85)
+                            data, result = tailor(name,old,tri)
                         for before, after in zip(old, data):
                             if part != 'head' or before is not old[0] and before is not old[1]:
                                 np.testing.assert_array_equal(before, after[:len(before)])
@@ -43,6 +47,7 @@ class People(unittest.TestCase):
                         gained += added
                 self.assertGreater(gained, 0)
         self.assertEqual(seen, set(PROFILES))
+        self.assertEqual(seen, set(WARDROBE))
 
     def test_distinct_surfaces(self):
         uv = np.array([[128,88],[135,91],[145,82],[136,118],[132,100]])/256
