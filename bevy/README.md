@@ -1,4 +1,4 @@
-# 遺跡探検トロッコ　Bevy 移植作業版
+# 遺跡探検トロッコ　Rust + Bevy 版
 
 Linux x86_64、X11、Vulkan で動作確認中。Rust 1.101、Bevy 0.20.1 を使用。元の Godot 版と同じリポジトリからビルドします。Windows と Android は未検証です。
 
