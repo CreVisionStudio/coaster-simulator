@@ -5,8 +5,8 @@ import json
 import struct
 import numpy as np
 from PIL import Image
-from faces import rebuild
-from fibers import comb, textile, garment, FINISH, WARDROBE
+from heads import generate
+from fibers import textile, garment, FINISH, WARDROBE
 from surfaces import detail, mip_chain, tangents
 
 ROOT = Path('../assets/rocketbox')
@@ -145,12 +145,25 @@ def model(path,sex,names,index):
     d=src.doc
     skin,=d['skins']
     primitives=[p for mesh in d['meshes'] for p in mesh['primitives']]
+    primitives = [p for p in primitives if not d['materials'][p['material']]['name'].endswith(('_head','_opacity'))]
+    body, = [d['materials'][p['material']]['name'] for p in primitives
+             if d['materials'][p['material']]['name'].endswith('_body')]
+    bones = [d['nodes'][j]['name'] for j in skin['joints']]
+    binding = [bones.index('Bip01 '+k) for k in ('Head','Neck','Spine2')]
     with (OUT/f'{index}.skin').open('wb') as f:
         f.write(b"SK02")
-        uint(f,sex,len(skin['joints']),len(primitives))
+        uint(f,sex,len(skin['joints']),len(primitives)+2+int(body in ('m022_body','m171_body')))
         for joint in skin['joints']:
             uint(f,names[d['nodes'][joint]['name']])
         f.write(src.array(skin['inverseBindMatrices']).astype('<f4').tobytes())
+        channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
+        for arrays, indices, color, orm in generate(body.split('_')[0],binding):
+            uint(f,len(arrays[0]),len(indices),0)
+            mip_chain(f,color)
+            detail(f,None,orm)
+            for attr,data in zip(channels,arrays):
+                f.write(data.astype('<u2' if attr=='JOINTS_0' else '<f4').tobytes())
+            f.write(indices.tobytes())
         for p in primitives:
             attrs=p['attributes']
             material=d['materials'][p['material']]
@@ -172,16 +185,10 @@ def model(path,sex,names,index):
                 orm.putalpha(255)
                 orm = Image.merge('RGBA',(orm.getchannel('A'),*orm.split()[1:]))
             indices=src.array(p['indices']).astype('<u4')
-            channels = ['POSITION','NORMAL','TEXCOORD_0','JOINTS_0','WEIGHTS_0']
             arrays = [src.array(attrs[attr]) for attr in channels]
-            if part == 'opacity' or (part in ('body','head') and normal and orm):
-                clothing = (material['name'].split('_')[0], arrays, indices) if part == 'body' else None
-                normal, orm = textile(color,normal,orm,part,clothing)
-            if part == 'opacity':
-                arrays = comb(arrays,sex)
-            if part == 'head':
-                arrays, indices = rebuild(material['name'].split('_')[0], arrays, indices)
-            elif part == 'body':
+            if part == 'body':
+                if normal and orm:
+                    normal,orm = textile(color,normal,orm,part,(body.split('_')[0],arrays,indices))
                 arrays, indices = tailor(material['name'].split('_')[0], arrays, indices)
             uint(f,len(arrays[0]),len(indices),int(material.get('alphaMode','OPAQUE')!='OPAQUE'))
             mip_chain(f,color,part == 'opacity')

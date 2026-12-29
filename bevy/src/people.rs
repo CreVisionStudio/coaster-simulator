@@ -490,10 +490,14 @@ pub fn portraits(
             1.666
         };
         let pivot = Vec3::new(0., center, if actor.sex == 0 { -0.038 } else { 0.032 });
+        let angle: f32 = std::env::var("CHECK_YAW")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0.);
         let rot = Quat::from_rotation_y(if outfit {
             0.28
         } else {
-            0.16 * ((i % 3) as f32 - 1.)
+            angle + 0.16 * ((i % 3) as f32 - 1.)
         });
         let at = Vec3::new((i % 5) as f32 - 2., 1. - (i / 5) as f32, 0.) * pitch;
         for (handle, material) in actor.parts {
