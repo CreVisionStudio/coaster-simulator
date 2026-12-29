@@ -138,3 +138,10 @@ for start, end, anchor, detail in [
             + f'\n\t{detail}(shop_root, {anchor})\n\t_finish_solids(shop_root)\n\n'
             + ('\t' if anchor == 'sp' else '') + text[j:])
 path.write_text(text + Path('tools/shops.inc').read_text())
+
+text = path.read_text()
+for fn, angle in [('_building', '0.0'), ('_detail_building', 'rot_y')]:
+    start = text.index('func ' + fn + '(')
+    offset = text.index('\t# facade shader', start)
+    text = text[:offset] + f'\t_city_trim(pos, w, h, d, {angle}, base)\n' + text[offset:]
+path.write_text(text + Path('tools/city.inc').read_text())
