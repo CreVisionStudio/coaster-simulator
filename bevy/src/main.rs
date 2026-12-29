@@ -135,7 +135,24 @@ fn verify(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut frame: Local<u32>,
+    mut bench_start: Local<Option<std::time::Instant>>,
 ) {
+    // COASTER_BENCH=<frames>: skip 5 warmup frames, then print average FPS
+    // over the next <frames> frames and exit. Used for VM/device perf checks.
+    if let Ok(n) = std::env::var("COASTER_BENCH") {
+        let n: u32 = n.parse().unwrap_or(60);
+        *frame += 1;
+        if *frame == 5 {
+            *bench_start = Some(std::time::Instant::now());
+        } else if *frame >= 5 + n {
+            if let Some(t) = *bench_start {
+                let secs = t.elapsed().as_secs_f64();
+                println!("BENCH frames={n} secs={secs:.3} fps={:.2}", n as f64 / secs);
+            }
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     let Ok(path) = std::env::var("COASTER_SHOT") else {
         return;
     };

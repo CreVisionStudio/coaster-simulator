@@ -49,12 +49,12 @@ impl<'a> Reader<'a> {
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
             address_mode_u: ImageAddressMode::Repeat,
             address_mode_v: ImageAddressMode::Repeat,
-            anisotropy_clamp: 4,
+            anisotropy_clamp: 2,
             ..ImageSamplerDescriptor::linear()
         });
         image
     }
-    fn mesh(&mut self) -> Mesh {
+    fn mesh(&mut self) -> (Mesh, Vec3, Vec3) {
         let n = self.int() as usize;
         let k = self.int();
         let positions = self.vectors::<3>(n);
@@ -67,7 +67,12 @@ impl<'a> Reader<'a> {
             .collect();
         let indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
-        Mesh::new(
+        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for p in &positions {
+            lo = lo.min(Vec3::from(*p));
+            hi = hi.max(Vec3::from(*p));
+        }
+        let mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
@@ -75,7 +80,8 @@ impl<'a> Reader<'a> {
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices))
+        .with_inserted_indices(Indices::U32(indices));
+        (mesh, lo, hi)
     }
 }
 
@@ -190,7 +196,7 @@ pub fn load(
                         base_color_texture: textures[id].clone(),
                         perceptual_roughness: roughness,
                         metallic,
-                        cull_mode: None,
+                        cull_mode: if mask { None } else { Some(bevy::render::render_resource::Face::Back) },
                         alpha_mode: if mask {
                             AlphaMode::Mask(0.5)
                         } else {
@@ -200,7 +206,7 @@ pub fn load(
                     })
                 });
                 if matches!(layer, Layer::Decor) {
-                    library.0[part].push((meshes.add(src.mesh()), mat.clone()));
+                    library.0[part].push((meshes.add(src.mesh().0), mat.clone()));
                     count += 1;
                     continue;
                 }
@@ -208,8 +214,41 @@ pub fn load(
                     let _ = src.mesh();
                     continue;
                 }
-                let mut entity =
-                    commands.spawn((Mesh3d(meshes.add(src.mesh())), MeshMaterial3d(mat.clone())));
+                let (mesh, lo, hi) = src.mesh();
+                let diag = (hi - lo).length();
+                // Meshes are RENDER_WORLD-only, so Bevy cannot derive an
+                // Aabb from CPU data; without one frustum culling and
+                // VisibilityRange have nothing to test against and every
+                // mesh draws every frame. Supply it from the baked bounds.
+                let mut entity = commands.spawn((
+                    Mesh3d(meshes.add(mesh)),
+                    MeshMaterial3d(mat.clone()),
+                    bevy::camera::primitives::Aabb::from_min_max(lo, hi),
+                ));
+                // Distance culling by mesh size: small props are invisible
+                // long before the camera far plane, and the baked park is
+                // ~3.5M triangles across ~1300 meshes, so dropping far
+                // small meshes is the biggest cheap win on weak GPUs.
+                let end = if diag < 2. {
+                    90.
+                } else if diag < 6. {
+                    150.
+                } else if diag < 16. {
+                    240.
+                } else {
+                    f32::INFINITY
+                };
+                if end.is_finite() {
+                    entity.insert(bevy::camera::visibility::VisibilityRange {
+                        start_margin: 0. ..0.,
+                        end_margin: end..end,
+                        use_aabb: true,
+                    });
+                }
+                // Tiny meshes contribute nothing readable to shadow maps.
+                if diag < 1.5 {
+                    entity.insert(bevy::light::NotShadowCaster);
+                }
                 if matches!(layer, Layer::Station) {
                     entity.insert(crate::temple::Station(if part == 91 { 0 } else { part }));
                     if part == 91 {
