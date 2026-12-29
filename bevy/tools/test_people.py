@@ -1,6 +1,6 @@
 """Validate the topology and skinning of every refined guest and operator."""
 import unittest
-from heads import CAST, anatomy, haircut, roots, scalp, strands
+from heads import POSES, landmarks, lids, CAST, anatomy, haircut, roots, scalp, strands
 import numpy as np
 from people import ROOT, Glb, tailor
 from fibers import WARDROBE, weave
@@ -54,6 +54,20 @@ class People(unittest.TestCase):
             self.assertTrue((alpha[:200]==255).all())
             self.assertTrue(np.any((alpha>0)&(alpha<255)))
             self.assertLess(alpha[-1].mean(),30)
+
+    def test_expression_charts(self):
+        self.assertEqual(set(CAST),set(POSES))
+        self.assertEqual(len(set(POSES.values())),30)
+        for name,c in CAST.items():
+            lift,bias,gap,_,_,dx,dy = POSES[name]
+            # A raised corner meets the seam on both sides. The pupils
+            # stay within the opening at the selected gaze.
+            sides = np.array([-1.,1.])
+            _,_,_,m,_,_ = landmarks(c,sides*c.mouth,-63+lift+sides*bias)
+            np.testing.assert_allclose(m,0,atol=.001)
+            _,upper,lower = lids(c,dx*sides-.55)
+            self.assertTrue(((lower<.78+dy)&(.78+dy<upper)).all())
+            self.assertLessEqual(gap,4)
 
     def test_distinct_surfaces(self):
         shapes = set()
