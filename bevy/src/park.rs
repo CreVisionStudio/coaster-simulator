@@ -230,6 +230,47 @@ impl RawMesh {
         self.lo = self.lo.min(other.lo);
         self.hi = self.hi.max(other.hi);
     }
+    // Greedy merging and degenerate removal leave unreferenced vertices.
+    // Preserve triangle order and every attribute of each referenced vertex.
+    fn compact(&mut self) {
+        if self.indices.is_empty() {
+            return;
+        }
+        let mut remap = vec![u32::MAX; self.positions.len()];
+        for &index in &self.indices {
+            remap[index as usize] = 0;
+        }
+        let mut dst = 0;
+        for (src, index) in remap.iter_mut().enumerate() {
+            if *index == u32::MAX {
+                continue;
+            }
+            *index = dst as u32;
+            if src != dst {
+                self.positions[dst] = self.positions[src];
+                self.normals[dst] = self.normals[src];
+                self.uvs[dst] = self.uvs[src];
+                self.colors[dst] = self.colors[src];
+                if let Some(t) = &mut self.tangents {
+                    t[dst] = t[src];
+                }
+            }
+            dst += 1;
+        }
+        if dst == self.positions.len() {
+            return;
+        }
+        self.positions.truncate(dst);
+        self.normals.truncate(dst);
+        self.uvs.truncate(dst);
+        self.colors.truncate(dst);
+        if let Some(t) = &mut self.tangents {
+            t.truncate(dst);
+        }
+        for index in &mut self.indices {
+            *index = remap[*index as usize];
+        }
+    }
     pub(crate) fn into_mesh(mut self) -> Mesh {
         self.indices = greedy_planar(
             &self.positions,
@@ -238,7 +279,10 @@ impl RawMesh {
             &self.colors,
             std::mem::take(&mut self.indices),
         );
+        let before = self.positions.len();
+        self.compact();
         if std::env::var_os("COASTER_TRI_LOG").is_some() {
+            println!("VERTICES {before} {}", self.positions.len());
             println!("MESH triangles={}", self.indices.len() / 3);
         }
         let verts = self.positions.len();
@@ -1060,6 +1104,37 @@ fn switching_presets_reuses_chunks_and_restores_track_after_editing() {
                 assert_eq!(active, previous);
             }
             assert_eq!(world.resource::<Track>().length, Track::load(level).length);
+        }
+    }
+}
+
+#[test]
+fn compaction_preserves_indexed_attributes() {
+    for mapped in [false, true] {
+        let a = (0..6).map(|i| [i as f32; 3]).collect::<Vec<_>>();
+        let b = (0..6).map(|i| [i as f32; 4]).collect::<Vec<_>>();
+        let mut raw = RawMesh {
+            positions: a.clone(),
+            normals: a.clone(),
+            colors: b.clone(),
+            tangents: mapped.then(|| b.clone()),
+            uvs: (0..6).map(|i| [i as f32; 2]).collect(),
+            indices: vec![4, 1, 3, 3, 1, 4],
+            lo: Vec3::ZERO,
+            hi: Vec3::splat(5.),
+        };
+        raw.compact();
+        assert_eq!(raw.indices, [2, 0, 1, 1, 0, 2]);
+        assert_eq!(raw.positions.len(), 3);
+        for (dst, src) in [1, 3, 4].into_iter().enumerate() {
+            assert_eq!(raw.positions[dst], a[src]);
+            assert_eq!(raw.normals[dst], a[src]);
+            assert_eq!(raw.uvs[dst], [src as f32; 2]);
+            assert_eq!(raw.colors[dst], b[src]);
+            assert_eq!(
+                raw.tangents.as_ref().map(|t| t[dst]),
+                mapped.then_some(b[src])
+            );
         }
     }
 }

@@ -115,13 +115,11 @@ fn main() {
         .add_plugins(
             DefaultPlugins
                 .set(pools)
-                .set(bevy::pbr::PbrPlugin {
-                    use_gpu_instance_buffer_builder: !compatibility,
-                    ..default()
-                })
+                .add_before::<bevy::pbr::PbrPlugin>(render::AdapterPolicy(compatibility))
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "遺跡探検トロッコ".into(),
+                        visible: !(cfg!(windows) || compatibility),
                         resolution: WindowResolution::new(1280, 720),
                         present_mode: if compatibility {
                             PresentMode::AutoVsync
@@ -139,8 +137,8 @@ fn main() {
         );
     #[cfg(target_os = "windows")]
     eprintln!("Startup: plugins registered, preparing renderer");
-    if compatibility {
-        render::cpu_instances(&mut app);
+    if cfg!(windows) || compatibility {
+        render::reveal_after_render(&mut app);
     }
     render::prepare_pipelines(&mut app);
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PORTRAITS").is_some() {

@@ -517,3 +517,85 @@ pub fn cpu_instances(app: &mut App) {
             .after(init_gpu_resource::<GpuPreprocessingSupport>),
         );
 }
+
+// RenderPlugin has selected the actual adapter by finish(). MeshRenderPlugin
+// reads preprocessing support in its own finish(), so run before PbrPlugin.
+pub struct AdapterPolicy(pub bool);
+
+fn intel_uhd(vendor: u32, name: &str) -> bool {
+    vendor == 0x8086 && name.to_ascii_uppercase().contains("UHD")
+}
+
+impl Plugin for AdapterPolicy {
+    fn build(&self, _: &mut App) {}
+
+    fn finish(&self, app: &mut App) {
+        let adapter = app
+            .world()
+            .resource::<bevy::render::renderer::RenderAdapterInfo>();
+        if self.0 || (cfg!(windows) && intel_uhd(adapter.vendor, &adapter.name)) {
+            eprintln!(
+                "Startup: CPU mesh preparation and VSync on {}",
+                adapter.name
+            );
+            cpu_instances(app);
+            app.add_systems(
+                PreStartup,
+                |mut window: Single<&mut Window, With<PrimaryWindow>>| {
+                    window.present_mode = bevy::window::PresentMode::AutoVsync;
+                },
+            );
+        }
+    }
+}
+
+// Keep Windows from displaying the unpainted swapchain during startup.
+// A pending optional shader must not leave the application hidden forever.
+pub fn reveal_after_render(app: &mut App) {
+    use bevy::render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    let ready = Arc::new(AtomicBool::new(false));
+    let signal = ready.clone();
+    app.sub_app_mut(RenderApp).add_systems(
+        Render,
+        (move |cache: Res<PipelineCache>, mut frames: Local<u32>| {
+            if signal.load(Ordering::Relaxed) {
+                return;
+            }
+            *frames += 1;
+            if *frames >= 2 && cache.waiting_pipelines().next().is_none() {
+                signal.store(true, Ordering::Release);
+            }
+        })
+        .after(RenderSystems::Render),
+    );
+    app.add_systems(
+        Update,
+        move |mut window: Single<&mut Window, With<PrimaryWindow>>,
+              mut shown: Local<bool>,
+              mut start: Local<Option<std::time::Instant>>| {
+            if !*shown
+                && (ready.load(Ordering::Acquire)
+                    || start
+                        .get_or_insert_with(std::time::Instant::now)
+                        .elapsed()
+                        .as_secs()
+                        >= 10)
+            {
+                window.visible = true;
+                *shown = true;
+            }
+        },
+    );
+}
+
+#[test]
+fn uhd_policy_excludes_other_adapters() {
+    assert!(intel_uhd(32902, "Intel(R) UHD Graphics"));
+    assert!(intel_uhd(0x8086, "Intel UHD Graphics 620"));
+    assert!(!intel_uhd(0x8086, "Intel Arc A750"));
+    assert!(!intel_uhd(0x10de, "UHD"));
+}
