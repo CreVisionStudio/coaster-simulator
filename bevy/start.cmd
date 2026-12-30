@@ -9,9 +9,11 @@ if /i "%~n0"=="start-compat" (
     set "WGPU_BACKEND=dx12"
     set "COASTER_COMPAT=1"
     set "COASTER_PROFILE=1"
+    set "COASTER_DIAGNOSTICS=1"
     if not defined COASTER_QUALITY set "COASTER_QUALITY=balanced"
 )
 if not defined RUST_BACKTRACE set "RUST_BACKTRACE=1"
+set "COASTER_LOGGED=1"
 set "log=%TEMP%\MochiCoaster-%RANDOM%-%RANDOM%.log"
 echo Loading Mochi Coaster Operator. The first launch may take some time.
 echo Log: "%log%"

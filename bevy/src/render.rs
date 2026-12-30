@@ -522,7 +522,7 @@ pub fn cpu_instances(app: &mut App) {
 // reads preprocessing support in its own finish(), so run before PbrPlugin.
 pub struct AdapterPolicy(pub bool);
 
-fn intel_uhd(vendor: u32, name: &str) -> bool {
+pub(crate) fn intel_uhd(vendor: u32, name: &str) -> bool {
     vendor == 0x8086 && name.to_ascii_uppercase().contains("UHD")
 }
 
@@ -585,6 +585,7 @@ pub fn reveal_after_render(app: &mut App) {
                         .as_secs()
                         >= 10)
             {
+                eprintln!("Startup: showing window {}x{} ready={}", window.physical_width(), window.physical_height(), ready.load(Ordering::Acquire));
                 window.visible = true;
                 *shown = true;
             }

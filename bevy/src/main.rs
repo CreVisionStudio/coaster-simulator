@@ -1,3 +1,4 @@
+mod diagnostics;
 mod people;
 #[macro_use]
 mod locale;
@@ -86,6 +87,7 @@ fn windows_backend_policy() {
 
 #[bevy_main]
 fn main() {
+    diagnostics::start();
     #[cfg(target_os = "android")]
     extract_android_assets();
     #[cfg(target_os = "windows")]
@@ -165,6 +167,7 @@ fn main() {
         render::reveal_after_render(&mut app);
     }
     render::prepare_pipelines(&mut app);
+    diagnostics::install(&mut app);
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PORTRAITS").is_some() {
         app.add_systems(Startup, (photo::setup_flash, people::portraits))
             .add_systems(Last, verify)
