@@ -329,23 +329,17 @@ impl Ride {
         }
     }
 }
-pub fn drive(
-    second: Res<crate::second::Second>,
+pub fn controls(
     day: Res<crate::day::Day>,
     t: Res<Track>,
     mut ride: ResMut<Ride>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    time: Res<Time>,
-    mut walker: ResMut<Walker>,
-    mut cam: Single<&mut Transform, With<Camera3d>>,
+    walker: Res<Walker>,
 ) {
     if day.office.sound.open {
         return;
     }
-    ride.motor = day.office.levels[0] > 0;
-    ride.maintenance = day.office.power(6);
-    ride.speed_level = day.office.levels[4];
     let action = if mouse.just_pressed(MouseButton::Left) {
         t.button(&walker)
     } else {
@@ -364,18 +358,20 @@ pub fn drive(
     if keys.just_pressed(KeyCode::Space) {
         ride.mash = 0.;
     }
-    let was = ride.pedal;
-    let dt = time.delta_secs();
-    let steps = (dt * 120.).ceil().max(1.) as u32;
-    for _ in 0..steps {
-        let before = ride.distance;
-        ride.tick(&t, dt / steps as f32);
-        if day.office.second && ride.state == State::Running && ride.distance > before {
-            let space = (second.distance - before).rem_euclid(t.length);
-            ride.speed = crate::second::limit(ride.speed, space, day.office.extra);
-            ride.distance = before + ride.speed * dt / steps as f32;
-        }
+}
+
+pub fn camera(
+    day: Res<crate::day::Day>,
+    t: Res<Track>,
+    ride: Res<Ride>,
+    mut previous: Local<bool>,
+    mut walker: ResMut<Walker>,
+    mut cam: Single<&mut Transform, With<Camera3d>>,
+) {
+    if day.office.sound.open {
+        return;
     }
+    let was = std::mem::replace(&mut *previous, ride.pedal);
     if was && !ride.pedal {
         walker.pos = Vec3::new(8.6, 3.2, 4.3);
         walker.yaw = 0.;

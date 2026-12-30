@@ -670,7 +670,6 @@ pub fn operate(
     w: Res<Walker>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
-    time: Res<Time>,
 ) {
     if day.editor.is_some() || day.office.page >= 10 || day.office.sound.open {
         return;
@@ -712,7 +711,6 @@ pub fn operate(
     if buttons.just_pressed(MouseButton::Left) && day.selected.is_none() {
         day.panel(t.button(&w), &mut r);
     }
-    day.tick(time.delta_secs(), &mut r);
 }
 
 #[cfg(test)]

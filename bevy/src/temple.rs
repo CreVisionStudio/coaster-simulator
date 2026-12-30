@@ -130,7 +130,7 @@ use crate::{
     ride::{State, approach},
 };
 impl Temple {
-    fn step(&mut self, d: &mut Day, dt: f32) {
+    pub(crate) fn step(&mut self, d: &mut Day, dt: f32) {
         let Some(track) = self.track.as_ref() else {
             return;
         };
@@ -227,14 +227,6 @@ impl Temple {
         d.income += earned;
         d.riders += a.riders - before.1;
         d.satisfied += a.satisfied - before.2;
-    }
-}
-pub fn operate(mut d: ResMut<Day>, mut site: ResMut<Temple>, time: Res<Time>) {
-    if d.office.temple.is_some() {
-        let n = (time.delta_secs() * 120.).ceil().max(1.) as usize;
-        for _ in 0..n {
-            site.step(&mut d, time.delta_secs() / n as f32)
-        }
     }
 }
 #[test]

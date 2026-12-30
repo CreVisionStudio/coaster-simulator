@@ -7,6 +7,7 @@ mod day;
 mod decor;
 mod editor;
 mod elements;
+mod game;
 mod guide;
 mod hud;
 mod land;
@@ -183,52 +184,9 @@ fn main() {
         .run();
         return;
     }
-    app.add_systems(
-        Startup,
-        (
-            photo::setup_flash,
-            sound::restore,
-            park::setup,
-            scene,
-            hud::setup,
-            check_view,
-        ),
-    )
-    .add_systems(
-        Update,
-        (
-            (touch::input, hud::click).chain(),
-            walk::walk,
-            ride::drive,
-            editor::update,
-            (land::update, decor::render).chain(),
-            park::change_track,
-            temple::rebuild,
-            temple::operate,
-            temple::animate,
-            day::operate,
-            second::update,
-            ride::duplicate,
-            (photo::update, sound::update, sound::persist).chain(),
-            (light::update, render::update).chain(),
-            ride::animate,
-            people::update.run_if(|| std::env::var_os("COASTER_NO_PEOPLE").is_none()),
-            // Display aggregation cap: text shaping at 10Hz is
-            // plenty for status readouts and saves CPU every frame.
-            hud::status.run_if(bevy::time::common_conditions::on_timer(
-                std::time::Duration::from_millis(100),
-            )),
-            (hud::info, guide::update).chain().run_if(
-                bevy::time::common_conditions::on_timer(std::time::Duration::from_millis(100)),
-            ),
-            (hud::menu, touch::draw, locale::title).chain().run_if(|| std::env::var_os("COASTER_NO_HUD").is_none()),
-            office::save,
-        )
-            .chain(),
-    )
-    .add_systems(Update, hud::fps)
-    .add_systems(Last, verify)
-    .run();
+    app.add_plugins(game::GamePlugin)
+        .add_systems(Last, verify)
+        .run();
 }
 fn scene(
     mut commands: Commands,

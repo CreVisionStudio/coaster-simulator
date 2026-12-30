@@ -70,7 +70,7 @@ impl Second {
             self.distance = (x + self.speed * dt).rem_euclid(t.length);
         }
     }
-    fn step(&mut self, t: &Track, r: &mut Ride, d: &mut Day, dt: f32) {
+    pub(crate) fn step(&mut self, t: &Track, r: &mut Ride, d: &mut Day, dt: f32) {
         let key = Some((d.number, t.level, d.office.extra));
         if self.setup != key {
             *self = Self {
@@ -178,22 +178,6 @@ impl Second {
         }
     }
 }
-pub fn update(
-    mut train: ResMut<Second>,
-    t: Res<Track>,
-    mut d: ResMut<Day>,
-    mut r: ResMut<Ride>,
-    time: Res<Time>,
-) {
-    if d.office.second {
-        let dt = time.delta_secs();
-        let steps = (dt * 120.).ceil().max(1.) as usize;
-        for _ in 0..steps {
-            train.step(&t, &mut r, &mut d, dt / steps as f32)
-        }
-    }
-}
-
 #[test]
 fn block_spacing_while_primary_is_stopped() {
     let t = Track::default();
