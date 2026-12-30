@@ -25,6 +25,31 @@ def mip_chain(out, image, card=False):
         image = image.resize(tuple(max(1, n//2) for n in image.size), Image.Resampling.LANCZOS)
 
 
+# Use the original photographic scans for close surfaces. The embedded
+# Godot texture is limited to 512 px and is also our fallback for exports
+# without source images. UVs and detail maps stay registered to the scans.
+def texture_limit(name):
+    if name.startswith('res://assets/ground/cobble_'):
+        return 2048
+    if name.startswith(('res://assets/wood/', 'res://assets/foliage/',
+                        'res://assets/bark/', 'res://assets/roof/')):
+        return 1024
+    return 512
+
+
+def surface_color(folder, name, embedded):
+    limit = texture_limit(name)
+    if limit == 512 or '_paint' not in name:
+        return embedded
+    source = (folder / name[6:].replace('_paint', '_color')).resolve()
+    if not source.is_relative_to((folder / 'assets').resolve()) or not source.is_file():
+        return embedded
+    with Image.open(source) as raw:
+        image = raw.convert('RGBA')
+        image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+    return image
+
+
 def companions(folder, name):
     # Limit lookups to the source material's sibling files in the export.
     if not name.startswith('res://assets/') or not ("_color" in name or "_paint" in name):
@@ -40,7 +65,8 @@ def companions(folder, name):
         if not file.is_file():
             return None
         with Image.open(file) as src:
-            src.thumbnail((512, 512))
+            limit = min(texture_limit(name), 1024)
+            src.thumbnail((limit, limit), Image.Resampling.LANCZOS)
             return src.convert('RGBA')
 
     normal = sibling('normal')

@@ -5,7 +5,27 @@ from struct import pack, unpack
 import sys
 import numpy as np
 from PIL import Image
-from surfaces import palm_frond, curve_normals, companions, detail, mip_chain, tangents
+from surfaces import surface_color, palm_frond, curve_normals, companions, detail, mip_chain, tangents
+
+
+def indexed_faces(meshes, remap):
+    """Only collapse repeated index triples, never coincident UV islands."""
+    base = 0
+    faces = []
+    for mesh in meshes:
+        faces.append(remap[mesh[4]+np.uint32(base)])
+        base += len(mesh[0])//12
+    ids = np.concatenate(faces)
+    a, b, c = ids.T
+    ids = ids[(a != b) & (b != c) & (c != a)]
+    if not len(ids):
+        return ids
+    # Rotate to the smallest corner without reversing winding. Preserve
+    # the original draw order and provoking vertex for surviving faces.
+    columns = (ids.argmin(axis=1)[:, None] + np.arange(3)) % 3
+    key = np.ascontiguousarray(np.take_along_axis(ids, columns, axis=1))
+    _, first = np.unique(key.view('V12'), return_index=True)
+    return ids[np.sort(first)]
 
 
 def bake(folder, suffix):
@@ -25,6 +45,7 @@ def bake(folder, suffix):
                 path = src.read(length).decode()
                 w,h = unpack('<II',src.read(8))
                 img = Image.frombytes('RGBA',(w,h),src.read(w*h*4))
+                img = surface_color(folder, path, img)
                 dest.write(pack('<I',1))
                 card = path.startswith('res://assets/foliage/') and 'card_paint' in path
                 if path.startswith('res://assets/foliage/hedge_paint'):
@@ -64,7 +85,6 @@ def bake(folder, suffix):
                 tex = palms[tex]
                 surface = (surface & ~4096) | 2049
             n = sum(len(m[0])//12 for m in meshes)
-            k = sum(m[4].size for m in meshes)
             # Weld only byte-identical vertices, preserving UV seams, hard edges
             # and triangle order. Retain first-use order for vertex fetch locality.
             streams = [np.frombuffer(b''.join(m[i] for m in meshes), 'u1').reshape(n, size)
@@ -79,23 +99,18 @@ def bake(folder, suffix):
             keep = first[order]
             remap = order.argsort()[inverse.ravel()].astype('<u4')
             assert np.array_equal(vertices[keep][remap], vertices)
-            dest.write(pack('<6I',2,part,tex,surface,len(keep),k))
+            triangles = indexed_faces(meshes, remap)
+            if not triangles.size:
+                continue
+            dest.write(pack('<6I',2,part,tex,surface,len(keep),triangles.size))
             for stream in streams:
                 dest.write(stream[keep].tobytes())
             if mapped[tex]:
                 positions = streams[0][keep].view('<f4')
                 normals = streams[1][keep].view('i1').astype('f4')
                 uv = streams[2][keep].view('<f4')
-                offset = 0
-                triangles = []
-                for mesh in meshes:
-                    triangles.append(remap[mesh[4]+offset])
-                    offset += len(mesh[0])//12
-                dest.write(tangents(positions,uv,normals,np.concatenate(triangles)))
-            base = 0
-            for mesh in meshes:
-                dest.write(remap[mesh[4]+np.uint32(base)].tobytes())
-                base += len(mesh[0])//12
+                dest.write(tangents(positions,uv,normals,triangles))
+            dest.write(triangles.tobytes())
         dest.write(bytes(4))
     print(len(groups), 'mesh batches,',sum(mapped),'normal maps,',softened,'smoothed vertices,',len(cards),'leaf atlases')
 

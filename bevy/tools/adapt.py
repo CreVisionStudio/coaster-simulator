@@ -36,6 +36,44 @@ func surface_key(mat, masked: bool) -> int:
 source = source.replace('var meters = mat.get_shader_parameter', '''var shift = mat.get_shader_parameter("uv_offset")
 		if shift is Vector2: offset = shift
 		var meters = mat.get_shader_parameter''')
+# Reproduce the source shaders' UV conventions before generating tangents.
+# Ground uses a rectangular world tile. Wood boxes already have local
+# metre coordinates, per-piece offsets and darker end-grain vertices.
+source = source.replace('var tile := 0.0', '''var tile := 0.0
+	var aspect := 0.0
+	var timber := false
+	var axial := false
+	var marking := false''')
+source = source.replace('if meters is float: tile = meters', '''if meters is float: tile = meters
+		# LINE_SHADER and ROOF_SHADER use a separate paint tint and an
+		# implicit 2.2 m roof tile, respectively.
+		var paint = mat.get_shader_parameter("paint_color")
+		if paint is Color and mat.get_shader_parameter("paint_tex") is Texture2D:
+			marking = true
+			tint *= paint.srgb_to_linear()
+			offset = Vector2.ONE * scalar(mat, "seed_v", 0.0)
+		if mat.get_shader_parameter("course_axis") is float and tile <= 0.0:
+			tile = 2.2
+		var ratio = mat.get_shader_parameter("tile_aspect")
+		if ratio is float: aspect = ratio
+		timber = mat.has_meta("wood_grain") and tile > 0.0 and albedo is Texture2D
+		if timber:
+			vc = a[Mesh.ARRAY_COLOR] != null
+			axial = scalar(mat, "uv_mode", 0.0) > 0.5''')
+source = source.replace('if tile > 0.0:', '''if marking:
+				uv[j] = Vector2(pos[j].x, pos[j].z) / 1.6
+			elif timber:
+				uv[j] = Vector2(uv[j].y * 3.0, uv[j].x * 0.55) if axial else uv[j] / tile
+			elif aspect > 0.0 and tile > 0.0:
+				uv[j] = Vector2(pos[j].x / (tile * aspect), pos[j].z / tile)
+			elif tile > 0.0:''')
+# A reflection reverses the orientation before pack.py's engine conversion.
+source = source.replace('if idx.size() % 3 != 0: return', '''if idx.size() % 3 != 0: return
+	if xf.basis.determinant() < 0.0:
+		for j in range(0, idx.size(), 3):
+			var first := idx[j]
+			idx[j] = idx[j + 2]
+			idx[j + 2] = first''')
 Path(sys.argv[1], 'capture.gd').write_text(source)
 
 # Rebuild the lintel around the actual descending track (z near -19).

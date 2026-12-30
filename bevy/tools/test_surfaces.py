@@ -52,5 +52,38 @@ class SurfaceTest(unittest.TestCase):
             self.assertEqual(buf.tell(), 4 + flags.bit_count() * (12 + (8+2+1)*4))
 
 
+class MaterialDetailTest(unittest.TestCase):
+    def test_packed_faces_keep_winding_and_seams(self):
+        from pack import indexed_faces
+        faces = np.array([[0,1,2], [1,2,0], [0,2,1], [1,1,1], [3,1,2]], dtype='<u4')
+        meshes = [(bytes(48), None, None, None, faces)]
+        np.testing.assert_array_equal(indexed_faces(meshes, np.arange(4,dtype='<u4')),
+                                      faces[[0,2,4]])
+
+    def test_station_scans_and_foliage(self):
+        from pathlib import Path
+        from surfaces import surface_color, companions
+        fallback = Image.new("RGBA", (4, 4))
+        for name, size in [
+            ("ground/cobble_paint.jpg", (1024, 2048)),
+            ("wood/deck_paint.jpg", (1024, 1024)),
+            ("foliage/leafcard_paint.png", (1024, 1024)),
+        ]:
+            path = "res://assets/" + name
+            color = surface_color(Path(".."), path, fallback)
+            self.assertEqual(color.size, size)
+            if "card" in name:
+                self.assertEqual(color.getchannel("A").getextrema(), (0, 255))
+            normal, _ = companions(Path(".."), path)
+            self.assertEqual(max(normal.size), 1024)
+            self.assertEqual(normal.width * color.height, color.width * normal.height)
+
+    def test_missing_scan_preserves_embedded_image(self):
+        from pathlib import Path
+        from surfaces import surface_color
+        original = Image.new("RGBA", (16, 8))
+        self.assertIs(surface_color(Path(".."), "res://assets/wood/missing_paint.jpg", original), original)
+
+
 if __name__ == '__main__':
     unittest.main()
