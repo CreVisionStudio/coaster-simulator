@@ -67,7 +67,7 @@ pub fn pair(
     theme: usize,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-) -> impl Bundle {
+) -> (Mesh3d, MeshMaterial3d<StandardMaterial>) {
     (
         Mesh3d(meshes.add(sweep(track, theme))),
         MeshMaterial3d(materials.add(StandardMaterial {
