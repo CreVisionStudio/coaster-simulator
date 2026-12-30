@@ -16,9 +16,9 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-const DEGRADE_FRAMES: u32 = 90;
-const RECOVER_FRAMES: u32 = 600;
-const COOLDOWN_FRAMES: u32 = 240;
+const DEGRADE_SECS: f32 = 0.8;
+const RECOVER_SECS: f32 = 8.;
+const COOLDOWN_SECS: f32 = 2.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tier {
@@ -39,7 +39,8 @@ impl Tier {
     fn shadow_size(self) -> usize {
         match self {
             Tier::High => 2048,
-            Tier::Balanced | Tier::Eco => 1024,
+            Tier::Balanced => 1024,
+            Tier::Eco => 512,
             Tier::Low => 512,
         }
     }
@@ -56,18 +57,23 @@ impl Tier {
     /// so UI layout is unchanged). Fill rate is the bottleneck on
     /// handheld GPUs, so this is the biggest lever at low tiers.
     pub fn scale(self) -> f32 {
+        if let Ok(v) = std::env::var("COASTER_SCALE")
+            && let Ok(v) = v.parse::<f32>()
+        {
+            return v.clamp(0.05, 1.);
+        }
         match self {
             Tier::High => 1.,
-            Tier::Balanced => 0.85,
-            Tier::Eco => 0.65,
-            Tier::Low => 0.38,
+            Tier::Balanced => 0.75,
+            Tier::Eco => 0.5,
+            Tier::Low => 0.28,
         }
     }
     fn cascades(self) -> CascadeShadowConfig {
         let (num_cascades, maximum_distance, first_cascade_far_bound) = match self {
             Tier::High => (4, 150., 10.),
-            Tier::Balanced => (3, 120., 10.),
-            Tier::Eco => (2, 80., 12.),
+            Tier::Balanced => (2, 90., 10.),
+            Tier::Eco => (1, 60., 60.),
             // One short cascade at Low: shadow rendering re-draws the
             // whole park, so cascade count/distance is the expensive
             // part on weak GPUs; 512px over 55m still reads as shadows.
@@ -148,9 +154,9 @@ pub struct Quality {
     tier: Tier,
     auto: bool,
     ema: f32,
-    over: u32,
-    under: u32,
-    cooldown: u32,
+    over: f32,
+    under: f32,
+    cooldown: f32,
     applied: Option<Tier>,
 }
 impl Default for Quality {
@@ -160,16 +166,16 @@ impl Default for Quality {
             Ok("balanced") => (Tier::Balanced, false),
             Ok("eco") => (Tier::Eco, false),
             Ok("low") => (Tier::Low, false),
-            _ if cfg!(target_os = "android") => (Tier::Balanced, true),
+            _ if cfg!(target_os = "android") => (Tier::Eco, true),
             _ => (Tier::High, true),
         };
         Self {
             tier,
             auto,
             ema: 1. / 30.,
-            over: 0,
-            under: 0,
-            cooldown: 0,
+            over: 0.,
+            under: 0.,
+            cooldown: 0.,
             applied: None,
         }
     }
@@ -180,27 +186,31 @@ impl Quality {
     }
     /// Feed one frame time; returns true when the tier changed.
     fn tick(&mut self, dt: f32) -> bool {
-        if !self.auto || dt <= 0. || dt > 0.25 {
+        if !self.auto || dt <= 0. {
             return false;
         }
-        self.ema += (dt - self.ema) * 0.05;
-        if self.cooldown > 0 {
-            self.cooldown -= 1;
+        // Clamp instead of ignoring long frames: at <=4fps every
+        // frame is >0.25s, and ignoring them meant the tier never
+        // degraded on exactly the devices that need it most.
+        let dt = dt.min(0.5);
+        self.ema += (dt - self.ema) * 0.2;
+        if self.cooldown > 0. {
+            self.cooldown -= dt;
             return false;
         }
         if self.ema > self.tier.degrade_above() {
-            self.over += 1;
-            self.under = 0;
+            self.over += dt;
+            self.under = 0.;
         } else if self.ema < self.tier.recover_below() {
-            self.under += 1;
-            self.over = 0;
+            self.under += dt;
+            self.over = 0.;
         } else {
-            self.over = 0;
-            self.under = 0;
+            self.over = 0.;
+            self.under = 0.;
         }
-        let next = if self.over >= DEGRADE_FRAMES && self.tier != Tier::Low {
+        let next = if self.over >= DEGRADE_SECS && self.tier != Tier::Low {
             Some(self.tier.worse())
-        } else if self.under >= RECOVER_FRAMES && self.tier != Tier::High {
+        } else if self.under >= RECOVER_SECS && self.tier != Tier::High {
             Some(self.tier.better())
         } else {
             None
@@ -208,9 +218,9 @@ impl Quality {
         match next {
             Some(tier) => {
                 self.tier = tier;
-                self.over = 0;
-                self.under = 0;
-                self.cooldown = COOLDOWN_FRAMES;
+                self.over = 0.;
+                self.under = 0.;
+                self.cooldown = COOLDOWN_SECS;
                 true
             }
             None => false,
@@ -302,7 +312,7 @@ pub fn update(
         // Shadow pass re-draws the park; at Low it costs more than
         // the shadows are worth on a handheld GPU.
         sun_light.shadow_maps_enabled = quality.tier != Tier::Low;
-        let flat = matches!(quality.tier, Tier::Eco | Tier::Low);
+        let flat = quality.tier != Tier::High;
         for (variant, mut material) in &mut variants {
             material.0 = if flat {
                 variant.1.clone()
@@ -342,7 +352,7 @@ mod tests {
         }
         assert_eq!(q.tier, Tier::Low);
         // Sustained headroom eventually recovers one tier at a time.
-        for _ in 0..4000 {
+        for _ in 0..12000 {
             q.tick(1. / 240.);
         }
         assert_eq!(q.tier, Tier::High);
@@ -355,6 +365,16 @@ mod tests {
             q.tick(1. / 18.);
         }
         assert_eq!(q.tier, Tier::Eco);
+    }
+    #[test]
+    fn very_slow_frames_still_degrade() {
+        // 3fps frames are >0.25s; they must still count, or a
+        // struggling device never leaves its starting tier.
+        let mut q = auto(Tier::Eco);
+        for _ in 0..60 {
+            q.tick(1. / 3.);
+        }
+        assert_eq!(q.tier, Tier::Low);
     }
     #[test]
     fn pinned_tier_never_changes() {

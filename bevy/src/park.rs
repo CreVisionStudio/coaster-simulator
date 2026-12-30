@@ -56,7 +56,7 @@ impl<'a> Reader<'a> {
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
             address_mode_u: ImageAddressMode::Repeat,
             address_mode_v: ImageAddressMode::Repeat,
-            anisotropy_clamp: 2,
+            anisotropy_clamp: 1,
             ..ImageSamplerDescriptor::linear()
         });
         image
@@ -241,15 +241,22 @@ impl RawMesh {
         if std::env::var_os("COASTER_TRI_LOG").is_some() {
             println!("MESH triangles={}", self.indices.len() / 3);
         }
-        let mut mesh = Mesh::new(
+        let verts = self.positions.len();
+        let mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
-        .with_inserted_indices(Indices::U32(self.indices));
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
+        let mut mesh = if verts < 65536 {
+            mesh.with_inserted_indices(Indices::U16(
+                self.indices.iter().map(|&i| i as u16).collect(),
+            ))
+        } else {
+            mesh.with_inserted_indices(Indices::U32(self.indices))
+        };
         if let Some(t) = self.tangents {
             mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
         }
@@ -693,6 +700,9 @@ pub fn change_track(
     }
     *current = Some((level, theme, design.cloned()));
 }
+fn chunk_m() -> f32 {
+    std::env::var("COASTER_CHUNK").ok().and_then(|v| v.parse().ok()).unwrap_or(48.)
+}
 pub enum Layer {
     Decor,
     Park,
@@ -798,6 +808,7 @@ fn load_geometry(
                         // and skipping PBR lighting is the single biggest
                         // fragment saving at Eco/Low.
                         m.unlit = true;
+                        m.fog_enabled = false;
                         materials.add(m)
                     })
                     .clone();
@@ -809,7 +820,7 @@ fn load_geometry(
                     std::env::var("COASTER_CELL")
                         .ok()
                         .and_then(|v| v.parse().ok())
-                        .unwrap_or(0.15)
+                        .unwrap_or(0.30)
                 };
                 if matches!(layer, Layer::Decor) {
                     let raw = src.mesh(mapped, cell);
@@ -832,8 +843,8 @@ fn load_geometry(
                     let key = (
                         id,
                         surface,
-                        (c.x / 32.).floor() as i32,
-                        (c.z / 32.).floor() as i32,
+                        (c.x / chunk_m()).floor() as i32,
+                        (c.z / chunk_m()).floor() as i32,
                     );
                     // Far LOD: same chunk clustered at 35cm cells,
                     // swapped in beyond 40m by VisibilityRange.
@@ -841,7 +852,7 @@ fn load_geometry(
                         std::env::var("COASTER_FAR_CELL")
                             .ok()
                             .and_then(|v| v.parse().ok())
-                            .unwrap_or(0.8),
+                            .unwrap_or(1.6),
                     );
                     match merged.entry(key) {
                         std::collections::hash_map::Entry::Occupied(mut e) => {
@@ -872,11 +883,11 @@ fn load_geometry(
                 // ~3.5M triangles across ~1300 meshes, so dropping far
                 // small meshes is the biggest cheap win on weak GPUs.
                 let end = if diag < 2. {
-                    45.
+                    30.
                 } else if diag < 6. {
-                    80.
+                    55.
                 } else if diag < 16. {
-                    130.
+                    90.
                 } else {
                     f32::INFINITY
                 };
@@ -930,7 +941,7 @@ fn load_geometry(
     for (mat, flat, pair) in ready {
         for ((lo, hi, mesh), (range, shadow)) in pair
             .into_iter()
-            .zip([(0. ..20., true), (20. ..190., false)])
+            .zip([(0. ..14., true), (14. ..150., false)])
         {
             let mut entity = commands.spawn((
                 Mesh3d(meshes.add(mesh)),
