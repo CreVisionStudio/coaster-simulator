@@ -1,4 +1,7 @@
-name: Build Mochi Coaster Operator (Godot 4.8)
+# Bevy版ビルド用workflow。
+# このファイルはリポジトリルートに置いてあるので、反映時は
+# .github/workflows/build.yml へ上書きコピーすること。
+name: Build Mochi Coaster Operator (Bevy)
 
 on:
   push:
@@ -17,13 +20,7 @@ on:
         options:
           - all
           - windows-x64
-          - windows-x86
-          - windows-arm64
           - linux-x64
-          - linux-x86
-          - linux-arm64
-          - linux-arm32
-          - web
           - android
       release_tag:
         description: "プレリリースのタグ（例: beta2）。空ならリリースを作らない通常ビルド"
@@ -39,68 +36,103 @@ concurrency:
   cancel-in-progress: ${{ github.ref_type != 'tag' && inputs.release_tag == '' && !contains(github.event.head_commit.message, '[rea:') }}
 
 env:
+  RUST_VERSION: "1.101.0"
   GODOT_VERSION: "4.8.0"
 
 jobs:
-  desktop-web:
-    if: ${{ !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip]')) && ((github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/beta') || contains(github.event.head_commit.message, '[rea:'))) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || inputs.target != 'android') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        target: ${{ fromJSON(((github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/beta') || contains(github.event.head_commit.message, '[rea:'))) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || inputs.target == 'all' || inputs.target == '') && '["windows-x64","linux-x64","web","windows-x86","windows-arm64","linux-x86","linux-arm64","linux-arm32"]' || format('["{0}"]', inputs.target)) }}
-    name: Export ${{ matrix.target }}
+  # bevy/data/ はGit管理外。prepare.sh がGodot版素材から生成する。
+  # Godotはデータ生成にだけ使い、成果物には含めない。
+  assets:
+    if: ${{ !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip]')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy pillow
       - uses: chickensoft-games/setup-godot@v2
         with:
           version: ${{ env.GODOT_VERSION }}
           use-dotnet: false
           cache: true
-          include-templates: true
-      - name: Restore imported assets
-        uses: actions/cache@v4
+          include-templates: false
+      - run: ./prepare.sh
+        working-directory: bevy
+      - uses: actions/upload-artifact@v4
         with:
-          path: .godot/imported
-          key: godot-import-${{ runner.os }}-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', '**/*.otf', '**/*.ttf', '**/*.png', '**/*.jpg', '**/*.jpeg', '**/*.webp', '**/*.svg', '**/*.glb', '**/*.gltf', '**/*.wav', '**/*.ogg', '**/*.mp3', 'project.godot') }}
-      - name: Export selected preset
-        env:
-          TARGET: ${{ matrix.target }}
+          name: bevy-data
+          path: bevy/data/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
+  desktop:
+    needs: assets
+    if: ${{ !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip]')) && (inputs.target == '' || inputs.target == 'all' || inputs.target == 'windows-x64' || inputs.target == 'linux-x64' || inputs.release_tag != '') }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2025
+            binary: target/release/coaster-operator.exe
+          - target: linux-x64
+            runner: ubuntu-24.04
+            binary: target/release/coaster-operator
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: bevy
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.target == 'linux-x64'
+        name: Install Linux build dependencies
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxkbcommon-dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bevy
+          key: ${{ matrix.target }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: bevy-data
+          path: bevy/data
+      - run: cargo build --locked --release --bin coaster-operator
+      - run: cargo test --locked --release --bin coaster-operator
+      # data/ 同梱の配布フォルダを作ってZIP化する（単体exeでは起動しない）
+      - name: Package
+        shell: bash
         run: |
           set -euo pipefail
-          case "$TARGET" in
-            windows-x64) PRESET="Windows Desktop (x86_64)"; FILE=MochiCoasterOperator.exe ;;
-            windows-x86) PRESET="Windows Desktop (x86_32)"; FILE=MochiCoasterOperator.exe ;;
-            windows-arm64) PRESET="Windows Desktop (arm64)"; FILE=MochiCoasterOperator.exe ;;
-            linux-x64) PRESET="Linux (x86_64)"; FILE=MochiCoasterOperator.x86_64 ;;
-            linux-x86) PRESET="Linux (x86_32)"; FILE=MochiCoasterOperator.x86_32 ;;
-            linux-arm64) PRESET="Linux (arm64)"; FILE=MochiCoasterOperator.arm64 ;;
-            linux-arm32) PRESET="Linux (arm32)"; FILE=MochiCoasterOperator.arm32 ;;
-            web) PRESET=Web; FILE=index.html ;;
-            *) echo "Unsupported target: $TARGET"; exit 1 ;;
-          esac
-          mkdir -p "$RUNNER_TEMP/export"
-          godot --headless --editor --import --quit
-          godot --headless --export-release "$PRESET" "$RUNNER_TEMP/export/$FILE"
-          test -s "$RUNNER_TEMP/export/$FILE"
-          if [ "$FILE" = index.html ]; then
-            test -s "$RUNNER_TEMP/export/index.wasm"
-            test -s "$RUNNER_TEMP/export/index.pck"
-          fi
+          python tools/package.py "${{ matrix.binary }}" MochiCoasterOperator
+          python -c "import shutil; shutil.make_archive('MochiCoasterOperator-${{ matrix.target }}', 'zip', '.', 'MochiCoasterOperator')"
+          ls -lh MochiCoasterOperator-*.zip
       - uses: actions/upload-artifact@v4
         with:
           name: mochi-coaster-${{ matrix.target }}
-          path: ${{ runner.temp }}/export/
+          path: bevy/MochiCoasterOperator-${{ matrix.target }}.zip
           if-no-files-found: error
           retention-days: 7
           compression-level: 1
 
   android:
-    if: ${{ !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip]')) && ((github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/beta') || contains(github.event.head_commit.message, '[rea:'))) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || inputs.target == '' || inputs.target == 'android' || inputs.target == 'all') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    needs: assets
+    if: ${{ !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip]')) && (inputs.target == '' || inputs.target == 'all' || inputs.target == 'android' || inputs.release_tag != '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -109,42 +141,92 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
-      - uses: chickensoft-games/setup-godot@v2
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          version: ${{ env.GODOT_VERSION }}
-          use-dotnet: false
-          cache: true
-          include-templates: true
-      - name: Restore imported assets
-        uses: actions/cache@v4
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
         with:
-          path: .godot/imported
-          key: godot-import-${{ runner.os }}-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', '**/*.otf', '**/*.ttf', '**/*.png', '**/*.jpg', '**/*.jpeg', '**/*.webp', '**/*.svg', '**/*.glb', '**/*.gltf', '**/*.wav', '**/*.ogg', '**/*.mp3', 'project.godot') }}
-      - name: Configure SDK
+          workspaces: bevy
+          key: android-arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: bevy-data
+          path: bevy/data
+      - name: Build native library (arm64)
+        working-directory: bevy
         run: |
-          mkdir -p ~/.config/godot
-          cat <<EOF > ~/.config/godot/editor_settings-4.editor_settings
-          [export/android]
-          java_sdk_path = "$JAVA_HOME"
-          android_sdk_path = "$ANDROID_HOME"
-          EOF
+          set -euo pipefail
+          NDK_BIN="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android26-clang"
+          export CXX_aarch64_linux_android="$NDK_BIN/aarch64-linux-android26-clang++"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          export RANLIB_aarch64_linux_android="$NDK_BIN/llvm-ranlib"
+          cargo build --locked --release --lib --target aarch64-linux-android
+          test -s target/aarch64-linux-android/release/libcoaster_operator.so
       - name: Decode Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
-      - name: Export Release APK
+      # NativeActivity + cdylib + assets/data の手組みAPK。
+      # 起動時にassets/dataを内部ストレージへ展開する（src/main.rs）。
+      - name: Package APK
         env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/release.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/export"
-          godot --headless --editor --import --quit
-          godot --headless --export-release "Android" "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
-          test -s "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          STAGE="$RUNNER_TEMP/apk-stage"
+          mkdir -p "$STAGE/assets" "$STAGE/lib/arm64-v8a" "$RUNNER_TEMP/export"
+          cp -r bevy/data "$STAGE/assets/data"
+          cp bevy/target/aarch64-linux-android/release/libcoaster_operator.so "$STAGE/lib/arm64-v8a/"
+          cat > "$STAGE/AndroidManifest.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.crevision.mochicoasteroperator.bevy"
+              android:versionCode="3"
+              android:versionName="0.3.0-bevy">
+              <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+              <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+              <application
+                  android:label="もちコースター Bevy"
+                  android:hasCode="false"
+                  android:extractNativeLibs="true">
+                  <activity
+                      android:name="android.app.NativeActivity"
+                      android:exported="true"
+                      android:screenOrientation="landscape"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <meta-data android:name="android.app.lib_name" android:value="coaster_operator" />
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          "$BUILD_TOOLS/aapt2" link \
+            -o "$STAGE/unsigned.apk" \
+            --manifest "$STAGE/AndroidManifest.xml" \
+            --min-sdk-version 26 --target-sdk-version 35 \
+            -I "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -A "$STAGE/assets"
+          (cd "$STAGE" && zip -q unsigned.apk lib/arm64-v8a/libcoaster_operator.so)
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$STAGE/unsigned.apk" "$STAGE/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.keystore \
+            --ks-key-alias "$KEYSTORE_USER" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEYSTORE_PASSWORD" \
+            --out "$RUNNER_TEMP/export/MochiCoasterOperator.apk" \
+            "$STAGE/aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
+          ls -lh "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: mochi-coaster-operator-android
@@ -156,7 +238,7 @@ jobs:
   release:
     name: Create Pre-release
     needs:
-      - desktop-web
+      - desktop
       - android
     if: ${{ !(github.event_name == 'push' && contains(github.event.head_commit.message, '[skip]')) && ((github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/beta') || contains(github.event.head_commit.message, '[rea:'))) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')) }}
     runs-on: ubuntu-latest
@@ -180,15 +262,9 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           find artifacts -type f | sort
-          cp "artifacts/mochi-coaster-windows-x64/MochiCoasterOperator.exe" "release-assets/MochiCoasterOperator-x86_64-windows-msvc.exe"
-          cp "artifacts/mochi-coaster-windows-x86/MochiCoasterOperator.exe" "release-assets/MochiCoasterOperator-x86_32-windows-msvc.exe"
-          cp "artifacts/mochi-coaster-windows-arm64/MochiCoasterOperator.exe" "release-assets/MochiCoasterOperator-aarch64-windows-msvc.exe"
-          cp "artifacts/mochi-coaster-linux-x64/MochiCoasterOperator.x86_64" "release-assets/MochiCoasterOperator-x86_64-linux-gnu"
-          cp "artifacts/mochi-coaster-linux-x86/MochiCoasterOperator.x86_32" "release-assets/MochiCoasterOperator-x86_32-linux-gnu"
-          cp "artifacts/mochi-coaster-linux-arm64/MochiCoasterOperator.arm64" "release-assets/MochiCoasterOperator-aarch64-linux-gnu"
-          cp "artifacts/mochi-coaster-linux-arm32/MochiCoasterOperator.arm32" "release-assets/MochiCoasterOperator-armv7a-linux-gnueabihf"
-          cp "artifacts/mochi-coaster-operator-android/MochiCoasterOperator.apk" "release-assets/MochiCoasterOperator-universal-linux-android.apk"
-          (cd artifacts/mochi-coaster-web && zip -q -r "$GITHUB_WORKSPACE/release-assets/MochiCoasterOperator-web.zip" .)
+          cp "artifacts/mochi-coaster-windows-x64/MochiCoasterOperator-windows-x64.zip" "release-assets/MochiCoasterOperator-x86_64-windows-msvc.zip"
+          cp "artifacts/mochi-coaster-linux-x64/MochiCoasterOperator-linux-x64.zip" "release-assets/MochiCoasterOperator-x86_64-linux-gnu.zip"
+          cp "artifacts/mochi-coaster-operator-android/MochiCoasterOperator.apk" "release-assets/MochiCoasterOperator-aarch64-linux-android.apk"
           ls -lh release-assets
 
       - name: Create or Update Release
@@ -237,14 +313,10 @@ jobs:
 
           | | Linux | Windows | Android | Mac | iPhone |
           |---|---|---|---|---|---|
-          | aarch64 | [○](${BASE_URL}/MochiCoasterOperator-aarch64-linux-gnu) | [○](${BASE_URL}/MochiCoasterOperator-aarch64-windows-msvc.exe) | [○](${BASE_URL}/MochiCoasterOperator-universal-linux-android.apk) | - | - |
-          | arm32 | [○](${BASE_URL}/MochiCoasterOperator-armv7a-linux-gnueabihf) | - | [○](${BASE_URL}/MochiCoasterOperator-universal-linux-android.apk) | - | - |
-          | x86_64 | [○](${BASE_URL}/MochiCoasterOperator-x86_64-linux-gnu) | [○](${BASE_URL}/MochiCoasterOperator-x86_64-windows-msvc.exe) | [○](${BASE_URL}/MochiCoasterOperator-universal-linux-android.apk) | - | - |
-          | x86_32 | [○](${BASE_URL}/MochiCoasterOperator-x86_32-linux-gnu) | [○](${BASE_URL}/MochiCoasterOperator-x86_32-windows-msvc.exe) | [○](${BASE_URL}/MochiCoasterOperator-universal-linux-android.apk) | - | - |
+          | aarch64 | - | - | [○](${BASE_URL}/MochiCoasterOperator-aarch64-linux-android.apk) | - | - |
+          | x86_64 | [○](${BASE_URL}/MochiCoasterOperator-x86_64-linux-gnu.zip) | [○](${BASE_URL}/MochiCoasterOperator-x86_64-windows-msvc.zip) | - | - | - |
 
-          ※ ○をクリックするとダウンロードできます。
-
-          [Web版 ZIP](${BASE_URL}/MochiCoasterOperator-web.zip)
+          ※ ○をクリックするとダウンロードできます。PC版はZIPを展開してから起動してください。
           EOF
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
