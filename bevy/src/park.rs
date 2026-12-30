@@ -5,10 +5,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, PrimitiveTopology, TextureDimension, TextureFormat},
 };
-use std::{
-    collections::{HashMap, HashSet},
-    fs,
-};
+use std::{collections::HashMap, fs};
 
 pub(crate) struct Reader<'a>(pub(crate) &'a [u8]);
 
@@ -85,7 +82,7 @@ impl<'a> Reader<'a> {
             .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as i8 as f32 / 127.))
             .collect()
     }
-    fn mesh(&mut self, mapped: bool, cell: f32) -> RawMesh {
+    fn mesh(&mut self, mapped: bool) -> RawMesh {
         let n = self.int() as usize;
         let k = self.int();
         let positions = self.vectors::<3>(n);
@@ -97,26 +94,64 @@ impl<'a> Reader<'a> {
             .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as f32 / 255.))
             .collect();
         let tangents = mapped.then(|| self.tangents(n));
-        let indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
+        let mut indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
-        RawMesh::new(
-            &positions,
-            &normals,
-            &uvs,
-            &colors,
-            tangents.as_deref(),
-            &indices,
-            cell,
-        )
+        // The dense overlay batches in older CV03 files can repeat a
+        // triangle thousands of times. Skip hashing ordinary surfaces.
+        if indices.len() > 6 * n {
+            unique_faces(&mut indices);
+        }
+        let mut lo = Vec3::splat(f32::INFINITY);
+        let mut hi = Vec3::splat(f32::NEG_INFINITY);
+        for &p in &positions {
+            lo = lo.min(Vec3::from(p));
+            hi = hi.max(Vec3::from(p));
+        }
+        if positions.is_empty() {
+            lo = Vec3::ZERO;
+            hi = Vec3::ZERO;
+        }
+        RawMesh {
+            positions,
+            normals,
+            uvs,
+            colors,
+            tangents,
+            indices,
+            lo,
+            hi,
+        }
     }
 }
 
-/// CPU-side mesh so static park geometry can be decimated and merged
-/// before upload. The baked park is ~4.2M triangles in ~1650 meshes;
-/// vertex clustering plus duplicate-triangle removal cuts that to
-/// roughly a third, and merging by material+spatial chunk cuts draw
-/// calls by an order of magnitude. Both matter far more on weak GPUs
-/// (and software rendering) than the small geometric error costs.
+// Index equality implies all attributes match. Preserve winding, seams,
+// coincident vertices with different shading, and first-use draw order.
+fn unique_faces(indices: &mut Vec<u32>) {
+    let mut seen =
+        std::collections::HashSet::<[u32; 3], bevy::platform::hash::FixedHasher>::default();
+    let mut write = 0;
+    for read in (0..indices.len()).step_by(3) {
+        let [a, b, c] = [indices[read], indices[read + 1], indices[read + 2]];
+        if a == b || b == c || c == a {
+            continue;
+        }
+        let key = if a < b && a < c {
+            [a, b, c]
+        } else if b < c {
+            [b, c, a]
+        } else {
+            [c, a, b]
+        };
+        if seen.insert(key) {
+            indices.copy_within(read..read + 3, write);
+            write += 3;
+        }
+    }
+    indices.truncate(write);
+}
+
+// pack.py already welds identical attribute tuples. A position alone
+// cannot identify a vertex across UV islands, hard edges or leaf cards.
 pub(crate) struct RawMesh {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
@@ -127,94 +162,7 @@ pub(crate) struct RawMesh {
     pub lo: Vec3,
     pub hi: Vec3,
 }
-// These keys come from our own baked geometry.
-type FastMap<K, V> = HashMap<K, V, bevy::platform::hash::FixedHasher>;
-type FastSet<K> = HashSet<K, bevy::platform::hash::FixedHasher>;
-
 impl RawMesh {
-    fn new(
-        positions: &[[f32; 3]],
-        normals: &[[f32; 3]],
-        uvs: &[[f32; 2]],
-        colors: &[[f32; 4]],
-        tangents: Option<&[[f32; 4]]>,
-        indices: &[u32],
-        cell: f32,
-    ) -> Self {
-        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-        for p in positions {
-            lo = lo.min(Vec3::from(*p));
-            hi = hi.max(Vec3::from(*p));
-        }
-        if positions.is_empty() {
-            lo = Vec3::ZERO;
-            hi = Vec3::ZERO;
-        }
-        // Vertex clustering: vertices landing in the same grid cell
-        // collapse to the first one. Cell size is chosen by mesh size
-        // at the call site so near/small props keep their shape.
-        let mut map: FastMap<(i32, i32, i32), u32> =
-            FastMap::with_capacity_and_hasher(positions.len(), default());
-        let mut remap = vec![0u32; positions.len()];
-        let mut keep: Vec<usize> = Vec::new();
-        for (i, p) in positions.iter().enumerate() {
-            let key = (
-                (p[0] / cell).round() as i32,
-                (p[1] / cell).round() as i32,
-                (p[2] / cell).round() as i32,
-            );
-            remap[i] = *map.entry(key).or_insert_with(|| {
-                keep.push(i);
-                (keep.len() - 1) as u32
-            });
-        }
-        let positions: Vec<_> = keep.iter().map(|&i| positions[i]).collect();
-        let normals: Vec<_> = keep.iter().map(|&i| normals[i]).collect();
-        let uvs: Vec<_> = keep.iter().map(|&i| uvs[i]).collect();
-        let colors: Vec<_> = keep.iter().map(|&i| colors[i]).collect();
-        let tangents = tangents.map(|t| keep.iter().map(|&i| t[i]).collect());
-        // Drop degenerate and duplicate triangles (the bake contains
-        // many exact duplicates, e.g. repeated grass blades).
-        let mut seen: FastSet<(u32, u32, u32)> =
-            FastSet::with_capacity_and_hasher(indices.len() / 3, default());
-        let mut out: Vec<u32> = Vec::with_capacity(indices.len());
-        for t in indices.chunks_exact(3) {
-            let (a, b, c) = (
-                remap[t[0] as usize],
-                remap[t[1] as usize],
-                remap[t[2] as usize],
-            );
-            if a == b || b == c || a == c {
-                continue;
-            }
-            let mut key = [a, b, c];
-            key.sort_unstable();
-            if seen.insert((key[0], key[1], key[2])) {
-                out.extend_from_slice(&[a, b, c]);
-            }
-        }
-        Self {
-            positions,
-            normals,
-            uvs,
-            colors,
-            tangents,
-            indices: out,
-            lo,
-            hi,
-        }
-    }
-    fn clustered(&self, cell: f32) -> RawMesh {
-        RawMesh::new(
-            &self.positions,
-            &self.normals,
-            &self.uvs,
-            &self.colors,
-            self.tangents.as_deref(),
-            &self.indices,
-            cell,
-        )
-    }
     fn append(&mut self, other: RawMesh) {
         let base = self.positions.len() as u32;
         self.positions.extend(other.positions);
@@ -230,7 +178,7 @@ impl RawMesh {
         self.lo = self.lo.min(other.lo);
         self.hi = self.hi.max(other.hi);
     }
-    // Greedy merging and degenerate removal leave unreferenced vertices.
+    // Source meshes may contain unreferenced vertices.
     // Preserve triangle order and every attribute of each referenced vertex.
     fn compact(&mut self) {
         if self.indices.is_empty() {
@@ -272,13 +220,6 @@ impl RawMesh {
         }
     }
     pub(crate) fn into_mesh(mut self) -> Mesh {
-        self.indices = greedy_planar(
-            &self.positions,
-            &self.normals,
-            &self.uvs,
-            &self.colors,
-            std::mem::take(&mut self.indices),
-        );
         let before = self.positions.len();
         self.compact();
         if std::env::var_os("COASTER_TRI_LOG").is_some() {
@@ -312,239 +253,6 @@ impl RawMesh {
     fn center(&self) -> Vec3 {
         (self.lo + self.hi) * 0.5
     }
-}
-
-/// Greedy meshing for planar regions (Minecraft-style): triangles that
-/// share a plane and have affine UV/color over that plane are replaced
-/// by a triangulation of their boundary loop, deleting every interior
-/// vertex. Ground, walls, roofs and platforms in the bake are dense
-/// grids of coplanar triangles, so this is where most triangles hide.
-/// Groups whose UV/color are not affine (texture seams, gradients) or
-/// whose boundary is not a single loop are left untouched.
-fn greedy_planar(
-    positions: &[[f32; 3]],
-    normals: &[[f32; 3]],
-    uvs: &[[f32; 2]],
-    colors: &[[f32; 4]],
-    indices: Vec<u32>,
-) -> Vec<u32> {
-    let tris: Vec<[u32; 3]> = indices
-        .chunks_exact(3)
-        .map(|t| [t[0], t[1], t[2]])
-        .collect();
-    let mut groups: FastMap<(i32, i32, i32, i32), Vec<usize>> = default();
-    for (i, t) in tris.iter().enumerate() {
-        let n = Vec3::from(normals[t[0] as usize]);
-        if n.length_squared() < 0.5 {
-            continue;
-        }
-        let offset = n.dot(Vec3::from(positions[t[0] as usize]));
-        let key = (
-            (n.x * 10.).round() as i32,
-            (n.y * 10.).round() as i32,
-            (n.z * 10.).round() as i32,
-            (offset * 10.).round() as i32,
-        );
-        groups.entry(key).or_default().push(i);
-    }
-    let mut replaced = vec![false; tris.len()];
-    let mut out: Vec<u32> = Vec::with_capacity(indices.len());
-    for (_, group) in groups {
-        if group.len() < 12 {
-            continue;
-        }
-        // Split into edge-connected components: a merged chunk holds
-        // many separate objects that happen to share a plane.
-        let mut edge_tris: FastMap<(u32, u32), Vec<usize>> = default();
-        for &i in &group {
-            let t = tris[i];
-            for e in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-                let key = if e.0 < e.1 { e } else { (e.1, e.0) };
-                edge_tris.entry(key).or_default().push(i);
-            }
-        }
-        let mut seen: FastSet<usize> = default();
-        for &seed in &group {
-            if !seen.insert(seed) {
-                continue;
-            }
-            let mut component = vec![seed];
-            let mut stack = vec![seed];
-            while let Some(i) = stack.pop() {
-                let t = tris[i];
-                for e in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-                    let key = if e.0 < e.1 { e } else { (e.1, e.0) };
-                    if let Some(neighbors) = edge_tris.get(&key) {
-                        for &j in neighbors {
-                            if seen.insert(j) {
-                                component.push(j);
-                                stack.push(j);
-                            }
-                        }
-                    }
-                }
-            }
-            if component.len() < 12 {
-                continue;
-            }
-            if let Some(loop_tris) =
-                greedy_group(positions, normals, uvs, colors, &tris, &component)
-                && loop_tris.len() < component.len()
-            {
-                for &i in &component {
-                    replaced[i] = true;
-                }
-                for t in loop_tris {
-                    out.extend_from_slice(&t);
-                }
-            }
-        }
-    }
-    for (i, t) in tris.iter().enumerate() {
-        if !replaced[i] {
-            out.extend_from_slice(t);
-        }
-    }
-    out
-}
-
-fn greedy_group(
-    positions: &[[f32; 3]],
-    normals: &[[f32; 3]],
-    uvs: &[[f32; 2]],
-    colors: &[[f32; 4]],
-    tris: &[[u32; 3]],
-    group: &[usize],
-) -> Option<Vec<[u32; 3]>> {
-    let n = Vec3::from(normals[tris[group[0]][0] as usize]).normalize();
-    let helper = if n.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
-    let u = n.cross(helper).normalize();
-    let v = n.cross(u);
-    let proj = |i: u32| {
-        let p = Vec3::from(positions[i as usize]);
-        Vec2::new(p.dot(u), p.dot(v))
-    };
-    // UV and color must be affine over the plane, otherwise deleting
-    // interior vertices would change interpolation.
-    let verts: HashSet<u32> = group.iter().flat_map(|&i| tris[i]).collect();
-    let seed: Vec<u32> = tris[group[0]].to_vec();
-    let (a, b, c) = (proj(seed[0]), proj(seed[1]), proj(seed[2]));
-    let det = (b - a).perp_dot(c - a);
-    if det.abs() < 1e-9 {
-        return None;
-    }
-    let bary = |p: Vec2| {
-        let w1 = (p - a).perp_dot(c - a) / det;
-        let w2 = (b - a).perp_dot(p - a) / det;
-        (1. - w1 - w2, w1, w2)
-    };
-    for &i in &verts {
-        let (w0, w1, w2) = bary(proj(i));
-        let uv = Vec2::from(uvs[seed[0] as usize]) * w0
-            + Vec2::from(uvs[seed[1] as usize]) * w1
-            + Vec2::from(uvs[seed[2] as usize]) * w2;
-        if uv.distance(Vec2::from(uvs[i as usize])) > 0.01 {
-            return None;
-        }
-        for ch in 0..4 {
-            let col = colors[seed[0] as usize][ch] * w0
-                + colors[seed[1] as usize][ch] * w1
-                + colors[seed[2] as usize][ch] * w2;
-            if (col - colors[i as usize][ch]).abs() > 0.05 {
-                return None;
-            }
-        }
-        // Normal must stay constant across the group.
-        if Vec3::from(normals[i as usize]).dot(n) < 0.99 {
-            return None;
-        }
-    }
-    // Boundary edges are directed edges with no reverse counterpart.
-    let mut edges: HashSet<(u32, u32)> = HashSet::new();
-    for &i in group {
-        let t = tris[i];
-        for e in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-            edges.insert(e);
-        }
-    }
-    let mut next: HashMap<u32, u32> = HashMap::new();
-    for &(a, b) in &edges {
-        if !edges.contains(&(b, a)) && next.insert(a, b).is_some() {
-            return None; // branching boundary: not a simple loop
-        }
-    }
-    if next.len() < 3 {
-        return None;
-    }
-    let start = *next.keys().next().unwrap();
-    let mut loop_verts = vec![start];
-    let mut cur = start;
-    loop {
-        cur = *next.get(&cur)?;
-        if cur == start {
-            break;
-        }
-        loop_verts.push(cur);
-        if loop_verts.len() > next.len() {
-            return None;
-        }
-    }
-    if loop_verts.len() != next.len() {
-        return None; // multiple loops / holes: keep original
-    }
-    // Ear clipping in plane coordinates.
-    let pts: Vec<Vec2> = loop_verts.iter().map(|&i| proj(i)).collect();
-    let area: f32 = pts
-        .iter()
-        .zip(pts.iter().cycle().skip(1))
-        .map(|(a, b)| a.perp_dot(*b))
-        .sum();
-    let sign = area.signum();
-    if sign == 0. {
-        return None;
-    }
-    let mut idx: Vec<usize> = (0..loop_verts.len()).collect();
-    let mut result = Vec::new();
-    let mut guard = 0;
-    while idx.len() > 3 {
-        guard += 1;
-        if guard > loop_verts.len() * loop_verts.len() {
-            return None;
-        }
-        let mut clipped = false;
-        for w in 0..idx.len() {
-            let (ia, ib, ic) = (
-                idx[(w + idx.len() - 1) % idx.len()],
-                idx[w],
-                idx[(w + 1) % idx.len()],
-            );
-            let (pa, pb, pc) = (pts[ia], pts[ib], pts[ic]);
-            if (pb - pa).perp_dot(pc - pb) * sign <= 0. {
-                continue; // reflex
-            }
-            let inside = idx.iter().any(|&j| {
-                if j == ia || j == ib || j == ic {
-                    return false;
-                }
-                let p = pts[j];
-                (pb - pa).perp_dot(p - pa) * sign > 0.
-                    && (pc - pb).perp_dot(p - pb) * sign > 0.
-                    && (pa - pc).perp_dot(p - pc) * sign > 0.
-            });
-            if inside {
-                continue;
-            }
-            result.push([loop_verts[ia], loop_verts[ib], loop_verts[ic]]);
-            idx.remove(w);
-            clipped = true;
-            break;
-        }
-        if !clipped {
-            return None;
-        }
-    }
-    result.push([loop_verts[idx[0]], loop_verts[idx[1]], loop_verts[idx[2]]]);
-    Some(result)
 }
 
 #[derive(Component)]
@@ -612,17 +320,6 @@ enum Geometry<'a> {
     Course(std::vec::IntoIter<Surface>),
 }
 
-fn cell_size(part: usize, decor: bool) -> f32 {
-    if part != 0 || decor {
-        0.02
-    } else {
-        std::env::var("COASTER_CELL")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0.30)
-    }
-}
-
 impl<'a> Reader<'a> {
     fn material_record(&mut self) -> (&'a [u8], bool) {
         let begin = self.0;
@@ -674,7 +371,7 @@ impl CourseFile {
                     let part = src.int() as usize;
                     let id = src.int() as usize;
                     let flags = src.int();
-                    let mesh = src.mesh(mapped[id], cell_size(part, false));
+                    let mesh = src.mesh(mapped[id]);
                     geometry.push(Surface {
                         part,
                         id,
@@ -840,7 +537,7 @@ fn chunk_m() -> f32 {
     std::env::var("COASTER_CHUNK")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(48.)
+        .unwrap_or(16.)
 }
 pub enum Layer {
     Decor,
@@ -893,15 +590,10 @@ fn load_geometry(
     let mut flat_cache: HashMap<(usize, u32), Handle<StandardMaterial>> = HashMap::new();
     let mut count = 0;
     let mut library = crate::decor::Library::default();
-    // Static geometry merged by material + 24m spatial chunk.
+    // Merge only matching materials within a spatial chunk.
     let mut merged: HashMap<
         (usize, u32, i32, i32),
-        (
-            Handle<StandardMaterial>,
-            Handle<StandardMaterial>,
-            RawMesh,
-            RawMesh,
-        ),
+        (Handle<StandardMaterial>, Handle<StandardMaterial>, RawMesh),
     > = HashMap::new();
     let mut triangles = 0usize;
     loop {
@@ -932,7 +624,7 @@ fn load_geometry(
                     let id = src.int() as usize;
                     let flags = src.int();
                     let mapped = textures[id].normal_map_texture.is_some();
-                    let mesh = src.mesh(mapped, cell_size(part, matches!(layer, Layer::Decor)));
+                    let mesh = src.mesh(mapped);
                     Surface {
                         part,
                         id,
@@ -1002,21 +694,12 @@ fn load_geometry(
                 (c.x / chunk_m()).floor() as i32,
                 (c.z / chunk_m()).floor() as i32,
             );
-            // Far LOD: same chunk clustered at 35cm cells,
-            // swapped in beyond 40m by VisibilityRange.
-            let far = raw.clustered(
-                std::env::var("COASTER_FAR_CELL")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(1.6),
-            );
             match merged.entry(key) {
                 std::collections::hash_map::Entry::Occupied(mut e) => {
                     e.get_mut().2.append(raw);
-                    e.get_mut().3.append(far);
                 }
                 std::collections::hash_map::Entry::Vacant(e) => {
-                    e.insert((mat.clone(), flat.clone(), raw, far));
+                    e.insert((mat.clone(), flat.clone(), raw));
                 }
             }
             count += 1;
@@ -1081,23 +764,17 @@ fn load_geometry(
     assert!(count > 0);
     let decoded = start.elapsed();
     let chunks = merged.len();
-    // Process independent near/far pairs on Bevy workers. Asset stores
-    // and Commands remain on this system's thread.
+    // Both shadow ranges share one mesh, one upload and the same silhouette.
     let ready = bevy::tasks::ComputeTaskPool::get().scope(|scope| {
-        for (mat, flat, near, far) in merged.into_values() {
-            scope.spawn(async move {
-                let pair = [near, far].map(|raw| (raw.lo, raw.hi, raw.into_mesh()));
-                (mat, flat, pair)
-            });
+        for (mat, flat, raw) in merged.into_values() {
+            scope.spawn(async move { (mat, flat, raw.lo, raw.hi, raw.into_mesh()) });
         }
     });
-    for (mat, flat, pair) in ready {
-        for ((lo, hi, mesh), (range, shadow)) in pair
-            .into_iter()
-            .zip([(0. ..14., true), (14. ..150., false)])
-        {
+    for (mat, flat, lo, hi, mesh) in ready {
+        let handle = meshes.add(mesh);
+        for (range, shadow) in [(0. ..14., true), (14. ..150., false)] {
             let mut entity = commands.spawn((
-                Mesh3d(meshes.add(mesh)),
+                Mesh3d(handle.clone()),
                 MeshMaterial3d(mat.clone()),
                 FlatMaterial(mat.clone(), flat.clone()),
                 bevy::camera::primitives::Aabb::from_min_max(lo, hi),
@@ -1273,4 +950,46 @@ fn material_sharing_checks_every_map_and_mip() {
     assert!(matching(&shared, record).is_some());
     *bytes.last_mut().unwrap() ^= 1;
     assert!(matching(&shared, &bytes).is_none());
+}
+
+#[test]
+fn repeated_faces_keep_seams_and_reverse_winding() {
+    let mut ids = vec![0, 1, 2, 1, 2, 0, 2, 0, 1, 0, 2, 1, 3, 1, 2, 1, 1, 2];
+    unique_faces(&mut ids);
+    assert_eq!(ids, [0, 1, 2, 0, 2, 1, 3, 1, 2]);
+}
+
+#[test]
+fn thin_platform_and_uv_seam_survive_decode() {
+    let mut data = Vec::new();
+    for value in [6u32, 6] {
+        data.extend(value.to_le_bytes());
+    }
+    for v in [
+        [0f32, 0., 0.],
+        [1., 0., 0.],
+        [0., 0., 1.],
+        [0., 0., 0.],
+        [0., 0.03, 0.],
+        [1., 0., 0.],
+    ] {
+        for f in v {
+            data.extend(f.to_le_bytes());
+        }
+    }
+    data.extend([0, 127, 0].repeat(3));
+    data.extend([0, 0, 127].repeat(3));
+    for f in [0f32, 0., 1., 0., 0., 1., 6., 2., 6., 3., 7., 2.] {
+        data.extend(f.to_le_bytes());
+    }
+    data.extend([255; 24]);
+    for i in [0u32, 2, 1, 3, 5, 4] {
+        data.extend(i.to_le_bytes());
+    }
+    let mesh = Reader(&data).mesh(false);
+    assert_eq!(mesh.positions.len(), 6);
+    assert_eq!(mesh.positions[4][1], 0.03);
+    assert_eq!(mesh.uvs[3], [6., 2.]);
+    assert_ne!(mesh.normals[0], mesh.normals[3]);
+    assert_eq!(mesh.indices, [0, 2, 1, 3, 5, 4]);
 }
