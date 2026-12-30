@@ -48,7 +48,16 @@ fn body(i: usize, d: &Day, r: &Ride) -> String {
 fn target(i: usize, d: &Day, r: &Ride) -> Option<Vec3> {
     let panel = Vec3::new(8.6, 4.35, 2.6);
     Some(match i {
-        0 | 2 | 4 | 6 => panel,
+        // Step 2 is "aim at the queue group": point at the queue
+        // head (west stairs), not the panel, or the guests are
+        // effectively hidden behind the station from the panel.
+        2 => d
+            .people
+            .iter()
+            .find(|g| g.place == crate::day::Place::Waiting)
+            .map(|g| g.pos + Vec3::Y * 1.9)
+            .unwrap_or(panel),
+        0 | 4 | 6 => panel,
         3 => Vec3::new(0., 4.4, 1.2),
         5 => {
             let seat = d.checked[..d.capacity()].iter().position(|v| !*v)?;

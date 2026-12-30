@@ -110,8 +110,12 @@ impl Model {
             let maps = src.material(images);
             let tangent = maps.normal_map_texture.is_some().then(|| src.tangents(n));
             let mat = mats.add(StandardMaterial {
+                // Mask, not AlphaToCoverage: Eco/Low run with MSAA
+                // off, and alpha-to-coverage without MSAA can drop
+                // the fragments entirely on some mobile drivers,
+                // which made guests invisible on the tablet.
                 alpha_mode: if mask {
-                    AlphaMode::AlphaToCoverage
+                    AlphaMode::Mask(0.5)
                 } else {
                     AlphaMode::Opaque
                 },
@@ -225,6 +229,9 @@ impl Model {
             flat.occlusion_texture = None;
             flat.metallic_roughness_texture = None;
             flat.unlit = true;
+            // Match the park flat materials: unlit + fog washed
+            // guests out against the fog colour at Eco/Low.
+            flat.fog_enabled = false;
             let flat = mats.add(flat);
             parts.push((meshes.add(mesh), mat, flat));
         }
@@ -279,10 +286,17 @@ impl Actor {
             let mesh = if close { head.unwrap_or(mesh) } else { mesh };
             let entity = cmd.spawn((
                 ChildOf(root),
+                Transform::default(),
+                Visibility::Inherited,
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(mat.clone()),
                 crate::park::FlatMaterial(mat.clone(), flat.clone()),
                 skin.clone(),
+                // Skinned meshes move with their joints, not with
+                // the bind-pose Aabb Bevy culls against; with GPU
+                // preprocessing on some mobile drivers that culled
+                // whole guests. The cast is small, so skip culling.
+                bevy::camera::visibility::NoFrustumCulling,
             )).id();
             if head.is_some() {
                 head_entities.push(entity);
