@@ -272,9 +272,7 @@ pub fn setup(
     let mut courses = CourseCache::default();
     let mut shared = Vec::new();
     if day.office.custom.is_none() {
-        let level = day.office.prefab;
-        let ready = courses.take(level, &mut images, &mut shared);
-        courses.first = Some((level, ready));
+        courses.prepare(&mut images, &mut shared);
     }
     commands.insert_resource(courses);
     let start = std::time::Instant::now();
@@ -349,10 +347,25 @@ impl CourseFile {
     fn read(level: usize, shared: &[Shared]) -> std::io::Result<Self> {
         let bytes = fs::read(format!("data/park{level}.bin"))?;
         let mut src = Reader(&bytes);
-        assert_eq!(src.bytes(4), b"CV03", "Run ./prepare.sh");
+        let version = src.bytes(4);
+        let linked = version == b"CV04";
+        assert!(
+            version == b"CV03" || (linked && level != 1),
+            "Run ./prepare.sh"
+        );
         let mut table = Vec::new();
         let mut mapped = vec![false];
-        while src.0.starts_with(&1u32.to_le_bytes()) {
+        loop {
+            if linked && src.0.starts_with(&3u32.to_le_bytes()) {
+                src.int();
+                let (bytes, mat) = &shared[src.int() as usize];
+                mapped.push(Reader(bytes).material_record().1);
+                table.push(CourseMaterial::Shared(mat.clone()));
+                continue;
+            }
+            if !src.0.starts_with(&1u32.to_le_bytes()) {
+                break;
+            }
             src.int();
             let (record, normal) = src.material_record();
             mapped.push(normal);
@@ -389,54 +402,57 @@ impl CourseFile {
 
 #[derive(Default, Resource)]
 pub struct CourseCache {
-    first: Option<(usize, ReadyCourse)>,
+    first: Option<ReadyCourse>,
     // Keep one paint scheme per preset. Never reuse an edited rail.
     rails: HashMap<usize, (usize, Mesh3d, MeshMaterial3d<StandardMaterial>)>,
     pending: HashMap<usize, bevy::tasks::Task<std::io::Result<CourseFile>>>,
 }
 
 impl CourseCache {
-    // Called only on the first visit to each preset. Background jobs never
-    // touch the asset stores. The matching bytes are freed after the last job.
-    fn take(
-        &mut self,
-        level: usize,
+    // Course 1 owns the shared texture table, even when loading a save
+    // on another preset. Workers retain the bytes only until decoding ends.
+    fn prepare(&mut self, images: &mut Assets<Image>, shared: &mut Vec<Shared>) {
+        let file = CourseFile::read(1, &[]).expect("Run ./prepare.sh");
+        self.first = Some(Self::upload(file, images, Some(shared)));
+        let shared = std::sync::Arc::new(shared.clone());
+        for other in 2..=5 {
+            let shared = shared.clone();
+            let job = bevy::tasks::AsyncComputeTaskPool::get()
+                .spawn(async move { CourseFile::read(other, &shared) });
+            self.pending.insert(other, job);
+        }
+    }
+
+    fn take(&mut self, level: usize, images: &mut Assets<Image>) -> ReadyCourse {
+        // A custom course can be the first one loaded.
+        if self.first.is_none() && self.pending.is_empty() {
+            self.prepare(images, &mut Vec::new());
+        }
+        if level == 1 {
+            return self.first.take().unwrap();
+        }
+        let file =
+            bevy::tasks::block_on(self.pending.remove(&level).unwrap()).expect("Run ./prepare.sh");
+        Self::upload(file, images, None)
+    }
+
+    fn upload(
+        file: CourseFile,
         images: &mut Assets<Image>,
-        shared: &mut Vec<Shared>,
+        mut source: Option<&mut Vec<Shared>>,
     ) -> ReadyCourse {
-        if self.first.as_ref().is_some_and(|(l, _)| *l == level) {
-            return self.first.take().unwrap().1;
-        }
-        let job = self.pending.remove(&level);
-        let first = job.is_none();
-        let file = match job {
-            Some(task) => bevy::tasks::block_on(task),
-            None => CourseFile::read(level, &[]),
-        }
-        .expect("Run ./prepare.sh");
         let mut textures = vec![StandardMaterial::default()];
         for entry in file.table {
             textures.push(match entry {
                 CourseMaterial::Shared(mat) => mat,
                 CourseMaterial::Packed(bytes) => {
                     let mat = Reader(&bytes).material(images);
-                    if first {
+                    if let Some(shared) = &mut source {
                         shared.push((bytes, mat.clone()));
                     }
                     mat
                 }
             });
-        }
-        if first {
-            let shared = std::sync::Arc::new(shared.clone());
-            for other in 1..=5 {
-                if other != level {
-                    let shared = shared.clone();
-                    let job = bevy::tasks::AsyncComputeTaskPool::get()
-                        .spawn(async move { CourseFile::read(other, &shared) });
-                    self.pending.insert(other, job);
-                }
-            }
         }
         (textures, file.geometry)
     }
@@ -500,7 +516,7 @@ pub fn change_track(
         }
         if !cached {
             let start = std::time::Instant::now();
-            let (textures, geometry) = courses.take(level, &mut images, &mut Vec::new());
+            let (textures, geometry) = courses.take(level, &mut images);
             load_geometry(
                 start,
                 &format!("data/park{level}.bin"),
@@ -858,7 +874,7 @@ fn switching_presets_reuses_chunks_and_restores_track_after_editing() {
 
     let mut seen = HashMap::new();
     let mut first_images = None;
-    for level in [1, 2, 3, 4, 5, 1, 0, 1] {
+    for level in [3, 2, 1, 4, 5, 1, 0, 1] {
         {
             let mut day = app.world_mut().resource_mut::<Day>();
             day.office.prefab = level.max(1);
@@ -866,7 +882,7 @@ fn switching_presets_reuses_chunks_and_restores_track_after_editing() {
         }
         app.update();
         let world = app.world_mut();
-        // The first two baked courses use the same texture records.
+        // Presets 3 and 2 use the same texture records.
         let images = world.resource::<Assets<Image>>().len();
         if first_images.is_none() {
             assert!(images > 0);

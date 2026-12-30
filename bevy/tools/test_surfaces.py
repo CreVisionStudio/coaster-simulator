@@ -6,6 +6,20 @@ from surfaces import palm_frond, detail, tangents, curve_normals, mip_chain
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_shared_course_mips(self):
+        from pack import material
+        from struct import pack
+        catalog = []
+        a = Image.new('RGBA', (8, 8), 'red')
+        b = Image.new('RGBA', (8, 8), 'blue')
+        full, compact = BytesIO(), BytesIO()
+        for image in (a, a, b):
+            material(full, image, False, None, None, catalog, True)
+        material(compact, b, False, None, None, catalog)
+        self.assertEqual(compact.getvalue(), pack('<II', 3, 2))
+        material(compact, b, False, a, None, catalog)
+        self.assertEqual(compact.getvalue()[8:12], pack('<I', 1))
+
     def test_mirrored_and_collapsed_uvs(self):
         xyz = np.array([[0,0,0],[1,0,0],[0,1,0]], dtype='f4')
         normals = np.tile([0,0,1], (3,1)).astype('f4')

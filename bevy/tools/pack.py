@@ -2,6 +2,7 @@
 from collections import defaultdict
 from pathlib import Path
 from struct import pack, unpack
+from io import BytesIO
 import sys
 import numpy as np
 from PIL import Image
@@ -28,10 +29,27 @@ def indexed_faces(meshes, remap):
     return ids[np.sort(first)]
 
 
-def bake(folder, suffix):
+def material(dest, image, card, normal, orm, catalog=None, owner=False):
+    # The index counts records, including duplicate entries in course 1.
+    # Compare the entire encoded payload, including detail maps and mips.
+    out = BytesIO() if catalog is not None else dest
+    out.write(pack('<I', 1))
+    mip_chain(out, image, card)
+    detail(out, normal, orm)
+    if catalog is not None:
+        record = out.getvalue()
+        if owner:
+            catalog.append(record)
+        elif record in catalog:
+            dest.write(pack('<II', 3, catalog.index(record)))
+            return
+        dest.write(record)
+
+
+def bake(folder, suffix, catalog=None):
     groups = defaultdict(list)
     with (folder/f'scene{suffix}.raw').open('rb') as src, (folder/f'park{suffix}.bin').open('wb') as dest:
-        dest.write(b'CV03')
+        dest.write(b'CV04' if catalog is not None and suffix != 1 else b'CV03')
         mapped = [False]
         cards = set()
         hedge = {}
@@ -46,16 +64,14 @@ def bake(folder, suffix):
                 w,h = unpack('<II',src.read(8))
                 img = Image.frombytes('RGBA',(w,h),src.read(w*h*4))
                 img = surface_color(folder, path, img)
-                dest.write(pack('<I',1))
                 card = path.startswith('res://assets/foliage/') and 'card_paint' in path
                 if path.startswith('res://assets/foliage/hedge_paint'):
                     hedge[len(mapped)] = img
                 if card:
                     cards.add(len(mapped))
-                mip_chain(dest,img,card)
                 normal, orm = companions(folder,path)
                 mapped.append(normal is not None)
-                detail(dest,normal,orm)
+                material(dest, img, card, normal, orm, catalog, suffix == 1)
                 continue
             assert tag == 2
             part,tex,surface,n,k = unpack('<5I',src.read(20))
@@ -77,9 +93,7 @@ def bake(folder, suffix):
                 palms[tex] = len(mapped)
                 cards.add(len(mapped))
                 mapped.append(False)
-                dest.write(pack('<I',1))
-                mip_chain(dest,palm_frond(hedge[tex]),True)
-                detail(dest,None,None)
+                material(dest, palm_frond(hedge[tex]), True, None, None, catalog, suffix == 1)
         for (part,tex,surface,_),meshes in groups.items():
             if surface & 4096:
                 tex = palms[tex]
@@ -116,5 +130,6 @@ def bake(folder, suffix):
 
 
 if __name__ == '__main__':
+    catalog = []
     for suffix in ['', 1, 2, 3, 4, 5, 6, 7]:
-        bake(Path(sys.argv[1]), suffix)
+        bake(Path(sys.argv[1]), suffix, catalog if suffix in range(1, 6) else None)
