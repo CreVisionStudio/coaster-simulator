@@ -511,6 +511,7 @@ pub struct Cache {
     ghost: Vec<Handle<StandardMaterial>>,
 }
 pub fn render(
+    mut courses: ResMut<park::CourseCache>,
     d: Res<Day>,
     mut commands: Commands,
     lib: Option<Res<Library>>,
@@ -538,6 +539,7 @@ pub fn render(
     let Some(lib) = lib else {
         if o.page == 11 || !scene.items.is_empty() || scene.themes != [0; 2] {
             park::load(
+                &mut courses,
                 "data/park7.bin",
                 park::Layer::Decor,
                 &mut commands,
@@ -712,6 +714,7 @@ pub fn catalog_load(
     mut images: ResMut<Assets<Image>>,
 ) {
     park::load(
+        &mut park::CourseCache::default(),
         "data/park7.bin",
         park::Layer::Decor,
         &mut commands,

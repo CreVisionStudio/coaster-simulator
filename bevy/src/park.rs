@@ -340,11 +340,9 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
 ) {
     let mut courses = CourseCache::default();
-    let mut shared = Vec::new();
     if day.office.custom.is_none() {
-        courses.prepare(&mut images, &mut shared);
+        courses.prepare(&mut images);
     }
-    commands.insert_resource(courses);
     let start = std::time::Instant::now();
     let data = fs::read("data/park.bin").expect("Run ./prepare.sh");
     let mut src = Reader(&data);
@@ -352,7 +350,7 @@ pub fn setup(
     load_geometry(
         start,
         "data/park.bin",
-        Geometry::Baked(src, &shared),
+        Geometry::Baked(src, &mut courses.maps),
         vec![StandardMaterial::default()],
         Layer::Park,
         &mut commands,
@@ -360,6 +358,7 @@ pub fn setup(
         &mut materials,
         &mut images,
     );
+    commands.insert_resource(courses);
 }
 #[derive(Component)]
 pub struct Rails;
@@ -373,7 +372,20 @@ enum CourseMaterial {
     Packed(std::sync::Arc<[u8]>),
 }
 
-type Shared = (std::sync::Arc<[u8]>, StandardMaterial);
+// Index immutable materials by the complete encoded record, including
+// dimensions, flags and every mip. Keep handles, not a second CPU copy.
+#[derive(Default)]
+struct SurfaceMaps(HashMap<blake3::Hash, StandardMaterial>);
+
+impl SurfaceMaps {
+    fn get(&mut self, record: &[u8], images: &mut Assets<Image>) -> StandardMaterial {
+        self.0
+            .entry(blake3::hash(record))
+            .or_insert_with(|| Reader(record).material(images))
+            .clone()
+    }
+}
+
 type ReadyCourse = (Vec<StandardMaterial>, Vec<Surface>);
 
 struct Surface {
@@ -384,7 +396,7 @@ struct Surface {
 }
 
 enum Geometry<'a> {
-    Baked(Reader<'a>, &'a [Shared]),
+    Baked(Reader<'a>, &'a mut SurfaceMaps),
     Course(std::vec::IntoIter<Surface>),
 }
 
@@ -401,20 +413,13 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn matching(shared: &[Shared], record: &[u8]) -> Option<StandardMaterial> {
-    shared
-        .iter()
-        .find(|(bytes, _)| bytes.as_ref() == record)
-        .map(|(_, mat)| mat.clone())
-}
-
 struct CourseFile {
     table: Vec<CourseMaterial>,
     geometry: Vec<Surface>,
 }
 
 impl CourseFile {
-    fn read(level: usize, shared: &[Shared]) -> std::io::Result<Self> {
+    fn read(level: usize, shared: &[StandardMaterial]) -> std::io::Result<Self> {
         let bytes = fs::read(format!("data/park{level}.bin"))?;
         let mut src = Reader(&bytes);
         let version = src.bytes(4);
@@ -428,8 +433,8 @@ impl CourseFile {
         loop {
             if linked && src.0.starts_with(&3u32.to_le_bytes()) {
                 src.int();
-                let (bytes, mat) = &shared[src.int() as usize];
-                mapped.push(Reader(bytes).material_record().1);
+                let mat = &shared[src.int() as usize];
+                mapped.push(mat.normal_map_texture.is_some());
                 table.push(CourseMaterial::Shared(mat.clone()));
                 continue;
             }
@@ -439,10 +444,7 @@ impl CourseFile {
             src.int();
             let (record, normal) = src.material_record();
             mapped.push(normal);
-            table.push(match matching(shared, record) {
-                Some(mat) => CourseMaterial::Shared(mat),
-                None => CourseMaterial::Packed(record.into()),
-            });
+            table.push(CourseMaterial::Packed(record.into()));
         }
         // Decode and cluster while the current course is still in use.
         // Only the main thread creates Bevy assets and entities.
@@ -478,6 +480,8 @@ struct PreparedRails {
 
 #[derive(Default, Resource)]
 pub struct CourseCache {
+    maps: SurfaceMaps,
+    shared: std::sync::Arc<Vec<StandardMaterial>>,
     first: Option<ReadyCourse>,
     previews: HashMap<usize, bevy::tasks::Task<PreparedRails>>,
     // Keep one paint scheme per preset. Never reuse an edited rail.
@@ -487,13 +491,15 @@ pub struct CourseCache {
 
 impl CourseCache {
     // Course 1 owns the shared texture table, even when loading a save
-    // on another preset. Workers retain the bytes only until decoding ends.
-    fn prepare(&mut self, images: &mut Assets<Image>, shared: &mut Vec<Shared>) {
+    // on another preset or a custom track with a second coaster.
+    fn prepare(&mut self, images: &mut Assets<Image>) {
         let file = CourseFile::read(1, &[]).expect("Run ./prepare.sh");
-        self.first = Some(Self::upload(file, images, Some(shared)));
-        let shared = std::sync::Arc::new(shared.clone());
+        let ready = self.upload(file, images);
+        // Slot 0 is an untextured fallback, not in the linked table.
+        self.shared = std::sync::Arc::new(ready.0[1..].to_vec());
+        self.first = Some(ready);
         for other in 2..=5 {
-            let shared = shared.clone();
+            let shared = self.shared.clone();
             let job = bevy::tasks::AsyncComputeTaskPool::get()
                 .spawn(async move { CourseFile::read(other, &shared) });
             self.pending.insert(other, job);
@@ -503,32 +509,22 @@ impl CourseCache {
     fn take(&mut self, level: usize, images: &mut Assets<Image>) -> ReadyCourse {
         // A custom course can be the first one loaded.
         if self.first.is_none() && self.pending.is_empty() {
-            self.prepare(images, &mut Vec::new());
+            self.prepare(images);
         }
         if level == 1 {
             return self.first.take().unwrap();
         }
         let file =
             bevy::tasks::block_on(self.pending.remove(&level).unwrap()).expect("Run ./prepare.sh");
-        Self::upload(file, images, None)
+        self.upload(file, images)
     }
 
-    fn upload(
-        file: CourseFile,
-        images: &mut Assets<Image>,
-        mut source: Option<&mut Vec<Shared>>,
-    ) -> ReadyCourse {
+    fn upload(&mut self, file: CourseFile, images: &mut Assets<Image>) -> ReadyCourse {
         let mut textures = vec![StandardMaterial::default()];
         for entry in file.table {
             textures.push(match entry {
                 CourseMaterial::Shared(mat) => mat,
-                CourseMaterial::Packed(bytes) => {
-                    let mat = Reader(&bytes).material(images);
-                    if let Some(shared) = &mut source {
-                        shared.push((bytes, mat.clone()));
-                    }
-                    mat
-                }
+                CourseMaterial::Packed(bytes) => self.maps.get(&bytes, images),
             });
         }
         (textures, file.geometry)
@@ -676,6 +672,7 @@ pub enum Layer {
     Secondary,
 }
 pub fn load(
+    courses: &mut CourseCache,
     path: &str,
     layer: Layer,
     commands: &mut Commands,
@@ -694,9 +691,38 @@ pub fn load(
     load_geometry(
         start,
         path,
-        Geometry::Baked(src, &[]),
+        Geometry::Baked(src, &mut courses.maps),
         vec![StandardMaterial::default()],
         layer,
+        commands,
+        meshes,
+        materials,
+        images,
+    );
+}
+
+// Use the primary course decoder for both CV03 and linked CV04 presets.
+// Do not consume pending primary jobs or reuse primary entities here.
+pub fn load_secondary(
+    level: usize,
+    courses: &mut CourseCache,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
+) {
+    let start = std::time::Instant::now();
+    if courses.shared.is_empty() {
+        courses.prepare(images);
+    }
+    let file = CourseFile::read(level, &courses.shared).expect("Run ./prepare.sh");
+    let (textures, geometry) = courses.upload(file, images);
+    load_geometry(
+        start,
+        &format!("data/park{level}.bin"),
+        Geometry::Course(geometry.into_iter()),
+        textures,
+        Layer::Secondary,
         commands,
         meshes,
         materials,
@@ -736,16 +762,14 @@ fn load_geometry(
                 Some(surface) => surface,
                 None => break,
             },
-            Geometry::Baked(src, shared) => match src.int() {
+            Geometry::Baked(src, maps) => match src.int() {
                 0 => {
                     assert!(src.0.is_empty());
                     break;
                 }
                 1 => {
                     let (record, _) = src.material_record();
-                    textures.push(
-                        matching(shared, record).unwrap_or_else(|| Reader(record).material(images)),
-                    );
+                    textures.push(maps.get(record, images));
                     continue;
                 }
                 2 => {
@@ -1096,13 +1120,18 @@ fn material_sharing_checks_every_map_and_mip() {
             bytes.extend(3u32.to_le_bytes());
         }
     }
-    let shared = vec![(bytes.clone().into(), StandardMaterial::default())];
+    let mut maps = SurfaceMaps::default();
+    let mut images = Assets::<Image>::default();
     let mut src = Reader(&bytes);
     let (record, mapped) = src.material_record();
     assert!(mapped && src.0.is_empty());
-    assert!(matching(&shared, record).is_some());
+    let first = maps.get(record, &mut images);
+    let second = maps.get(record, &mut images);
+    assert_eq!(first.normal_map_texture, second.normal_map_texture);
+    assert_eq!(images.len(), 3);
     *bytes.last_mut().unwrap() ^= 1;
-    assert!(matching(&shared, &bytes).is_none());
+    let changed = maps.get(&bytes, &mut images);
+    assert_ne!(first.occlusion_texture, changed.occlusion_texture);
 }
 
 #[test]
@@ -1254,4 +1283,33 @@ fn station_view_culls_more_static_triangles() {
     }
     println!("station frustum {before} -> {after}, static chunks {original} -> {chunks}");
     assert!(after > 0 && after < before);
+}
+
+#[test]
+fn secondary_presets_resolve_shared_maps_without_consuming_primary_jobs() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins);
+    let mut cache = CourseCache::default();
+    let mut images = Assets::default();
+    cache.prepare(&mut images);
+    for level in 1..=5 {
+        let file = CourseFile::read(level, &cache.shared).unwrap();
+        let (textures, parts) = cache.upload(file, &mut images);
+        assert!(!parts.is_empty());
+        for part in parts {
+            assert_eq!(
+                part.mesh.tangents.is_some(),
+                textures[part.id].normal_map_texture.is_some()
+            );
+        }
+        let count = images.len();
+        let (primary, _) = cache.take(level, &mut images);
+        assert_eq!(images.len(), count);
+        assert_eq!(textures.len(), primary.len());
+        for (a, b) in textures.iter().zip(primary) {
+            assert_eq!(a.base_color_texture, b.base_color_texture);
+            assert_eq!(a.normal_map_texture, b.normal_map_texture);
+            assert_eq!(a.occlusion_texture, b.occlusion_texture);
+        }
+    }
 }

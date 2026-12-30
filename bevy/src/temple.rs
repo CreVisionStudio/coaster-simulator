@@ -23,6 +23,7 @@ pub fn initial_price() -> i32 {
     *QUOTE.get_or_init(|| Plan::preset(1).bake().cost(false) + 76500)
 }
 pub fn rebuild(
+    mut courses: ResMut<crate::park::CourseCache>,
     d: Res<Day>,
     mut site: ResMut<Temple>,
     mut last: Local<(usize, Option<Plan>, usize)>,
@@ -61,6 +62,7 @@ pub fn rebuild(
     };
     if site.track.is_none() {
         crate::park::load(
+            &mut courses,
             ASSET,
             crate::park::Layer::Station,
             &mut commands,
@@ -86,9 +88,9 @@ pub fn rebuild(
                 rails.paint.clone(),
             ));
         }
-        crate::park::load(
-            &format!("data/park{level}.bin"),
-            crate::park::Layer::Secondary,
+        crate::park::load_secondary(
+            level,
+            &mut courses,
             &mut commands,
             &mut meshes,
             &mut materials,

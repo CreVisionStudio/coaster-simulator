@@ -284,6 +284,7 @@ pub fn update(
     mut nodes: Query<&mut ImageNode>,
 ) {
     quality.tick(time.delta_secs());
+    let mut resized = false;
     let mut target = target;
     if let Some(target) = &mut target {
         target.retired.retain_mut(|(_, frames)| {
@@ -296,10 +297,11 @@ pub fn update(
         let physical = window.resolution.physical_size();
         if physical.x >= 16 && physical.y >= 16 && physical != target.base {
             target.base = physical;
-            quality.applied = None;
+            resized = true;
         }
     }
-    if quality.applied != Some(quality.tier) {
+    let tier_changed = quality.applied != Some(quality.tier);
+    if tier_changed {
         quality.applied = Some(quality.tier);
         shadow_map.size = quality.tier.shadow_size();
         **sun = quality.tier.cascades();
@@ -309,6 +311,21 @@ pub fn update(
         } else {
             bevy::core_pipeline::tonemapping::Tonemapping::ReinhardLuminance
         };
+        // Shadow pass re-draws the park; at Low it costs more than
+        // the shadows are worth on a handheld GPU.
+        sun_light.shadow_maps_enabled = quality.tier != Tier::Low;
+        let flat = quality.tier != Tier::High;
+        for (variant, mut material) in &mut variants {
+            material.0 = if flat {
+                variant.1.clone()
+            } else {
+                variant.0.clone()
+            };
+        }
+    }
+    // Window dimensions affect the offscreen target, not the shadow
+    // cascades, lighting pipeline or thousands of material bindings.
+    if resized || tier_changed {
         if let Some(target) = &mut target {
             let size = (target.base.as_vec2() * quality.tier.scale())
                 .as_uvec2()
@@ -348,17 +365,6 @@ pub fn update(
                 let old = std::mem::replace(&mut target.image, new_image);
                 target.retired.push((old, 300));
             }
-        }
-        // Shadow pass re-draws the park; at Low it costs more than
-        // the shadows are worth on a handheld GPU.
-        sun_light.shadow_maps_enabled = quality.tier != Tier::Low;
-        let flat = quality.tier != Tier::High;
-        for (variant, mut material) in &mut variants {
-            material.0 = if flat {
-                variant.1.clone()
-            } else {
-                variant.0.clone()
-            };
         }
     }
 }
@@ -585,7 +591,12 @@ pub fn reveal_after_render(app: &mut App) {
                         .as_secs()
                         >= 10)
             {
-                eprintln!("Startup: showing window {}x{} ready={}", window.physical_width(), window.physical_height(), ready.load(Ordering::Acquire));
+                eprintln!(
+                    "Startup: showing window {}x{} ready={}",
+                    window.physical_width(),
+                    window.physical_height(),
+                    ready.load(Ordering::Acquire)
+                );
                 window.visible = true;
                 *shown = true;
             }

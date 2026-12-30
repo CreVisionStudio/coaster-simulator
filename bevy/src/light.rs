@@ -65,6 +65,9 @@ pub fn update(
     );
     let dir = v(pos.x, 0., pos.z).normalize() + Vec3::Y * pos.y.to_radians().tan();
     sun.1.look_to(-dir, Vec3::Y);
+    // Align the warm horizon in the reflection probe with the sun.
+    // Keep the vertical axis fixed so ground reflections stay below it.
+    probe.rotation = horizon_rotation(dir);
     let energy = sample(t, [v(1.04, 0.78, 0.), v(1.16, 0.82, 0.), v(0.94, 0.68, 0.)]);
     sun.0.color = color(v(1., 0.82, 0.62), v(1., 0.95, 0.86), v(1., 0.55, 0.32));
     sun.0.illuminance = 14600. * energy.x * dim;
@@ -105,6 +108,19 @@ fn solar_keys() {
     }
 }
 
+fn horizon_rotation(dir: Vec3) -> Quat {
+    Quat::from_rotation_y((-dir.z).atan2(dir.x))
+}
+
+#[test]
+fn warm_horizon_tracks_sun_without_tilting() {
+    for dir in [Vec3::new(0.85, 1., 0.45), Vec3::new(-0.95, 0.3, 0.42)] {
+        let rotation = horizon_rotation(dir);
+        assert!((rotation * Vec3::X).distance(dir.with_y(0.).normalize()) < 1e-5);
+        assert!((rotation * Vec3::Y).distance(Vec3::Y) < 1e-5);
+    }
+}
+
 // Small analytical sky probe. The horizon widens at rougher mip levels.
 // Keep direct sunlight in the shadowed directional light only.
 fn sky_cube(size: u32, diffuse: bool) -> Image {
@@ -115,7 +131,7 @@ fn sky_cube(size: u32, diffuse: bool) -> Image {
         },
     };
     let levels = size.ilog2() + 1;
-    let mut pixels = Vec::new();
+    let mut pixels = Vec::with_capacity(8 * (4 * size * size - 1) as usize);
     for face in 0..6 {
         for mip in 0..levels {
             let width = size >> mip;
@@ -138,7 +154,17 @@ fn sky_cube(size: u32, diffuse: bool) -> Image {
                     let ground = Vec3::new(0.16, 0.112, 0.078);
                     let zenith = Vec3::new(0.40, 0.64, 0.98);
                     let mut c = ground.lerp(zenith, sky);
+                    // The +X side faces the sun. Fade only the warm
+                    // horizon glow on the cooler, opposite side of the sky.
+                    let toward_sun = match face {
+                        0 => 1.,
+                        1 => -1.,
+                        4 => u,
+                        5 => -u,
+                        _ => u,
+                    } / (1. + u * u + v * v).sqrt();
                     c += Vec3::new(0.55, 0.34, 0.16)
+                        * (0.6 + 0.4 * toward_sun)
                         * (1. - blur)
                         * (-(h - 0.19).powi(2) / (0.005 + horizon * horizon)).exp();
                     // A strip of reflected vegetation on the lower horizon.
