@@ -400,11 +400,18 @@ impl CourseFile {
     }
 }
 
+struct PreparedRails {
+    track: crate::ride::Track,
+    theme: usize,
+    sections: Vec<Mesh>,
+}
+
 #[derive(Default, Resource)]
 pub struct CourseCache {
     first: Option<ReadyCourse>,
+    previews: HashMap<usize, bevy::tasks::Task<PreparedRails>>,
     // Keep one paint scheme per preset. Never reuse an edited rail.
-    rails: HashMap<usize, (usize, Mesh3d, MeshMaterial3d<StandardMaterial>)>,
+    rails: HashMap<usize, (usize, crate::rails::Rails)>,
     pending: HashMap<usize, bevy::tasks::Task<std::io::Result<CourseFile>>>,
 }
 
@@ -486,6 +493,34 @@ pub fn change_track(
     }
     // Only immutable baked chunks are retained. The editable course and
     // painted running rails are rebuilt from the current design and theme.
+    // Generate inactive presets off the render path. Never reuse the
+    // baked track after editing, or its vertex paint after a theme change.
+    let mut prepared = None;
+    if design.is_none() {
+        if courses.rails.is_empty() {
+            for other in (1..=5).filter(|&i| i != level) {
+                courses.previews.insert(
+                    other,
+                    bevy::tasks::AsyncComputeTaskPool::get().spawn(async move {
+                        let track = crate::ride::Track::load(other);
+                        let sections = crate::rails::sections(&track, theme);
+                        PreparedRails {
+                            track,
+                            theme,
+                            sections,
+                        }
+                    }),
+                );
+            }
+        }
+        if let Some(job) = courses.previews.remove(&level) {
+            let ready = bevy::tasks::block_on(job);
+            *track = ready.track;
+            if theme == ready.theme {
+                prepared = Some(ready.sections);
+            }
+        }
+    }
     let mut cached = false;
     for (chunk, mut visibility) in &mut chunks {
         let active = design.is_none() && chunk.0 == level;
@@ -511,7 +546,9 @@ pub fn change_track(
             })),
         ));
     } else {
-        if current.as_ref().is_some_and(|(_, _, plan)| plan.is_some()) || track.level != level {
+        if track.level != level
+            || (prepared.is_none() && current.as_ref().is_some_and(|(_, _, plan)| plan.is_some()))
+        {
             *track = crate::ride::Track::load(level);
         }
         if !cached {
@@ -530,20 +567,26 @@ pub fn change_track(
             );
         }
     }
-    let pair = if design.is_some() {
-        crate::rails::pair(&track, theme, &mut meshes, &mut materials)
-    } else if let Some((paint, mesh, material)) = courses.rails.get(&level)
+    let running = if design.is_none()
+        && let Some((paint, cached)) = courses.rails.get(&level)
         && *paint == theme
     {
-        (mesh.clone(), material.clone())
+        cached.clone()
     } else {
-        let pair = crate::rails::pair(&track, theme, &mut meshes, &mut materials);
-        courses
-            .rails
-            .insert(level, (theme, pair.0.clone(), pair.1.clone()));
-        pair
+        let running = crate::rails::upload(
+            prepared.unwrap_or_else(|| crate::rails::sections(&track, theme)),
+            theme,
+            &mut meshes,
+            &mut materials,
+        );
+        if design.is_none() {
+            courses.rails.insert(level, (theme, running.clone()));
+        }
+        running
     };
-    commands.spawn((Rails, pair));
+    for mesh in running.sections {
+        commands.spawn((Rails, mesh, running.paint.clone()));
+    }
     for e in &rails {
         commands.entity(e).despawn();
     }
@@ -902,11 +945,13 @@ fn switching_presets_reuses_chunks_and_restores_track_after_editing() {
         }
         if level != 0 {
             assert!(!active.is_empty());
-            let rail = world
+            let rails = world
                 .query_filtered::<&Mesh3d, With<Rails>>()
-                .single(world)
-                .unwrap();
-            active.push(rail.0.id());
+                .iter(world)
+                .map(|rail| rail.0.id())
+                .collect::<Vec<_>>();
+            assert!(rails.len() > 1);
+            active.extend(rails);
             active.sort_unstable();
             if let Some(previous) = seen.insert(level, active.clone()) {
                 assert_eq!(active, previous);

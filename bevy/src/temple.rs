@@ -72,16 +72,20 @@ pub fn rebuild(
     site.ride = Ride::default();
     if level > 0 {
         site.track = Some(Track::temple(level));
-        commands.spawn((
-            TempleRails,
-            Transform::from_translation(OFFSET),
-            crate::rails::pair(
-                site.track.as_ref().unwrap(),
-                theme,
-                &mut meshes,
-                &mut materials,
-            ),
-        ));
+        let rails = crate::rails::upload(
+            crate::rails::sections(site.track.as_ref().unwrap(), theme),
+            theme,
+            &mut meshes,
+            &mut materials,
+        );
+        for mesh in rails.sections {
+            commands.spawn((
+                TempleRails,
+                Transform::from_translation(OFFSET),
+                mesh,
+                rails.paint.clone(),
+            ));
+        }
         crate::park::load(
             &format!("data/park{level}.bin"),
             crate::park::Layer::Secondary,
@@ -97,11 +101,20 @@ pub fn rebuild(
     }
     let track = site.track.as_mut().unwrap();
     track.install(plan.bake());
-    commands.spawn((
-        TempleRails,
-        Transform::from_translation(OFFSET),
-        crate::rails::pair(track, theme, &mut meshes, &mut materials),
-    ));
+    let rails = crate::rails::upload(
+        crate::rails::sections(track, theme),
+        theme,
+        &mut meshes,
+        &mut materials,
+    );
+    for mesh in rails.sections {
+        commands.spawn((
+            TempleRails,
+            Transform::from_translation(OFFSET),
+            mesh,
+            rails.paint.clone(),
+        ));
+    }
     commands.spawn((
         TempleRails,
         Transform::from_translation(OFFSET),

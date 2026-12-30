@@ -6,9 +6,20 @@ use bevy::{mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology
 const SIDES: usize = 20;
 const RADIUS: f32 = 0.055;
 
-fn sweep(track: &Track, theme: usize) -> Mesh {
+// About 16 metres per AABB. Use global row numbers even at the wrap
+// so adjoining meshes have identical contact points, normals and wear.
+const ROWS: usize = 68;
+pub fn sections(track: &Track, theme: usize) -> Vec<Mesh> {
     let count = (track.length / 0.24).ceil() as usize;
-    let mut points = Vec::with_capacity(count * SIDES * 2);
+    (0..count)
+        .step_by(ROWS)
+        .map(|start| section(track, theme, start, (count - start).min(ROWS)))
+        .collect()
+}
+
+fn section(track: &Track, theme: usize, start: usize, rows: usize) -> Mesh {
+    let count = (track.length / 0.24).ceil() as usize;
+    let mut points = Vec::with_capacity((rows + 1) * SIDES * 2);
     let mut normals = Vec::with_capacity(points.capacity());
     let mut colors = Vec::with_capacity(points.capacity());
     let mut indices = Vec::with_capacity(points.capacity() * 6);
@@ -27,7 +38,8 @@ fn sweep(track: &Track, theme: usize) -> Mesh {
     });
     for x in [-0.45, 0.45] {
         let base = points.len() as u32;
-        for i in 0..count {
+        for row in 0..=rows {
+            let i = (start + row) % count;
             let frame = track.pose(track.length * i as f32 / count as f32);
             let center = frame.transform_point(Vec3::new(x, 0.105, 0.));
             // Keep the running band bright, darken oxidised steel near
@@ -46,8 +58,16 @@ fn sweep(track: &Track, theme: usize) -> Mesh {
                     color[2] * (1. - edge * 1.19),
                     1.,
                 ]);
-                let at = |row: usize, k: usize| base + ((row % count) * SIDES + k % SIDES) as u32;
-                let (a, b, c, d) = (at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
+                if row == rows {
+                    continue;
+                }
+                let at = |r: usize, k: usize| (base as usize + r * SIDES + k % SIDES) as u16;
+                let (a, b, c, d) = (
+                    at(row, j),
+                    at(row, j + 1),
+                    at(row + 1, j + 1),
+                    at(row + 1, j),
+                );
                 indices.extend([a, b, c, a, c, d]);
             }
         }
@@ -59,42 +79,109 @@ fn sweep(track: &Track, theme: usize) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices))
+        .with_inserted_indices(Indices::U16(indices))
 }
 
-pub fn pair(
-    track: &Track,
+#[derive(Clone)]
+pub struct Rails {
+    pub sections: Vec<Mesh3d>,
+    pub paint: MeshMaterial3d<StandardMaterial>,
+}
+
+pub fn upload(
+    sections: Vec<Mesh>,
     theme: usize,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-) -> (Mesh3d, MeshMaterial3d<StandardMaterial>) {
-    (
-        Mesh3d(meshes.add(sweep(track, theme))),
-        MeshMaterial3d(materials.add(StandardMaterial {
+) -> Rails {
+    Rails {
+        sections: sections
+            .into_iter()
+            .map(|mesh| Mesh3d(meshes.add(mesh)))
+            .collect(),
+        paint: MeshMaterial3d(materials.add(StandardMaterial {
             metallic: if theme == 0 { 0.92 } else { 0.78 },
             perceptual_roughness: if theme == 0 { 0.245 } else { 0.285 },
             ..default()
         })),
-    )
+    }
 }
 
 #[test]
 fn wheels_contact_both_closed_tubes() {
     use bevy::mesh::VertexAttributeValues;
+    assert!(2 * (ROWS + 1) * SIDES <= u16::MAX as usize);
     for level in 1..=5 {
         let track = Track::load(level);
-        let mesh = sweep(&track, 0);
-        let Some(VertexAttributeValues::Float32x3(points)) =
-            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-        else {
-            panic!()
-        };
-        let half = points.len() / 2;
-        assert_eq!(mesh.indices().unwrap().len(), 6 * points.len());
-        for (start, x) in [(0, -0.45), (half, 0.45)] {
-            let p = Vec3::from(points[start]);
-            assert!(p.distance(track.pose(0.).transform_point(Vec3::new(x, 0.16, 0.))) < 1e-5);
-            assert!(p.distance(Vec3::from(points[start + half - SIDES])) < 0.3);
+        let parts = sections(&track, 0);
+        let count = (track.length / 0.24).ceil() as usize;
+        assert_eq!(
+            parts
+                .iter()
+                .map(|m| m.indices().unwrap().len())
+                .sum::<usize>(),
+            count * 2 * SIDES * 6
+        );
+        for (i, m) in parts.iter().enumerate() {
+            let next = &parts[(i + 1) % parts.len()];
+            assert!(
+                m.indices()
+                    .unwrap()
+                    .iter()
+                    .all(|index| index < m.count_vertices())
+            );
+            for attr in [
+                Mesh::ATTRIBUTE_POSITION,
+                Mesh::ATTRIBUTE_NORMAL,
+                Mesh::ATTRIBUTE_COLOR,
+            ] {
+                let a = m.attribute(attr).unwrap().get_bytes();
+                let b = next.attribute(attr).unwrap().get_bytes();
+                let width = SIDES * a.len() / m.count_vertices();
+                for side in 0..2 {
+                    let end = (side + 1) * a.len() / 2;
+                    let start = side * b.len() / 2;
+                    assert_eq!(&a[end - width..end], &b[start..start + width]);
+                }
+            }
+            let Some(VertexAttributeValues::Float32x3(points)) =
+                m.attribute(Mesh::ATTRIBUTE_POSITION)
+            else {
+                panic!()
+            };
+            for (start, x) in [(0, -0.45), (points.len() / 2, 0.45)] {
+                let frame = track.pose(track.length * (i * ROWS) as f32 / count as f32);
+                assert!(
+                    Vec3::from(points[start])
+                        .distance(frame.transform_point(Vec3::new(x, 0.16, 0.)))
+                        < 1e-5
+                );
+            }
         }
     }
+}
+
+#[test]
+fn station_view_can_cull_sections_without_removing_track() {
+    use bevy::camera::{CameraProjection, primitives::MeshAabb};
+    let camera = GlobalTransform::from(crate::walk::Walker::default().view());
+    let projection = PerspectiveProjection {
+        fov: 72f32.to_radians(),
+        aspect_ratio: 1280. / 720.,
+        near: 0.05,
+        far: 700.,
+        ..default()
+    };
+    let frustum = projection.compute_frustum(&camera);
+    let mut total = 0;
+    let mut visible = 0;
+    for mesh in sections(&Track::default(), 0) {
+        let triangles = mesh.indices().unwrap().len() / 3;
+        total += triangles;
+        if frustum.intersects_obb_identity(&mesh.get_aabb().unwrap()) {
+            visible += triangles;
+        }
+    }
+    println!("station rail triangles {visible}/{total}");
+    assert!(visible > 0 && visible < total);
 }
