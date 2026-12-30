@@ -642,7 +642,12 @@ pub fn update(
         if buttons.just_pressed(MouseButton::Left) || pad.start {
             let mut best = 24.;
             for (i, p) in e.plan.pts.iter().enumerate() {
-                if let Ok(pos) = camera.0.world_to_viewport(&world, offset + Vec3::from(*p)) {
+                if let Some(pos) = crate::render::world_to_window(
+                    camera.0,
+                    &world,
+                    offset + Vec3::from(*p),
+                    window.size(),
+                ) {
                     let dist = mouse.distance(pos);
                     if dist < best {
                         best = dist;
@@ -652,7 +657,10 @@ pub fn update(
                 }
             }
         } else if e.drag
-            && let Ok(ray) = camera.0.viewport_to_world(&world, mouse)
+            && let Ok(ray) = camera.0.viewport_to_world(
+                &world,
+                crate::render::window_to_viewport(camera.0, mouse, window.size()),
+            )
         {
             let p = &mut e.plan.pts[e.selected];
             let pt = ray.get_point((p[1] - ray.origin.y) / ray.direction.y) - offset;

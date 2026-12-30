@@ -17,8 +17,32 @@ use bevy::{
 };
 
 const DEGRADE_SECS: f32 = 0.8;
-const RECOVER_SECS: f32 = 8.;
+const RECOVER_SECS: f32 = 12.;
 const COOLDOWN_SECS: f32 = 2.;
+
+/// Project a world point into window logical pixels. The 3D camera
+/// renders into a scaled offscreen target, so `world_to_viewport`
+/// returns coordinates in that target's (smaller) pixel space, while
+/// touch/mouse positions and HUD layout are in window pixels. Mixing
+/// the two made every projected hit test land toward the top-left
+/// corner at Eco/Low, which killed the control-panel buttons.
+pub fn world_to_window(
+    camera: &Camera,
+    xf: &GlobalTransform,
+    pos: Vec3,
+    window_size: Vec2,
+) -> Option<Vec2> {
+    let pt = camera.world_to_viewport(xf, pos).ok()?;
+    let viewport = camera.logical_viewport_size().unwrap_or(window_size);
+    Some(pt * window_size / viewport.max(Vec2::ONE))
+}
+
+/// Inverse of [`world_to_window`] for `viewport_to_world` inputs:
+/// convert a window-pixel position into render-target pixels.
+pub fn window_to_viewport(camera: &Camera, pos: Vec2, window_size: Vec2) -> Vec2 {
+    let viewport = camera.logical_viewport_size().unwrap_or(window_size);
+    pos * viewport / window_size.max(Vec2::ONE)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tier {
@@ -65,7 +89,10 @@ impl Tier {
         match self {
             Tier::High => 1.,
             Tier::Balanced => 0.75,
-            Tier::Eco => 0.5,
+            // Eco was 0.5 with shadows on: on the target tablet it
+            // sat at 20fps while Low peaked at 35, a cliff instead
+            // of a step. 0.42 narrows the gap.
+            Tier::Eco => 0.42,
             Tier::Low => 0.28,
         }
     }
@@ -73,7 +100,7 @@ impl Tier {
         let (num_cascades, maximum_distance, first_cascade_far_bound) = match self {
             Tier::High => (4, 150., 10.),
             Tier::Balanced => (2, 90., 10.),
-            Tier::Eco => (1, 60., 60.),
+            Tier::Eco => (1, 45., 45.),
             // One short cascade at Low: shadow rendering re-draws the
             // whole park, so cascade count/distance is the expensive
             // part on weak GPUs; 512px over 55m still reads as shadows.
@@ -101,23 +128,28 @@ impl Tier {
             _ => Tier::High,
         }
     }
-    /// Smoothed frame time above which this tier steps down (~45/25/15fps).
+    /// Smoothed frame time above which this tier steps down (~45/29/22fps).
+    /// Eco used to tolerate down to 15fps, so a tablet running Eco at
+    /// 20fps (Low peaked at 35) was stuck there forever: too slow to
+    /// recover, too fast to degrade.
     fn degrade_above(self) -> f32 {
         match self {
             Tier::High => 0.022,
-            Tier::Balanced => 0.040,
-            Tier::Eco => 0.066,
+            Tier::Balanced => 0.034,
+            Tier::Eco => 0.046,
             Tier::Low => f32::INFINITY,
         }
     }
     /// Smoothed frame time below which this tier steps back up. The gap to
-    /// the next tier's degrade threshold is the hysteresis band.
+    /// the next tier's degrade threshold is the hysteresis band: Low only
+    /// probes Eco again after sustained >27fps, and Eco only holds if it
+    /// stays above ~22fps, so the pair cannot flap quickly.
     fn recover_below(self) -> f32 {
         match self {
             Tier::High => 0.,
             Tier::Balanced => 0.018,
-            Tier::Eco => 0.033,
-            Tier::Low => 0.050,
+            Tier::Eco => 0.026,
+            Tier::Low => 0.037,
         }
     }
 }
@@ -240,7 +272,7 @@ pub fn update(
         ),
         With<Camera3d>,
     >,
-    _window: Single<&Window, With<PrimaryWindow>>,
+    window: Single<&Window, With<PrimaryWindow>>,
     mut sun_light: Single<&mut DirectionalLight>,
     mut variants: Query<(
         &crate::park::FlatMaterial,
@@ -258,6 +290,14 @@ pub fn update(
             *frames = frames.saturating_sub(1);
             *frames > 0
         });
+        // Track window resizes/rotation: the base size was captured
+        // once at startup, so a rotated tablet kept rendering at
+        // the old aspect and stretching it over the new window.
+        let physical = window.resolution.physical_size();
+        if physical.x >= 16 && physical.y >= 16 && physical != target.base {
+            target.base = physical;
+            quality.applied = None;
+        }
     }
     if quality.applied != Some(quality.tier) {
         quality.applied = Some(quality.tier);
@@ -359,10 +399,26 @@ mod tests {
     }
     #[test]
     fn handheld_fps_settles_above_low() {
-        // A phone/tablet at a steady 18fps should sit in Eco, not Low.
+        // A steady 24fps holds Eco (above its ~22fps degrade line).
         let mut q = auto(Tier::Balanced);
         for _ in 0..3000 {
-            q.tick(1. / 18.);
+            q.tick(1. / 24.);
+        }
+        assert_eq!(q.tier, Tier::Eco);
+    }
+    #[test]
+    fn eco_at_20fps_degrades_to_low() {
+        // Regression: Eco at 20fps used to be a dead zone (degrade
+        // line was 15fps, recover line 30fps) and stuck forever,
+        // even though Low on the same device peaked at 35fps.
+        let mut q = auto(Tier::Eco);
+        for _ in 0..600 {
+            q.tick(1. / 20.);
+        }
+        assert_eq!(q.tier, Tier::Low);
+        // Low at a sustained 35fps eventually probes Eco again.
+        for _ in 0..3000 {
+            q.tick(1. / 35.);
         }
         assert_eq!(q.tier, Tier::Eco);
     }

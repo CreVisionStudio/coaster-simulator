@@ -140,10 +140,13 @@ fn pick(
     t: &Track,
     camera: &Camera,
     xf: &GlobalTransform,
+    window_size: Vec2,
 ) {
+    // Project into window pixels: the camera renders to a scaled
+    // offscreen target, so raw viewport coords shrink toward the
+    // top-left and never match the touch position at Eco/Low.
     let dist = |pos| {
-        camera
-            .world_to_viewport(xf, pos)
+        crate::render::world_to_window(camera, xf, pos, window_size)
             .map_or(f32::INFINITY, |pt| pt.distance(p))
     };
     if w.pos.distance(Vec3::new(8.6, 3.2, 2.6)) < 3.4
@@ -376,7 +379,7 @@ pub fn input(
                     && e.phase == TouchPhase::Ended
                     && f.tap(p, now)
                 {
-                    pick(p, &mut d, &mut r, &w, &track, cam.0, cam.1)
+                    pick(p, &mut d, &mut r, &w, &track, cam.0, cam.1, size)
                 }
             }
         }

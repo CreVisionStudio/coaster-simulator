@@ -123,6 +123,7 @@ pub fn update(
     mut pointer: Single<(&mut Visibility, &mut Node), (With<Pointer>, Without<Info>)>,
     info: Single<&Visibility, With<Info>>,
     cam: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    window: Single<&Window>,
     children: Query<&Children>,
     mut text: Query<&mut Text>,
 ) {
@@ -165,7 +166,7 @@ pub fn update(
         }
     }
     if let Some(p) = target(i, &d, &r)
-        && let Ok(pos) = cam.0.world_to_viewport(cam.1, p)
+        && let Some(pos) = crate::render::world_to_window(cam.0, cam.1, p, window.size())
     {
         pointer.1.left = px(pos.x - 12.);
         pointer.1.top = px(pos.y - 26.);

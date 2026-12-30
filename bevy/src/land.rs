@@ -237,9 +237,10 @@ pub fn update(
         *camera.1 = Transform::from_translation(a.focus + rot * Vec3::new(0., 1., 0.62) * a.height)
             .looking_at(a.focus, Vec3::Y);
         if let Some(pos) = pos
-            && let Ok(ray) = camera
-                .0
-                .viewport_to_world(&GlobalTransform::from(*camera.1), pos)
+            && let Ok(ray) = camera.0.viewport_to_world(
+                &GlobalTransform::from(*camera.1),
+                crate::render::window_to_viewport(camera.0, pos, window.size()),
+            )
             && ray.direction.y < -0.02
         {
             let raw = ray.get_point(-ray.origin.y / ray.direction.y).xz();
