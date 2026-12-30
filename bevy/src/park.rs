@@ -247,6 +247,76 @@ impl RawMesh {
         }
         mesh
     }
+    // Split only expensive static batches. Keep small meshes together to
+    // limit draw calls. Each triangle belongs to one cell; no clipping or
+    // welding across seams. Positions remain relative to the original
+    // batch center so shadow and distance transitions stay synchronized.
+    fn spatial_parts(self) -> (Option<Vec3>, Vec<Self>) {
+        let size = self.hi - self.lo;
+        let cells = |span: f32| (span / 5.).round().clamp(1., 4.) as usize;
+        let (nx, nz) = (cells(size.x), cells(size.z));
+        if self.indices.len() < 6000 * 3 || nx * nz == 1 {
+            return (None, vec![self]);
+        }
+        let center = self.center();
+        let mut bins = vec![Vec::new(); nx * nz];
+        for tri in self.indices.chunks_exact(3) {
+            let cell = |axis: usize, n: usize| {
+                if n == 1 {
+                    return 0;
+                }
+                let mean = tri
+                    .iter()
+                    .map(|&i| self.positions[i as usize][axis])
+                    .sum::<f32>()
+                    / 3.;
+                (((mean - self.lo[axis]) * n as f32 / size[axis]) as usize).min(n - 1)
+            };
+            bins[cell(0, nx) + nx * cell(2, nz)].extend_from_slice(tri);
+        }
+        if bins.iter().filter(|b| !b.is_empty()).count() < 2 {
+            return (None, vec![self]);
+        }
+        let mut remap = vec![u32::MAX; self.positions.len()];
+        let mut pieces = Vec::new();
+        for mut indices in bins.into_iter().filter(|b| !b.is_empty()) {
+            let mut sources = Vec::new();
+            for index in &mut indices {
+                let src = *index as usize;
+                if remap[src] == u32::MAX {
+                    remap[src] = sources.len() as u32;
+                    sources.push(src);
+                }
+                *index = remap[src];
+            }
+            let mut lo = Vec3::splat(f32::INFINITY);
+            let mut hi = Vec3::splat(f32::NEG_INFINITY);
+            let positions = sources
+                .iter()
+                .map(|&i| {
+                    remap[i] = u32::MAX;
+                    let p = Vec3::from(self.positions[i]) - center;
+                    lo = lo.min(p);
+                    hi = hi.max(p);
+                    p.to_array()
+                })
+                .collect();
+            pieces.push(Self {
+                positions,
+                indices,
+                lo,
+                hi,
+                normals: sources.iter().map(|&i| self.normals[i]).collect(),
+                uvs: sources.iter().map(|&i| self.uvs[i]).collect(),
+                colors: sources.iter().map(|&i| self.colors[i]).collect(),
+                tangents: self
+                    .tangents
+                    .as_ref()
+                    .map(|t| sources.iter().map(|&i| t[i]).collect()),
+            });
+        }
+        (Some(center), pieces)
+    }
     fn diag(&self) -> f32 {
         (self.hi - self.lo).length()
     }
@@ -822,25 +892,47 @@ fn load_geometry(
     }
     assert!(count > 0);
     let decoded = start.elapsed();
-    let chunks = merged.len();
+
     // Both shadow ranges share one mesh, one upload and the same silhouette.
+    let split = matches!(layer, Layer::Park);
     let ready = bevy::tasks::ComputeTaskPool::get().scope(|scope| {
         for (mat, flat, raw) in merged.into_values() {
-            scope.spawn(async move { (mat, flat, raw.lo, raw.hi, raw.into_mesh()) });
+            scope.spawn(async move {
+                let (origin, parts) = if split {
+                    raw.spatial_parts()
+                } else {
+                    (None, vec![raw])
+                };
+                parts
+                    .into_iter()
+                    .map(|part| {
+                        (
+                            mat.clone(),
+                            flat.clone(),
+                            origin,
+                            part.lo,
+                            part.hi,
+                            part.into_mesh(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            });
         }
     });
-    for (mat, flat, lo, hi, mesh) in ready {
+    let chunks = ready.iter().map(Vec::len).sum::<usize>();
+    for (mat, flat, origin, lo, hi, mesh) in ready.into_iter().flatten() {
         let handle = meshes.add(mesh);
         for (range, shadow) in [(0. ..14., true), (14. ..150., false)] {
             let mut entity = commands.spawn((
                 Mesh3d(handle.clone()),
+                Transform::from_translation(origin.unwrap_or_default()),
                 MeshMaterial3d(mat.clone()),
                 FlatMaterial(mat.clone(), flat.clone()),
                 bevy::camera::primitives::Aabb::from_min_max(lo, hi),
                 bevy::camera::visibility::VisibilityRange {
                     start_margin: range.start..range.start,
                     end_margin: range.end..range.end,
-                    use_aabb: true,
+                    use_aabb: origin.is_none(),
                 },
             ));
             if !shadow {
@@ -1053,4 +1145,113 @@ fn thin_platform_and_uv_seam_survive_decode() {
     assert_eq!(mesh.uvs[3], [6., 2.]);
     assert_ne!(mesh.normals[0], mesh.normals[3]);
     assert_eq!(mesh.indices, [0, 2, 1, 3, 5, 4]);
+}
+
+#[test]
+fn static_parts_keep_crossing_faces_seams_and_shadow_origin() {
+    // The first two faces have a shared edge and different UVs at the same position.
+    let positions = vec![
+        [0., 0., 0.],
+        [2., 1., 0.],
+        [0., 0., 2.],
+        [0., 0., 0.],
+        [18., 0., 0.],
+        [20., 0., 2.],
+    ];
+    let faces = [0, 1, 2, 3, 2, 1, 1, 4, 5];
+    let raw = RawMesh {
+        normals: positions.clone(),
+        uvs: (0..6).map(|i| [i as f32; 2]).collect(),
+        colors: (0..6).map(|i| [i as f32; 4]).collect(),
+        tangents: Some((0..6).map(|i| [i as f32; 4]).collect()),
+        positions: positions.clone(),
+        indices: faces.repeat(2000),
+        lo: Vec3::ZERO,
+        hi: Vec3::new(20., 1., 2.),
+    };
+    let (origin, parts) = raw.spatial_parts();
+    let origin = origin.unwrap();
+    assert_eq!(origin, Vec3::new(10., 0.5, 1.));
+    assert_eq!(parts.len(), 2);
+    let mut counts = [0; 3];
+    for part in parts {
+        for tri in part.indices.chunks_exact(3) {
+            let ids = tri
+                .iter()
+                .map(|&i| part.uvs[i as usize][0] as u32)
+                .collect::<Vec<_>>();
+            counts[faces.chunks_exact(3).position(|f| f == ids).unwrap()] += 1;
+            for (&index, id) in tri.iter().zip(ids) {
+                let i = index as usize;
+                let p = Vec3::from(part.positions[i]);
+                assert!(p.cmpge(part.lo).all() && p.cmple(part.hi).all());
+                assert_eq!((origin + p).to_array(), positions[id as usize]);
+                assert_eq!(part.normals[i], positions[id as usize]);
+                assert_eq!(part.colors[i], [id as f32; 4]);
+                assert_eq!(part.tangents.as_ref().unwrap()[i], [id as f32; 4]);
+            }
+        }
+    }
+    assert_eq!(counts, [2000; 3]);
+}
+
+#[test]
+fn station_view_culls_more_static_triangles() {
+    use bevy::camera::{CameraProjection, primitives::Aabb};
+    let camera = GlobalTransform::from(crate::walk::Walker::default().view());
+    let projection = PerspectiveProjection {
+        fov: 72f32.to_radians(),
+        aspect_ratio: 1280. / 720.,
+        near: 0.05,
+        far: 700.,
+        ..default()
+    };
+    let frustum = projection.compute_frustum(&camera);
+    let visible = |raw: &RawMesh, origin: Vec3| {
+        if frustum.intersects_obb_identity(&Aabb::from_min_max(raw.lo + origin, raw.hi + origin)) {
+            raw.indices.len() / 3
+        } else {
+            0
+        }
+    };
+    let bytes = fs::read("data/park.bin").unwrap();
+    let mut src = Reader(&bytes);
+    assert_eq!(src.bytes(4), b"CV03");
+    let mut mapped = vec![false];
+    let mut groups = HashMap::<_, RawMesh>::new();
+    loop {
+        match src.int() {
+            0 => break,
+            1 => mapped.push(src.material_record().1),
+            2 => {
+                let (part, id, flags) = (src.int(), src.int() as usize, src.int());
+                let raw = src.mesh(mapped[id]);
+                if part != 0 {
+                    continue;
+                }
+                let c = (raw.center() / chunk_m()).floor().as_ivec3();
+                match groups.entry((id, flags, c.x, c.z)) {
+                    std::collections::hash_map::Entry::Occupied(mut e) => e.get_mut().append(raw),
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        e.insert(raw);
+                    }
+                }
+            }
+            _ => panic!("invalid static park"),
+        }
+    }
+    let (mut before, mut after, mut chunks) = (0, 0, 0);
+    let original = groups.len();
+    for raw in groups.into_values() {
+        before += visible(&raw, Vec3::ZERO);
+        let n = raw.indices.len();
+        let (origin, parts) = raw.spatial_parts();
+        assert_eq!(parts.iter().map(|p| p.indices.len()).sum::<usize>(), n);
+        chunks += parts.len();
+        for part in parts {
+            after += visible(&part, origin.unwrap_or_default());
+        }
+    }
+    println!("station frustum {before} -> {after}, static chunks {original} -> {chunks}");
+    assert!(after > 0 && after < before);
 }
