@@ -142,7 +142,11 @@ blender -b --python-exit-code 1 -P tools/coach.py -- /tmp/coach.blend "$PWD/mode
 ZIPをすべて展開し、`coaster-operator.exe` と `data` が並ぶフォルダーから
 `start.cmd` を実行してください。失敗すると終了コードとログの場所が表示されます。
 ログを共有する際はユーザー名などを伏せてください。
-DirectX 12を試すには `start-dx12.cmd` を使います。beta17にはこの新版の起動ファイルが
+Windows版のexeは既定でDirectX 12を使います。通常起動では明示した
+`WGPU_BACKEND` を優先します。`start-dx12.cmd` と `start-compat.cmd` は
+DirectX 12を指定します。終了コード -1073741819 (0xC0000005) はアクセス違反です。
+この番号だけでは障害の起きたモジュールを特定できません。
+beta17にはこの新版の起動ファイルが
 含まれないため、リポジトリの `bevy/start.cmd` を同じフォルダーに
 `start-dx12.cmd` として保存しても試せます。
 VCRUNTIME140.dll がないと表示された場合は

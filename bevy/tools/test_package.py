@@ -22,6 +22,9 @@ class PackageTest(unittest.TestCase):
                 self.assertEqual(script.replace(b"\r\n", b"").count(b"\n"), 0)
                 self.assertIn(b'pushd "%~dp0"', script)
                 self.assertIn(b"WGPU_BACKEND=dx12", script)
+                compat = script.split(b'=="start-compat" (', 1)[1].split(b"\r\n)", 1)[0]
+                self.assertIn(b'WGPU_BACKEND=dx12', compat)
+                self.assertIn(b'COASTER_COMPAT=1', compat)
                 self.assertIn(b"pause", script)
             if os.name == "nt":
                 cmd = ["cmd.exe", "/d", "/c", "start.cmd"]

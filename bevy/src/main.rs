@@ -68,6 +68,22 @@ fn extract_android_assets() {
     unsafe { std::env::set_var("XDG_DATA_HOME", &base) };
 }
 
+// Select the backend before Bevy creates a device. AdapterPolicy runs too
+// late to prevent a native crash during Vulkan device creation.
+fn select_dx12(windows: bool, compatibility: bool, explicit_backend: bool) -> bool {
+    windows && (compatibility || !explicit_backend)
+}
+
+#[test]
+fn windows_backend_policy() {
+    assert!(select_dx12(true, false, false));
+    assert!(select_dx12(true, true, true));
+    assert!(select_dx12(true, true, false));
+    assert!(!select_dx12(true, false, true));
+    assert!(!select_dx12(false, true, false));
+    assert!(!select_dx12(false, false, false));
+}
+
 #[bevy_main]
 fn main() {
     #[cfg(target_os = "android")]
@@ -80,7 +96,7 @@ fn main() {
         {
             std::env::set_current_dir(folder).expect("Cannot access game folder");
         }
-        eprintln!("Startup: loading game data, backend {:?}", std::env::var_os("WGPU_BACKEND"));
+
     }
     let day = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
         day::Day::default()
@@ -91,6 +107,13 @@ fn main() {
     if compatibility {
         eprintln!("Compatibility: preparing mesh instances on the CPU");
     }
+    use bevy::render::settings::{Backends, WgpuSettings};
+    let mut gpu = WgpuSettings::default();
+    if select_dx12(cfg!(windows), compatibility, Backends::from_env().is_some()) {
+        gpu.backends = Some(Backends::DX12);
+    }
+    #[cfg(windows)]
+    eprintln!("Startup: requested graphics backends {:?}", gpu.backends);
     let mut app = App::new();
     let mut pools = bevy::app::TaskPoolPlugin::default();
     // Leave CPU capacity for rendering and gameplay on smaller machines.
@@ -131,6 +154,7 @@ fn main() {
                     ..default()
                 })
                 .set(RenderPlugin {
+                    render_creation: gpu.into(),
                     synchronous_pipeline_compilation: false,
                     ..default()
                 }),
