@@ -410,6 +410,7 @@ pub enum SaveStatus {
     Normal,
     Recovered,
     ReadOnly,
+    Busy,
     Failed,
 }
 
@@ -446,11 +447,51 @@ fn read_save(p: &std::path::Path) -> (Day, SaveStatus) {
     }
 }
 
-pub fn load() -> (Day, SaveStatus) {
-    if std::env::var_os("COASTER_SHOT").is_some() {
-        return (Day::default(), SaveStatus::Normal);
+// Lock a stable sibling: save.json itself is atomically replaced.
+// The OS releases the lock on process exit, including abnormal termination.
+#[derive(Resource)]
+pub struct SaveSession {
+    _lock: fs::File,
+    pub path: PathBuf,
+}
+
+fn open_session(path: PathBuf) -> (Day, SaveStatus, Option<SaveSession>) {
+    let acquire = || -> Result<fs::File, fs::TryLockError> {
+        fs::create_dir_all(path.parent().unwrap()).map_err(fs::TryLockError::Error)?;
+        let file = fs::File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path.with_extension("lock"))
+            .map_err(fs::TryLockError::Error)?;
+        file.try_lock()?;
+        Ok(file)
+    };
+    // Acquire before reading. A competing session may view the snapshot
+    // but never becomes writable, even if the first player later exits.
+    let lock = acquire();
+    let (day, status) = read_save(&path);
+    match lock {
+        Ok(file) => (day, status, Some(SaveSession { _lock: file, path })),
+        Err(error) => {
+            eprintln!("Save lock at {}: {error}", path.display());
+            let reason = match error {
+                fs::TryLockError::WouldBlock => SaveStatus::Busy,
+                fs::TryLockError::Error(_) => SaveStatus::ReadOnly,
+            };
+            (day, reason, None)
+        }
     }
-    let result = read_save(&path());
+}
+
+pub fn load() -> (Day, SaveStatus, Option<SaveSession>) {
+    if std::env::var_os("COASTER_SHOT").is_some()
+        || std::env::var_os("COASTER_BENCH_SWITCH").is_some()
+    {
+        return (Day::default(), SaveStatus::Normal, None);
+    }
+    let result = open_session(path());
     if result.1 != SaveStatus::Normal {
         eprintln!("Save {:?} at {}", result.1, path().display());
     }
@@ -491,19 +532,17 @@ fn write_save(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
 
 pub fn save(
     d: Res<Day>,
+    session: Option<Res<SaveSession>>,
     mut status: ResMut<SaveStatus>,
     mut retry: Local<Option<std::time::Instant>>,
     mut last: Local<Vec<u8>>,
 ) {
-    if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+    let Some(session) = session else {
         return;
-    }
+    };
     if !matches!(d.phase, Phase::Management | Phase::Summary)
-        || std::env::var_os("COASTER_SHOT").is_some()
+        || matches!(*status, SaveStatus::ReadOnly | SaveStatus::Busy)
     {
-        return;
-    }
-    if *status == SaveStatus::ReadOnly {
         return;
     }
     if let Some(when) = *retry {
@@ -517,7 +556,7 @@ pub fn save(
     if *last == bytes && retry.is_none() {
         return;
     }
-    if let Err(e) = write_save(&path(), &bytes) {
+    if let Err(e) = write_save(&session.path, &bytes) {
         eprintln!("Save failed: {e}");
         *retry = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
         *status = SaveStatus::Failed;
@@ -822,5 +861,34 @@ fn interrupted_save_preserves_the_last_valid_generation() {
     assert_eq!(read_save(&p).1, SaveStatus::ReadOnly);
     assert!(write_save(&p, &second).is_err());
     assert_eq!(fs::read(&p).unwrap(), b"{");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn save_lock_survives_replacement_and_releases_on_drop() {
+    let dir = std::env::temp_dir().join(format!(
+        "coaster-lock-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let path = dir.join("save.json");
+    let (mut d, _, session) = open_session(path.clone());
+    let owner = session.unwrap();
+    let first = serde_json::to_vec(&Save::from_day(&d)).unwrap();
+    write_save(&owner.path, &first).unwrap();
+    let (_, status, second) = open_session(path.clone());
+    assert_eq!(status, SaveStatus::Busy);
+    assert!(second.is_none());
+    d.coins += 40;
+    write_save(&path, &serde_json::to_vec(&Save::from_day(&d)).unwrap()).unwrap();
+    assert_eq!(open_session(path.clone()).1, SaveStatus::Busy);
+    drop(owner);
+    let (latest, status, next) = open_session(path);
+    assert_eq!(status, SaveStatus::Normal);
+    assert_eq!(latest.coins, d.coins);
+    drop(next.unwrap());
     fs::remove_dir_all(dir).unwrap();
 }

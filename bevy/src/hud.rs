@@ -181,6 +181,11 @@ pub fn status(
         SaveStatus::Normal => value,
         SaveStatus::Recovered => format!("{value}\n{}",if en {"Recovered the previous save."} else {"前回のバックアップから再開しました"}),
         SaveStatus::ReadOnly => format!("{value}\n{}",if en {"Save unreadable. Progress will not be saved."} else {"セーブを開けません。このプレイは保存されません"}),
+        SaveStatus::Busy => format!("{value}\n{}", if en {
+            "Game already running. This session will not save."
+        } else {
+            "ゲームがすでに起動しています。このプレイは保存されません"
+        }),
         SaveStatus::Failed => format!("{value}\n{}",if en {"Save failed. Retrying in management."} else {"保存できませんでした。管理画面で再試行します"}),
     };
     if label.0 != value {

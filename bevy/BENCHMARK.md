@@ -373,3 +373,11 @@ change does not alter the game loop. The local ZIP matched 80 runtime files.
 Run `python tools/check_data.py PATH` with the matching bevy/data directory
 to check a desktop distribution ZIP or the signed APK. Unwrap any outer
 GitHub Actions artifact ZIP first.
+
+### Concurrent save protection
+Local Linux llvmpipe compatibility, high 1280×720, release without thin LTO.
+Single startup and 5+12 stationary samples. Before (c98bfe7) 30.433 s,
+0.345 FPS, 0.334 low. After 27.401 s, 0.317 FPS, 0.275 low.
+The screenshot harness bypasses save access. These runs do not measure
+lock overhead. In a separate ordinary launch another process held the
+lock in an isolated profile. The game reported Busy. No performance claim.

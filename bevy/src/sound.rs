@@ -505,7 +505,12 @@ pub fn restore(mut d: ResMut<Day>) {
         }
     }
 }
-pub fn persist(d: Res<Day>, mut last: Local<Option<(u8, bool, bool, bool)>>) {
+pub fn persist(
+    d: Res<Day>,
+    session: Option<Res<crate::office::SaveSession>>,
+    mut last: Local<Option<(u8, bool, bool, bool)>>,
+) {
+    let Some(session) = session else { return; };
     let s = &d.office.sound;
     let values = (s.volume, s.muted, s.english, s.show_fps);
     if last
@@ -515,7 +520,7 @@ pub fn persist(d: Res<Day>, mut last: Local<Option<(u8, bool, bool, bool)>>) {
     {
         return;
     }
-    let path = crate::office::path().with_file_name("sound.json");
+    let path = session.path.with_file_name("sound.json");
     let tmp = path.with_extension("tmp");
     if let Err(err) = std::fs::create_dir_all(path.parent().unwrap())
         .and_then(|_| std::fs::write(&tmp, serde_json::to_vec(s).unwrap()))

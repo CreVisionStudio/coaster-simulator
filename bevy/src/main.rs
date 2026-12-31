@@ -104,11 +104,7 @@ fn main() {
         }
 
     }
-    let (day, save_status) = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
-        (day::Day::default(), office::SaveStatus::Normal)
-    } else {
-        office::load()
-    };
+    let (day, save_status, save_session) = office::load();
     let compatibility = std::env::var_os("COASTER_COMPAT").is_some();
     if compatibility {
         eprintln!("Compatibility: preparing mesh instances on the CPU");
@@ -125,6 +121,9 @@ fn main() {
     // Leave CPU capacity for rendering and gameplay on smaller machines.
     if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) {
         pools.task_pool_options.async_compute.min_threads = 2;
+    }
+    if let Some(session) = save_session {
+        app.insert_resource(session);
     }
     app.insert_resource(ClearColor(Color::srgb_u8(151, 197, 232)))
         .insert_resource(GlobalAmbientLight {
