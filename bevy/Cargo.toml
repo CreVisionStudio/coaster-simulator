@@ -25,3 +25,6 @@ path = "src/lib.rs"
 
 [target.'cfg(target_os = "android")'.dependencies]
 bevy_android = "=0.20.1"
+
+[build-dependencies]
+blake3 = { version = "=1.8.9", default-features = false }

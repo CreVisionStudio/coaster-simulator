@@ -548,3 +548,19 @@ each cluster catches light while the dense interior is darker.
 | CHECK_QUEUE + CHECK_WALK |0.421 / 0.450|0.349 / 0.404|2867.444 / 2473.388|
 
 Single short runs on a shared CPU are insufficient to establish a speedup.
+
+### Android extraction recovery
+
+Linux filesystem harness using the Android build manifest and installation
+function with ordinary files as sources. 81 local assets (1,112,178,099
+bytes, including the extra local track.txt). All 80 required assets present.
+First install 7.806 s, unchanged pass 1.835 ms (zero files copied), repair
+after truncating people/0.skin 27.253 ms (one copied). This does not measure
+APK decompression or device storage. Same-size corruption after successful
+installation is not scanned on warm starts.
+
+Desktop regression only: local release without thin LTO, Linux llvmpipe
+compatibility, high 1280×720, 5+12 stationary frames. Before e19ba20 and
+after: visible HUD + park 32.362 / 27.957 s, FPS 0.333 / 0.343, 1% low
+0.281 / 0.316. Both screens checked. The Android path is disabled here,
+so these differences are not evidence of an optimization.

@@ -36,41 +36,8 @@ use bevy::{
     },
     window::{PresentMode, WindowResolution},
 };
-#[cfg(target_os = "android")]
-fn extract_android_assets() {
-    // The game reads data/ via std::fs; on Android those files ship
-    // as APK assets, so unpack them once into internal storage and
-    // run from there.
-    use std::io::Read;
-    let Some(app) = bevy_android::ANDROID_APP.get() else { return };
-    let Some(base) = app.internal_data_path() else { return };
-    let marker = base.join("data/.extracted-leaves1");
-    if !marker.exists() {
-        let manager = app.asset_manager();
-        for dir in ["data", "data/people", "data/sound"] {
-            let Ok(cdir) = std::ffi::CString::new(dir) else { continue };
-            let Some(mut listing) = manager.open_dir(&cdir) else { continue };
-            let names: Vec<std::ffi::CString> = listing.by_ref().collect();
-            for name in names {
-                let file = name.to_string_lossy().into_owned();
-                let rel = format!("{dir}/{file}");
-                let Ok(cpath) = std::ffi::CString::new(rel.clone()) else { continue };
-                let Some(mut asset) = manager.open(&cpath) else { continue };
-                let dest = base.join(&rel);
-                if let Some(parent) = dest.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                if let Ok(mut out) = std::fs::File::create(&dest) {
-                    let _ = std::io::copy(&mut asset, &mut out);
-                }
-            }
-        }
-        let _ = std::fs::write(&marker, b"1");
-    }
-    let _ = std::env::set_current_dir(&base);
-    // SAFETY: called before any threads are spawned.
-    unsafe { std::env::set_var("XDG_DATA_HOME", &base) };
-}
+#[cfg(any(test, target_os = "android"))]
+mod android_assets;
 
 // Select the backend before Bevy creates a device. AdapterPolicy runs too
 // late to prevent a native crash during Vulkan device creation.
@@ -93,7 +60,10 @@ fn main() {
     let started = std::time::Instant::now();
     diagnostics::start();
     #[cfg(target_os = "android")]
-    extract_android_assets();
+    if let Err(error) = android_assets::extract() {
+        eprintln!("Android asset installation failed: {error}");
+        return;
+    }
     #[cfg(target_os = "windows")]
     {
         if let Ok(exe) = std::env::current_exe()
