@@ -559,25 +559,60 @@ impl Plugin for AdapterPolicy {
     }
 }
 
-// Keep Windows from displaying the unpainted swapchain during startup.
-// A pending optional shader must not leave the application hidden forever.
+#[derive(Clone, Copy, Default)]
+struct RenderProgress {
+    frames: u32,
+    pending: usize,
+}
+
+impl RenderProgress {
+    fn ready(self) -> bool {
+        self.frames >= 2 && self.pending == 0
+    }
+
+    fn reveal(self, seconds: u64) -> bool {
+        // Give slow first draws a chance to finish. Still allow a window to
+        // surface if a driver needs a visible swapchain to make progress.
+        self.ready() || (self.frames >= 2 && seconds >= 10) || seconds >= 20
+    }
+}
+
+#[test]
+fn reveal_distinguishes_slow_first_draw_from_optional_shaders() {
+    let mut progress = RenderProgress::default();
+    assert!(!progress.reveal(10));
+    assert!(progress.reveal(20));
+    progress.frames = 1;
+    assert!(!progress.reveal(11));
+    progress.frames = 2;
+    progress.pending = 1;
+    assert!(!progress.reveal(9));
+    assert!(progress.reveal(10));
+    assert!(!progress.ready());
+    progress.pending = 0;
+    assert!(progress.reveal(0));
+}
+
 pub fn reveal_after_render(app: &mut App, started: std::time::Instant) {
     use bevy::render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache};
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    };
-    let ready = Arc::new(AtomicBool::new(false));
-    let signal = ready.clone();
+    use std::sync::{Arc, Mutex};
+
+    let progress = Arc::new(Mutex::new(RenderProgress::default()));
+    let signal = progress.clone();
     app.sub_app_mut(RenderApp).add_systems(
         Render,
-        (move |cache: Res<PipelineCache>, mut frames: Local<u32>| {
-            if signal.load(Ordering::Relaxed) {
+        (move |cache: Res<PipelineCache>, mut state: Local<RenderProgress>| {
+            if state.ready() {
                 return;
             }
-            *frames += 1;
-            if *frames >= 2 && cache.waiting_pipelines().next().is_none() {
-                signal.store(true, Ordering::Release);
+            state.frames += 1;
+            state.pending = cache.waiting_pipelines().count();
+            *signal.lock().unwrap() = *state;
+            if state.frames == 1 || state.ready() {
+                eprintln!(
+                    "Startup: renderer frames={} pending={} elapsed_ms={:.3}",
+                    state.frames, state.pending, started.elapsed().as_secs_f64() * 1000.
+                );
             }
         })
         .after(RenderSystems::Render),
@@ -587,20 +622,20 @@ pub fn reveal_after_render(app: &mut App, started: std::time::Instant) {
         move |mut window: Single<&mut Window, With<PrimaryWindow>>,
               mut shown: Local<bool>,
               mut start: Local<Option<std::time::Instant>>| {
-            if !*shown
-                && (ready.load(Ordering::Acquire)
-                    || start
-                        .get_or_insert_with(std::time::Instant::now)
-                        .elapsed()
-                        .as_secs()
-                        >= 10)
-            {
+            if *shown {
+                return;
+            }
+            let elapsed = start.get_or_insert_with(std::time::Instant::now).elapsed();
+            let state = *progress.lock().unwrap();
+            if state.reveal(elapsed.as_secs()) {
                 eprintln!(
-                    "Startup: showing window {}x{} ready={} reveal_ms={:.3}",
+                    "Startup: showing window {}x{} ready={} reveal_ms={:.3} frames={} pending={}",
                     window.physical_width(),
                     window.physical_height(),
-                    ready.load(Ordering::Acquire),
-                    started.elapsed().as_secs_f64() * 1000.
+                    state.ready(),
+                    started.elapsed().as_secs_f64() * 1000.,
+                    state.frames,
+                    state.pending,
                 );
                 window.visible = true;
                 *shown = true;

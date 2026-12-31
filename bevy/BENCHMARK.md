@@ -582,3 +582,24 @@ The second patched reveal hit the fallback before readiness. Reveal is not
 time to playable. The short runs reverse direction and establish no speedup.
 At 960×540 the original panel cut off the test ride row and hid confirm and
 cancel. Captures at 854×480, 960×540 and 1280×720 show all three after the fix.
+
+### Startup render progress and visibility guard
+
+Linux llvmpipe, high compatibility mode, local release without thin LTO,
+960×540 CHECK_EDITOR, 5 warmup + 12 frames. Excluded an initial baseline
+that overlapped compilation. Runs in execution order:
+
+| Build | Window reveal (s) | FPS | 1% low |
+|---|---:|---:|---:|
+| guarded | 25.87 | 0.642 | 0.606 |
+| 410a3e9 | 25.36 | 0.538 | 0.371 |
+| 410a3e9 | 28.40 | 0.652 | 0.616 |
+| guarded | 25.10 | 0.641 | 0.581 |
+
+All four reported ready. The first guarded run reported 33 pending pipelines
+after render frame one and zero after frame two. These timestamps include
+rendering and scheduling, not just compilation. The 10 s fallback now
+requires two completed render iterations, with a 20 s escape if fewer
+complete (checked on Update, not a watchdog for a blocked driver).
+Timeout paths tested in isolation. No demonstrated speedup or Windows GPU
+validation. The 960×540 editor capture showed the scene and complete menu.

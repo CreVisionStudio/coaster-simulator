@@ -390,6 +390,7 @@ fn report_line(line: &str) -> bool {
     [
         "BENCH_DEVICE ",
         "Startup: showing window ",
+        "Startup: renderer frames=",
         "BENCH ",
         "SWITCH ",
         "SWITCH_WINDOW ",
