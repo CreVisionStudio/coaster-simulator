@@ -9,6 +9,40 @@ use std::{collections::HashMap, fs};
 
 pub(crate) struct Reader<'a>(pub(crate) &'a [u8]);
 
+// Keep the stone paving sharp at grazing angles. Leave packed
+// normal/ORM maps, small props and unlit cards on the cheaper sampler.
+fn filter_surface_color(image: &mut Image, flags: u32) {
+    let desc = &image.texture_descriptor;
+    if flags != 0
+        && desc.size.width.max(desc.size.height) >= 2048
+        && desc.mip_level_count > 1
+        && let ImageSampler::Descriptor(sampler) = &mut image.sampler
+    {
+        sampler.anisotropy_clamp = 2;
+    }
+}
+
+#[test]
+fn anisotropy_is_limited_to_large_mipmapped_surface_colors() {
+    for (width, levels, flags, expected) in [
+        (2048, 12, 3, 2),
+        (1024, 11, 1, 1),
+        (2048, 12, 0, 1),
+        (2048, 1, 3, 1),
+        (512, 10, 3, 1),
+    ] {
+        let mut image = Image::default();
+        image.texture_descriptor.size.width = width;
+        image.texture_descriptor.mip_level_count = levels;
+        image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
+        filter_surface_color(&mut image, flags);
+        let ImageSampler::Descriptor(sampler) = image.sampler else {
+            panic!("missing sampler");
+        };
+        assert_eq!(sampler.anisotropy_clamp, expected);
+    }
+}
+
 impl<'a> Reader<'a> {
     pub(crate) fn bytes(&mut self, n: usize) -> &'a [u8] {
         let (data, next) = self.0.split_at(n);
@@ -76,9 +110,11 @@ impl<'a> Reader<'a> {
         image
     }
     pub(crate) fn material(&mut self, images: &mut Assets<Image>) -> StandardMaterial {
-        let color = images.add(self.texture());
+        let mut color = self.texture();
         let flags = self.int();
         assert!(flags <= 3);
+        filter_surface_color(&mut color, flags);
+        let color = images.add(color);
         let mut linear = || {
             let mut image = self.texture();
             image.texture_descriptor.format = TextureFormat::Rgba8Unorm;

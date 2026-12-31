@@ -418,3 +418,22 @@ without thin LTO, 5 warmup + 12 frames each. Before (0f78107) 0.469 FPS,
 0.427 low, 2342.592 ms worst. After 0.477 FPS, 0.421 low, 2374.430 ms worst.
 No speedup established. Both captures show the course and side panel.
 Pointer boundary behavior was unit tested, not exercised on a touch device.
+
+### Station paving at grazing angles
+
+Linux Vulkan llvmpipe compatibility, high 1280×720, local release without
+thin LTO. Separate opening captures and 5 warm-up + 12 static frame samples.
+A = 32a54a6. Trial 4× used mapped color maps ≥1024 on the longer edge.
+B = 2× for mapped color maps ≥2048 with mip levels. Linear data maps unchanged.
+
+| order | first park + HUD s | FPS | 1% low | worst ms |
+|---|---:|---:|---:|---:|
+| A |31.587|0.346|0.328|3044.433|
+| trial 4× |27.061|0.305|0.215|4660.866|
+| B |29.227|0.327|0.307|3252.781|
+| B | — |0.312|0.266|3759.245|
+| A | — |0.321|0.280|3567.485|
+
+The station opening crop (530×160 at 420,540) showed clearer stone edges
+and surface texture with B. Both B samples ran slower than paired A samples.
+This is a visual tradeoff. Recheck GPU cost and motion shimmer in final QA.
