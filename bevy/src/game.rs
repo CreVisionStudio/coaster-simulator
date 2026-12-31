@@ -97,7 +97,7 @@ impl Plugin for GamePlugin {
             (
                 hud::status.run_if(readout()),
                 (hud::info, guide::update).chain().run_if(readout()),
-                (hud::menu, touch::draw, locale::title)
+                (hud::menu, hud::fit_menu, touch::draw, locale::title)
                     .chain()
                     .run_if(|| std::env::var_os("COASTER_NO_HUD").is_none()),
                 hud::fps,

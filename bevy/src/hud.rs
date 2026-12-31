@@ -352,7 +352,52 @@ pub fn click(
         }
     }
 }
+// Keep horizontal dimensions and text sizes stable while tightening tall menus.
+fn menu_spacing(height: f32, lines: usize, compact: bool) -> (i32, i32, i32) {
+    let (gap, row) = if compact { (4, 34) } else { (6, 37) };
+    let available = height.floor() as i32 - 68 - 12 - 4;
+    let body = lines.saturating_sub(1) as i32;
+    if body == 0 || 40 + 38 + body * (gap + row) <= available {
+        return (20, gap, row);
+    }
+    (10, 3, ((available - 20 - 38) / body - 3).clamp(23, row))
+}
+
+// Wrapped translations and very small logical viewports may still overflow.
+// Scale the whole button hierarchy about the top-right corner, including hit tests.
+pub fn fit_menu(
+    window: Single<&Window>,
+    mut panels: Query<(&ComputedNode, &mut UiTransform), With<Panel>>,
+) {
+    for (node, mut transform) in &mut panels {
+        let size = node.size() * node.inverse_scale_factor();
+        if size.min_element() <= 0. {
+            continue;
+        }
+        let scale = ((window.height() - 80.) / size.y)
+            .min((window.width() - 36.) / size.x)
+            .clamp(0.01, 1.);
+        let offset = (1. - scale) * 50.;
+        transform.set_if_neq(UiTransform {
+            scale: Vec2::splat(scale),
+            translation: Val2::percent(offset, -offset),
+            ..default()
+        });
+    }
+}
+
+#[test]
+fn editor_menu_preserves_normal_spacing_and_fits_short_windows() {
+    assert_eq!(menu_spacing(720., 14, true), (20, 4, 34));
+    assert_eq!(menu_spacing(540., 7, false), (20, 6, 37));
+    for height in [480, 540, 600] {
+        let (pad, gap, row) = menu_spacing(height as f32, 14, true);
+        assert!(68 + 4 + 2 * pad + 38 + 13 * (gap + row) <= height - 12);
+    }
+}
+
 pub fn menu(
+    window: Single<&Window>,
     mut commands: Commands,
     mut cursor: Single<&mut CursorOptions>,
     d: Res<Day>,
@@ -847,6 +892,12 @@ pub fn menu(
             _ => {}
         }
     }
+    let half = rows
+        .iter()
+        .filter(|(_, a)| matches!(a, Some(Action::Fare(_) | Action::TempleFare(_))))
+        .count();
+    let compact = d.editor.is_some() || d.office.page >= 10 || d.phase == Phase::Management;
+    let (pad, gap, row) = menu_spacing(window.height(), rows.len() - half / 2, compact);
     let mut key = rows
         .iter()
         .map(|(s, _)| s.as_str())
@@ -854,6 +905,9 @@ pub fn menu(
         .join("|");
     if d.office.page == 10 {
         key.push_str(&d.office.tools.tool.to_string());
+    }
+    if !rows.is_empty() {
+        key.push_str(&format!("|{pad}/{gap}/{row}"));
     }
     if *previous == key {
         return;
@@ -879,18 +933,12 @@ pub fn menu(
                 right: px(18),
                 top: px(68),
                 width: px(400),
-                padding: UiRect::all(px(20)),
+                padding: UiRect::axes(px(20), px(pad)),
                 border_radius: BorderRadius::all(px(14)),
                 border: UiRect::top(px(4)),
                 column_gap: px(6),
                 flex_wrap: FlexWrap::Wrap,
-                row_gap: px(
-                    if d.editor.is_some() || d.office.page >= 10 || d.phase == Phase::Management {
-                        4
-                    } else {
-                        6
-                    },
-                ),
+                row_gap: px(gap),
                 flex_direction: FlexDirection::Row,
                 ..default()
             },
@@ -907,16 +955,7 @@ pub fn menu(
                             percent(100)
                         },
                         border_radius: BorderRadius::all(px(7)),
-                        min_height: px(
-                            if d.editor.is_some()
-                                || d.office.page >= 10
-                                || d.phase == Phase::Management
-                            {
-                                34
-                            } else {
-                                37
-                            },
-                        ),
+                        min_height: px(row),
                         align_items: AlignItems::Center,
                         justify_content: if action.is_some() {
                             JustifyContent::Center

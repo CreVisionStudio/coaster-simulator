@@ -564,3 +564,21 @@ compatibility, high 1280×720, 5+12 stationary frames. Before e19ba20 and
 after: visible HUD + park 32.362 / 27.957 s, FPS 0.333 / 0.343, 1% low
 0.281 / 0.316. Both screens checked. The Android path is disabled here,
 so these differences are not evidence of an optimization.
+
+### Editor menu height on short windows
+
+Linux Vulkan llvmpipe, compatibility, high, local release without thin LTO,
+CHECK_EDITOR resized to 960×540, 5 warmup + 12 frames per run.
+Order was baseline / patched / patched / baseline.
+
+| Build | Window reveal (s) | Ready | FPS | 1% low |
+|---|---:|---|---:|---:|
+| ebf208c | 36.62 | yes | 0.467 | 0.392 |
+| responsive menu | 29.79 | yes | 0.406 | 0.327 |
+| responsive menu | 37.22 | no | 0.588 | 0.503 |
+| ebf208c | 28.92 | yes | 0.483 | 0.320 |
+
+The second patched reveal hit the fallback before readiness. Reveal is not
+time to playable. The short runs reverse direction and establish no speedup.
+At 960×540 the original panel cut off the test ride row and hid confirm and
+cancel. Captures at 854×480, 960×540 and 1280×720 show all three after the fix.
