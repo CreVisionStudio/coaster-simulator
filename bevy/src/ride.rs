@@ -397,15 +397,27 @@ pub fn duplicate(
     mut commands: Commands,
     day: Res<crate::day::Day>,
     track: Res<Track>,
-    parts: Query<(&Part, &Mesh3d, &MeshMaterial3d<StandardMaterial>), Without<Duplicate>>,
+    parts: Query<
+        (
+            &Part,
+            &Mesh3d,
+            &MeshMaterial3d<StandardMaterial>,
+            Option<&crate::lamps::Lamp>,
+        ),
+        Without<Duplicate>,
+    >,
     mut created: Local<bool>,
 ) {
     if *created || !day.office.second {
         return;
     }
-    for (part, mesh, material) in &parts {
+    for (part, mesh, material, lamp) in &parts {
         if matches!(track.parts[part.0], Joint::Car(_) | Joint::Bar(_, _)) {
-            commands.spawn((Part(part.0), mesh.clone(), material.clone(), Duplicate));
+            let mut entity =
+                commands.spawn((Part(part.0), mesh.clone(), material.clone(), Duplicate));
+            if let Some(lamp) = lamp {
+                entity.insert(*lamp);
+            }
         }
     }
     *created = true;

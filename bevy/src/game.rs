@@ -86,6 +86,7 @@ impl Plugin for GamePlugin {
                 crate::sky::update,
                 render::update,
                 ride::animate,
+                crate::lamps::update,
                 people::update.run_if(|| std::env::var_os("COASTER_NO_PEOPLE").is_none()),
             )
                 .chain()

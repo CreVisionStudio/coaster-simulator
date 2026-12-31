@@ -232,3 +232,14 @@ cloud_call = '\t_build_clouds(cloud_puffs)'
 assert text.count(cloud_call) == 1
 text = text.replace(cloud_call, '')
 path.write_text(text + Path('tools/nature.inc').read_text())
+
+# Preserve the physical bar number in the upper bits of the surface key.
+# The exporter would otherwise merge both lamps into the red body material.
+train = path.read_text()
+tag = 'lamp_mat.emission_enabled = true'
+assert train.count(tag) == 1
+path.write_text(train.replace(tag, 'lamp_mat.set_meta("bar_lamp", ci * 2 + si + 1)\n\t\t\t' + tag))
+shader = capture.read_text()
+tag = 'return (4096 if mat'
+assert shader.count(tag) == 1
+capture.write_text(shader.replace(tag, 'return ((int(mat.get_meta("bar_lamp", 0)) << 16) if mat else 0) | (4096 if mat'))

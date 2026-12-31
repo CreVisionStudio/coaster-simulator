@@ -344,3 +344,23 @@ Both startup images showed the park and controls. These timings vary
 substantially even without gameplay code changes. The ZIP contained all
 32 expected documents with identical bytes. This checks distribution of
 recorded asset notices, not legal clearance of all dependencies.
+
+### Restraint lamp parity
+
+Rebake the data using prepare.sh. CHECK_QUEUE=1 CHECK_BOARDING=1 CHECK_CAR=1
+with COASTER_SHOT shows red before checking. Add CHECK_LAMPS=1 to see
+green for seat 0, amber for the loose second restraint and red behind.
+This test view reached the reveal timeout once but the resulting image
+showed the scene and UI. Verified 12 primary and 8 temple lamp identifiers
+in the export. The duplicate train uses its existing shared closure state.
+
+Local Linux release without thin LTO, llvmpipe compatibility High 1280×720,
+five warmup + 12 measured updates with the same boarded view, one run each.
+
+| build | average FPS | 1% low | max interval (ms) |
+|---|---:|---:|---:|
+|fc7ce92|0.195|0.180|5553.733|
+|individual lamps|0.205|0.168|5957.929|
+
+The park retained 3,424,670 triangles. Six additional batches separate the
+paired indicators. The times do not establish an FPS improvement.

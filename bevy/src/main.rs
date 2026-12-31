@@ -13,6 +13,7 @@ mod hud;
 mod land;
 mod lane;
 mod light;
+mod lamps;
 mod sky;
 mod office;
 mod park;
@@ -43,7 +44,7 @@ fn extract_android_assets() {
     use std::io::Read;
     let Some(app) = bevy_android::ANDROID_APP.get() else { return };
     let Some(base) = app.internal_data_path() else { return };
-    let marker = base.join("data/.extracted-sky1");
+    let marker = base.join("data/.extracted-lamps1");
     if !marker.exists() {
         let manager = app.asset_manager();
         for dir in ["data", "data/people", "data/sound"] {
@@ -556,6 +557,14 @@ fn check_view(
                 walker.pos = Vec3::new(4.96, 3.55, 2.05);
                 walker.yaw = 0.685;
                 walker.pitch = -0.39;
+                if std::env::var_os("CHECK_LAMPS").is_some() {
+                    day.mode = day::Boarding::Check;
+                    day.checked[0] = true;
+                    day.checked[1] = true;
+                    day.loose = Some(1);
+                    r.gate = 0.;
+                    r.gate_target = 0.;
+                }
             }
         }
         if std::env::var_os("CHECK_PHOTO").is_some() {

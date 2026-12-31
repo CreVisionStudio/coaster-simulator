@@ -891,6 +891,11 @@ fn load_geometry(
                 tag => panic!("unknown record {tag}"),
             },
         };
+        let lamp = (surface >> 16).checked_sub(1);
+        let surface = surface & 0xffff;
+        if lamp.is_some() {
+            raw.colors.fill([1.; 4]);
+        }
         let (mask, roughness, metallic) = surface_properties(surface);
         let mat = cache.entry((id, surface)).or_insert_with(|| {
             materials.add(StandardMaterial {
@@ -973,6 +978,11 @@ fn load_geometry(
             FlatMaterial(mat.clone(), flat.clone()),
             bevy::camera::primitives::Aabb::from_min_max(lo, hi),
         ));
+        if let Some(index) = lamp {
+            entity
+                .remove::<FlatMaterial>()
+                .insert(crate::lamps::Lamp(index as usize));
+        }
         // Distance culling by mesh size: small props are invisible
         // long before the camera far plane, and the baked park is
         // ~3.5M triangles across ~1300 meshes, so dropping far
