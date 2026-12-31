@@ -931,6 +931,9 @@ fn load_geometry(
         let surface = surface & 0xffff;
         if lamp.is_some() {
             raw.colors.fill([1.; 4]);
+            for (uv, normal) in raw.uvs.iter_mut().zip(&raw.normals) {
+                *uv = crate::lamps::lens_uv(*normal);
+            }
         }
         let (mask, roughness, metallic) = surface_properties(surface);
         let mat = cache.entry((id, surface)).or_insert_with(|| {

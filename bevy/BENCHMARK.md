@@ -452,3 +452,12 @@ and direction-based reflection gradient. Captures checked at both positions.
 Separate first visible opening HUD + park: 29.227 / 28.693 seconds.
 Short samples show mixed results. No performance improvement established.
 Cloudy and rainy fog distances were regression-tested numerically.
+
+### Restraint lens shading
+
+Linux llvmpipe, high 1280×720 compatibility, local release without thin LTO,
+CHECK_QUEUE + CHECK_BOARDING + CHECK_CAR, warm-up 5 and 12 static frames.
+Before 09b384e: 0.245 FPS, 0.222 low, 4497.073 ms worst. Shared lens ramp:
+0.240 FPS, 0.229 low, 4363.693 ms worst. Mixed short samples, no speedup
+claim. Inspected red before and after, then CHECK_LAMPS with orange and
+green adjacent and red behind. One 32×1 RGBA texture shared by all lamps.
