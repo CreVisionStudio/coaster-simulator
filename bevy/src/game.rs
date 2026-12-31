@@ -83,6 +83,7 @@ impl Plugin for GamePlugin {
                 sound::update,
                 sound::persist,
                 light::update,
+                crate::sky::update,
                 render::update,
                 ride::animate,
                 people::update.run_if(|| std::env::var_os("COASTER_NO_PEOPLE").is_none()),

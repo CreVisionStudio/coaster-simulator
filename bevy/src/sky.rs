@@ -1,0 +1,162 @@
+//! Camera-centred sky. Noise is evaluated in world directions, so adjacent
+//! cube faces agree. Use Bevy's ordinary skybox pass and a single texture.
+use bevy::{
+    asset::RenderAssetUsages,
+    light::Skybox,
+    prelude::*,
+    render::render_resource::{
+        Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+    },
+    tasks::{AsyncComputeTaskPool, Task},
+};
+
+const SIZE: u32 = 256;
+
+fn direction(face: u32, u: f32, v: f32) -> Vec3 {
+    let p = match face {
+        0 => Vec3::new(1., -v, -u),
+        1 => Vec3::new(-1., -v, u),
+        2 => Vec3::new(u, 1., v),
+        3 => Vec3::new(u, -1., -v),
+        4 => Vec3::new(u, -v, 1.),
+        _ => Vec3::new(-u, -v, -1.),
+    };
+    p.normalize()
+}
+
+fn noise(p: Vec2) -> f32 {
+    let cell = p.floor();
+    let f = p - cell;
+    let w = f * f * (3. - 2. * f);
+    let sample = |x: i32, y: i32| {
+        let mut k = ((cell.x as i32 + x) as u32).wrapping_mul(0x9e3779b1)
+            ^ ((cell.y as i32 + y) as u32).wrapping_mul(0x85ebca77);
+        k = (k ^ (k >> 16)).wrapping_mul(0x7feb352d);
+        k = (k ^ (k >> 15)).wrapping_mul(0x846ca68b);
+        (k ^ (k >> 16)) as f32 / u32::MAX as f32
+    };
+    sample(0, 0)
+        .lerp(sample(1, 0), w.x)
+        .lerp(sample(0, 1).lerp(sample(1, 1), w.x), w.y)
+}
+
+fn cloud(mut p: Vec2) -> f32 {
+    let mut value = 0.;
+    let mut weight = 0.52;
+    for _ in 0..6 {
+        value += weight * noise(p);
+        p = Vec2::new(1.62 * p.x - 1.21 * p.y, 1.21 * p.x + 1.62 * p.y) + 17.;
+        weight *= 0.5;
+    }
+    value
+}
+
+#[derive(Clone, Copy)]
+struct Sky {
+    horizon: Vec3,
+    sun: Vec3,
+    grey: f32,
+    time: f32,
+}
+impl Sky {
+    fn color(self, d: Vec3) -> Vec3 {
+        let h = d.y.max(0.);
+        let zenith = Vec3::new(0.055, 0.23, 0.52).lerp(Vec3::new(0.34, 0.41, 0.50), self.grey);
+        let depth = 1. - (-3.6 * h).exp();
+        let gradient = self.horizon.lerp(zenith, depth);
+        if h < 0.008 {
+            return gradient;
+        }
+        let proximity = (d.dot(self.sun) - 1.).min(0.);
+        let warm = Vec3::new(1., 0.68, 0.37);
+        let glow = warm
+            * (1. - self.grey)
+            * (0.38 * (proximity * 5.).exp() + 0.58 * (proximity * 145.).exp());
+        let p = Vec2::new(d.x, d.z) * 2.1 / (h + 0.07) + Vec2::new(0.9, -0.3) * self.time;
+        let density = cloud(p);
+        let cover = ((density - 0.54 + self.grey * 0.31) * 6.).clamp(0., 1.);
+        let opacity = cover * cover * (3. - 2. * cover) * (h * 7.).min(1.);
+        let rim = 0.65 + 0.35 * (1. - cover);
+        let cloud_color =
+            (self.horizon.lerp(Vec3::ONE, 0.53) * rim + glow * 0.42) * (1. - 0.42 * self.grey);
+        (gradient + glow).lerp(cloud_color, opacity)
+    }
+
+    fn image(self) -> Image {
+        let mut pixels = Vec::with_capacity((SIZE * SIZE * 24) as usize);
+        let coord = |i: u32| (2. * i as f32 + 1.) / SIZE as f32 - 1.;
+        for face in 0..6 {
+            for y in 0..SIZE {
+                for x in 0..SIZE {
+                    let color = self.color(direction(face, coord(x), coord(y)));
+                    pixels.extend(color.to_array().map(|v| (v * 255.).round() as u8));
+                    pixels.push(255);
+                }
+            }
+        }
+        let mut image = Image::new_uninit(
+            Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 6,
+            },
+            TextureDimension::D2,
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        image.texture_view_descriptor = Some(TextureViewDescriptor {
+            dimension: Some(TextureViewDimension::Cube),
+            ..default()
+        });
+        image.data = Some(pixels);
+        image
+    }
+}
+
+#[derive(Default)]
+pub struct SkyState {
+    pending: Option<Task<Image>>,
+    last: Option<(f32, usize)>,
+}
+
+pub fn update(
+    day: Res<crate::day::Day>,
+    fog: Single<&DistanceFog>,
+    sun: Single<&Transform, With<DirectionalLight>>,
+    mut sky: Single<&mut Skybox>,
+    mut state: Local<SkyState>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    if let Some(task) = state.pending.as_mut() {
+        if !task.is_finished() {
+            return;
+        }
+        let image = bevy::tasks::block_on(state.pending.take().unwrap());
+        sky.image = Some(images.add(image));
+    }
+    let (time, weather) = crate::light::conditions(&day);
+    if state
+        .last
+        .is_some_and(|(t, w)| w == weather && (t - time).abs() < 0.006)
+    {
+        return;
+    }
+    let params = Sky {
+        time,
+        grey: [0., 0.55, 0.78][weather],
+        horizon: fog.color.to_linear().to_vec3(),
+        sun: *sun.back(),
+    };
+    state.last = Some((time, weather));
+    state.pending = Some(AsyncComputeTaskPool::get().spawn(async move { params.image() }));
+}
+
+#[test]
+fn faces_match_at_edges_and_poles() {
+    for i in -10..=10 {
+        let t = i as f32 * 0.1;
+        assert_eq!(direction(0, -1., t), direction(4, 1., t));
+        assert_eq!(direction(4, t, -1.), direction(2, t, 1.));
+        assert_eq!(direction(0, 1., t), direction(5, -1., t));
+    }
+}

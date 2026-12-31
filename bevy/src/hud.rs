@@ -32,7 +32,7 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
             padding: UiRect::all(px(18)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.88)),
+        BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.98)),
         Visibility::Hidden,
     ));
     commands.spawn((
@@ -50,7 +50,7 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
             padding: UiRect::axes(px(10), px(4)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.8)),
+        BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.9)),
         Visibility::Hidden,
     ));
     commands.insert_resource(Face(font.clone()));
@@ -74,7 +74,7 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
                     padding: UiRect::axes(px(14), px(5)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.08, 0.05, 0.03, 0.8)),
+                BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.9)),
             ));
             if text.is_empty() {
                 label.insert(Status);
@@ -179,9 +179,9 @@ pub fn status(
     use crate::office::SaveStatus;
     let value = match *save {
         SaveStatus::Normal => value,
-        SaveStatus::Recovered => format!("{value}\n{}",if en {"Recovered the previous save."} else {"前回のバックアップから復旧しました"}),
-        SaveStatus::ReadOnly => format!("{value}\n{}",if en {"Save unreadable. Progress will not be saved."} else {"セーブを読み込めません。上書き保護中のため進行は保存されません"}),
-        SaveStatus::Failed => format!("{value}\n{}",if en {"Save failed. Retrying in management."} else {"保存に失敗しました。管理画面で再試行します"}),
+        SaveStatus::Recovered => format!("{value}\n{}",if en {"Recovered the previous save."} else {"前回のバックアップから再開しました"}),
+        SaveStatus::ReadOnly => format!("{value}\n{}",if en {"Save unreadable. Progress will not be saved."} else {"セーブを開けません。このプレイは保存されません"}),
+        SaveStatus::Failed => format!("{value}\n{}",if en {"Save failed. Retrying in management."} else {"保存できませんでした。管理画面で再試行します"}),
     };
     if label.0 != value {
         label.0 = value;
@@ -257,16 +257,35 @@ pub enum Action {
     Photo(i32),
     Complaint(usize),
 }
+pub fn button_color(action: &Action, state: bevy::ui::DeprecatedInteraction) -> Color {
+    use bevy::ui::DeprecatedInteraction::*;
+    let base = match action {
+        Action::Test | Action::Enter => [0.02, 0.39, 0.33],
+        Action::Skip => [0.19, 0.31, 0.36],
+        _ => [0.10, 0.21, 0.26],
+    };
+    let offset = match state {
+        Pressed => -0.06,
+        Hovered => 0.10,
+        None => 0.,
+    };
+    let [r, g, b] = base.map(|c: f32| (c + offset).max(0.));
+    Color::srgb(r, g, b)
+}
+
 pub fn click(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut d: ResMut<Day>,
     mut r: ResMut<Ride>,
-    items: Query<
-        (&Action, &bevy::ui::DeprecatedInteraction),
+    mut items: Query<
+        (&Action, &bevy::ui::DeprecatedInteraction, Option<&mut BackgroundColor>),
         Changed<bevy::ui::DeprecatedInteraction>,
     >,
 ) {
-    for (a, state) in &items {
+    for (a, state, color) in &mut items {
+        if let Some(mut color) = color {
+            color.0 = button_color(a, *state);
+        }
         if *state != bevy::ui::DeprecatedInteraction::Pressed {
             continue;
         }
@@ -856,6 +875,10 @@ pub fn menu(
                 top: px(68),
                 width: px(400),
                 padding: UiRect::all(px(20)),
+                border_radius: BorderRadius::all(px(14)),
+                border: UiRect::top(px(4)),
+                column_gap: px(6),
+                flex_wrap: FlexWrap::Wrap,
                 row_gap: px(
                     if d.editor.is_some() || d.office.page >= 10 || d.phase == Phase::Management {
                         4
@@ -863,15 +886,22 @@ pub fn menu(
                         6
                     },
                 ),
-                flex_direction: FlexDirection::Column,
+                flex_direction: FlexDirection::Row,
                 ..default()
             },
+            BorderColor::all(Color::srgb(0.91, 0.65, 0.25)),
             BackgroundColor(Color::srgba(0.98, 0.96, 0.91, 0.97)),
         ))
         .with_children(|parent| {
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let mut item = parent.spawn((
                     Node {
+                        width: if matches!(action, Some(Action::Fare(_) | Action::TempleFare(_))) {
+                            px(177)
+                        } else {
+                            percent(100)
+                        },
+                        border_radius: BorderRadius::all(px(7)),
                         min_height: px(
                             if d.editor.is_some()
                                 || d.office.page >= 10
@@ -890,8 +920,8 @@ pub fn menu(
                         },
                         ..default()
                     },
-                    BackgroundColor(if action.is_some() {
-                        Color::srgb(0.45, 0.32, 0.18)
+                    BackgroundColor(if let Some(a) = action {
+                        button_color(&a, bevy::ui::DeprecatedInteraction::None)
                     } else {
                         Color::NONE
                     }),
@@ -910,7 +940,7 @@ pub fn menu(
                         TextColor(if action.is_some() {
                             Color::WHITE
                         } else {
-                            Color::srgb(0.26, 0.17, 0.09)
+                            Color::srgb(0.07, 0.17, 0.21)
                         }),
                     ));
                 });

@@ -13,6 +13,7 @@ mod hud;
 mod land;
 mod lane;
 mod light;
+mod sky;
 mod office;
 mod park;
 mod parts;
@@ -42,7 +43,7 @@ fn extract_android_assets() {
     use std::io::Read;
     let Some(app) = bevy_android::ANDROID_APP.get() else { return };
     let Some(base) = app.internal_data_path() else { return };
-    let marker = base.join("data/.extracted-cv04");
+    let marker = base.join("data/.extracted-sky1");
     if !marker.exists() {
         let manager = app.asset_manager();
         for dir in ["data", "data/people", "data/sound"] {
@@ -222,6 +223,10 @@ fn scene(
         .spawn((
             Camera3d::default(),
             bevy::camera::RenderTarget::Image(target.clone().into()),
+            bevy::light::Skybox {
+                brightness: 1. / bevy::camera::Exposure::default().exposure(),
+                ..default()
+            },
             light::reflections(&mut images),
             DistanceFog::default(),
             Projection::Perspective(PerspectiveProjection {

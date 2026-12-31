@@ -29,6 +29,14 @@ fn sample(t: f32, keys: [Vec3; 3]) -> Vec3 {
     let f = t * 2. - i as f32;
     keys[i].lerp(keys[i + 1], f * f * (3. - 2. * f))
 }
+pub fn conditions(day: &Day) -> (f32, usize) {
+    if day.editor.is_some() || day.office.page >= 10 {
+        (0.5, 0)
+    } else {
+        (fraction(day), day.office.weather)
+    }
+}
+
 pub fn update(
     day: Res<Day>,
     mut prev: Local<Option<(f32, usize)>>,
@@ -38,16 +46,7 @@ pub fn update(
     mut probe: Single<&mut EnvironmentMapLight>,
     mut fog: Single<&mut DistanceFog>,
 ) {
-    let t = if day.editor.is_some() || day.office.page >= 10 {
-        0.5
-    } else {
-        fraction(&day)
-    };
-    let w = if day.editor.is_some() || day.office.page >= 10 {
-        0
-    } else {
-        day.office.weather
-    };
+    let (t, w) = conditions(&day);
     if prev.is_some_and(|(f, v)| v == w && (f - t).abs() < 0.0008) {
         return;
     }

@@ -235,3 +235,16 @@ One run each, insufficient to infer acceleration or predict Intel UHD performanc
 
 The five one-hour rides are simulated physics time in unit tests. They do
 not measure long-running GPU memory use or OS stability.
+
+### Skybox and HUD
+Same local protocol as above. The previous save-protection run is the baseline.
+The bake now omits the solid cloud mesh (7,630,308 → 7,600,068 triangles).
+The sky uses a 256×256×6 RGBA8 cubemap, generated asynchronously.
+
+| build | first park + HUD (s) | FPS | 1% low | longest frame (ms) |
+|---|---:|---:|---:|---:|
+|983bc25|26.705|0.297|0.264|3792.476|
+|skybox + HUD|28.165|0.302|0.234|4279.518|
+
+Startup and the slowest frame regressed in this single sample. No speedup
+claim. A 30-frame 1% low is effectively a single worst frame.

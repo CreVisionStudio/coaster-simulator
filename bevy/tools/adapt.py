@@ -227,4 +227,8 @@ change_in('_palm', 'beam(self, pos + Vector3(0, 0.1, 0), top, 0.15 * sc, MATS["b
 	if stem.mesh is CylinderMesh:
 		stem.mesh.top_radius = 0.118*sc
 		stem.mesh.bottom_radius = 0.185*sc''')
+# The camera skybox replaces the solid cloud meshes.
+cloud_call = '\t_build_clouds(cloud_puffs)'
+assert text.count(cloud_call) == 1
+text = text.replace(cloud_call, '')
 path.write_text(text + Path('tools/nature.inc').read_text())

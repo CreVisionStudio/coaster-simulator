@@ -87,12 +87,15 @@ pub fn setup(cmd: &mut Commands, font: &Handle<Font>) {
             left: px(20),
             bottom: px(24),
             width: px(408),
+            border_radius: BorderRadius::all(px(14)),
+            border: UiRect::left(px(4)),
             padding: UiRect::all(px(16)),
             flex_direction: FlexDirection::Column,
             row_gap: px(10),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.09, 0.06, 0.03, 0.92)),
+        BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.94)),
+        BorderColor::all(Color::srgb(0.91, 0.65, 0.25)),
         Visibility::Hidden,
     ))
     .with_children(|p| {
@@ -102,10 +105,11 @@ pub fn setup(cmd: &mut Commands, font: &Handle<Font>) {
             bevy::ui::DeprecatedInteraction::None,
             Node {
                 padding: UiRect::all(px(7)),
+                border_radius: BorderRadius::all(px(7)),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.45, 0.32, 0.18)),
+            BackgroundColor(crate::hud::button_color(&Action::Skip, bevy::ui::DeprecatedInteraction::None)),
         ))
         .with_children(|b| {
             b.spawn((Text::new(""), label(16.)));
