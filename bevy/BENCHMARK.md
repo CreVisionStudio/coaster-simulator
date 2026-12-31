@@ -410,3 +410,11 @@ B 0.171 / 0.077, B 0.186 / 0.104, A 0.270 / 0.108. Both B samples were
 slower than their paired baselines. The wide spread on this shared CPU and
 12-frame samples leave the performance impact unresolved. Recheck the
 decoration panel on target GPUs before release.
+
+### Course editor pointer bounds
+
+CHECK_EDITOR, static high 1280×720 Linux llvmpipe compatibility, local release
+without thin LTO, 5 warmup + 12 frames each. Before (0f78107) 0.469 FPS,
+0.427 low, 2342.592 ms worst. After 0.477 FPS, 0.421 low, 2374.430 ms worst.
+No speedup established. Both captures show the course and side panel.
+Pointer boundary behavior was unit tested, not exercised on a touch device.

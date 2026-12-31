@@ -645,6 +645,32 @@ impl MarkerPool {
     }
 }
 
+// Filter after choosing the active pointer. A finger over the panel must
+// never fall back to a stale mouse position on the track.
+fn canvas_pointer(touch: Option<Vec2>, cursor: Option<Vec2>, size: Vec2) -> Option<Vec2> {
+    touch
+        .or(cursor)
+        .filter(|p| p.x >= 0. && p.x < size.x - 420. && p.y >= 0. && p.y < size.y)
+}
+
+#[test]
+fn course_drag_stays_on_canvas() {
+    let size = Vec2::new(1280., 720.);
+    let cursor = Some(Vec2::new(500., 240.));
+    let edge = Some(Vec2::new(859., 719.));
+    assert_eq!(canvas_pointer(edge, cursor, size), edge);
+    assert_eq!(canvas_pointer(None, cursor, size), cursor);
+    for p in [
+        Vec2::new(860., 100.),
+        Vec2::new(-1., 0.),
+        Vec2::new(500., 720.),
+        Vec2::new(500., -1.),
+    ] {
+        assert_eq!(canvas_pointer(Some(p), cursor, size), None);
+        assert_eq!(canvas_pointer(None, Some(p), size), None);
+    }
+}
+
 pub fn update(
     pad: Res<crate::touch::Pad>,
     mut temple: ResMut<crate::temple::Temple>,
@@ -690,12 +716,9 @@ pub fn update(
     if !buttons.pressed(MouseButton::Left) && pad.edit.is_none() {
         e.drag = false
     }
-    if let Some(mouse) = pad.edit.or_else(|| {
-        window
-            .cursor_position()
-            .filter(|m| m.x < window.width() - 420.)
-    }) {
+    if let Some(mouse) = canvas_pointer(pad.edit, window.cursor_position(), window.size()) {
         if buttons.just_pressed(MouseButton::Left) || pad.start {
+            e.drag = false;
             let mut best = 24.;
             for (i, p) in e.plan.pts.iter().enumerate() {
                 if let Some(pos) = crate::render::world_to_window(
