@@ -701,3 +701,32 @@ CHECK_RIDE 960×540 high, llvmpipe Vulkan compatibility, 5 warmup + 12 frames.
 Before/after reveal 33.78/24.53 s, average FPS 0.420/0.463 and 1% low
 0.335/0.435. The captured scene showed sky, foliage, track and tutorial.
 Only packaging changed. The differences are not evidence of runtime gains.
+
+### Stream the CV03 park during startup
+
+Linux Vulkan llvmpipe, high compatibility mode, local release without
+thin LTO, COASTER_PROFILE enabled. Sampled /proc/PID/status VmRSS at
+roughly 10 ms plus polling overhead from process launch up to the first
+SURFACES line at 1280×720. Two separate launches per build.
+
+| Build | Sampled peak RSS KiB | park.bin total ms |
+|---|---|---|
+| 3e0efb0 | 910268, 910560 | 1826, 905 |
+| Streaming | 592156, 596768 | 819, 574 |
+
+Mean sampled peak fell by 308.5 MiB (34.7%) in this loading interval.
+This does not measure peak GPU memory or steady-state gameplay RSS.
+The startup station captures at 960×540 matched pixel-for-pixel (RMSE 0).
+The record test compares every material and mesh payload to the prior
+in-memory parser. Scene counts stayed at 3,424,670 + 30,896 triangles.
+
+Separate 960×540 runs, warmup 5 + 12 frames, same cloud session:
+
+| Build | Window reveal s | FPS | 1% low |
+|---|---:|---:|---:|
+| 3e0efb0 | 26.02 | 0.481 | 0.445 |
+| Streaming | 21.60 | 0.504 | 0.476 |
+
+Timing is noisy. An earlier baseline station capture loaded park.bin in
+748 ms. These runs do not establish a sustained FPS improvement or a
+Windows launch time.

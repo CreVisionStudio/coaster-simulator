@@ -78,14 +78,18 @@ impl<'a> Reader<'a> {
             .map(|v| v.map(|x| x as i8 as f32 / 127.))
             .collect()
     }
-    fn texture_data(&mut self) -> (u32, u32, u32, &'a [u8]) {
+    fn texture_size(&mut self) -> (u32, u32, u32, usize) {
         let width = self.int();
         let height = self.int();
         let levels = self.int();
         let size = (0..levels)
             .map(|i| (width >> i).max(1) * (height >> i).max(1) * 4)
             .sum::<u32>();
-        (width, height, levels, self.bytes(size as usize))
+        (width, height, levels, size as usize)
+    }
+    fn texture_data(&mut self) -> (u32, u32, u32, &'a [u8]) {
+        let (width, height, levels, size) = self.texture_size();
+        (width, height, levels, self.bytes(size))
     }
     pub(crate) fn texture(&mut self) -> Image {
         let (width, height, levels, bytes) = self.texture_data();
@@ -403,13 +407,10 @@ pub fn setup(
         courses.prepare(&mut images);
     }
     let start = std::time::Instant::now();
-    let data = fs::read("data/park.bin").expect("Run ./prepare.sh");
-    let mut src = Reader(&data);
-    assert_eq!(src.bytes(4), b"CV03");
     load_geometry(
         start,
         "data/park.bin",
-        Geometry::Baked(src, &mut courses.maps),
+        baked("data/park.bin", &mut courses.maps),
         vec![StandardMaterial::default()],
         Layer::Park,
         &mut commands,
@@ -454,8 +455,96 @@ struct Surface {
     mesh: RawMesh,
 }
 
+// Retain only the largest CV03 record while building the render assets.
+// Reader still handles the packed attributes and the full material cache key.
+struct ParkStream<R> {
+    input: R,
+    remaining: u64,
+    buffer: Vec<u8>,
+    used: usize,
+}
+
+impl<R: std::io::Read> ParkStream<R> {
+    fn new(mut input: R, length: u64) -> Self {
+        let mut magic = [0; 4];
+        input.read_exact(&mut magic).expect("missing park header");
+        assert_eq!(&magic, b"CV03", "Run ./prepare.sh to update park materials");
+        Self {
+            input,
+            remaining: length.checked_sub(4).unwrap(),
+            buffer: Vec::new(),
+            used: 0,
+        }
+    }
+
+    fn int(&mut self) -> u32 {
+        self.remaining = self.remaining.checked_sub(4).expect("missing park field");
+        let mut bytes = [0; 4];
+        self.input
+            .read_exact(&mut bytes)
+            .expect("missing park field");
+        u32::from_le_bytes(bytes)
+    }
+
+    fn append(&mut self, count: usize) -> &[u8] {
+        // Reject invalid counts before resizing the reusable scratch space.
+        self.remaining = self
+            .remaining
+            .checked_sub(count as u64)
+            .expect("truncated park record");
+        let start = self.used;
+        self.used = start.checked_add(count).unwrap();
+        if self.used > self.buffer.len() {
+            self.buffer.resize(self.used, 0);
+        }
+        let bytes = &mut self.buffer[start..self.used];
+        self.input.read_exact(bytes).expect("truncated park record");
+        bytes
+    }
+
+    fn texture(&mut self) {
+        let mut header = Reader(self.append(12));
+        let bytes = header.texture_size().3;
+        self.append(bytes);
+    }
+
+    fn material_record(&mut self) -> &[u8] {
+        self.used = 0;
+        self.texture();
+        let flags = Reader(self.append(4)).int();
+        assert!(flags <= 3);
+        for _ in 0..flags.count_ones() {
+            self.texture();
+        }
+        &self.buffer[..self.used]
+    }
+
+    fn mesh_record(&mut self, mapped: bool) -> &[u8] {
+        self.used = 0;
+        let mut header = Reader(self.append(8));
+        let vertices = u64::from(header.int());
+        let indices = u64::from(header.int());
+        let stride = if mapped { 31 } else { 27 };
+        let size = vertices * stride + indices * 4;
+        self.append(size.try_into().expect("truncated park record"));
+        &self.buffer[..self.used]
+    }
+}
+
+fn baked<'a>(path: &str, maps: &'a mut SurfaceMaps) -> Geometry<'a> {
+    let file = fs::File::open(path).expect("Run ./prepare.sh from bevy first");
+    let length = file.metadata().expect("park file size").len();
+    Geometry::Baked(
+        ParkStream::new(std::io::BufReader::with_capacity(128 * 1024, file), length),
+        maps,
+    )
+}
+
 enum Geometry<'a> {
-    Baked(Reader<'a>, &'a mut SurfaceMaps),
+    Baked(
+        ParkStream<std::io::BufReader<fs::File>>,
+        &'a mut SurfaceMaps,
+    ),
     Course(std::vec::IntoIter<Surface>),
 }
 
@@ -820,17 +909,10 @@ pub fn load(
     images: &mut Assets<Image>,
 ) {
     let start = std::time::Instant::now();
-    let data = fs::read(path).expect("Run ./prepare.sh from bevy first");
-    let mut src = Reader(&data);
-    assert_eq!(
-        src.bytes(4),
-        b"CV03",
-        "Run ./prepare.sh to update park materials"
-    );
     load_geometry(
         start,
         path,
-        Geometry::Baked(src, &mut courses.maps),
+        baked(path, &mut courses.maps),
         vec![StandardMaterial::default()],
         layer,
         commands,
@@ -903,11 +985,11 @@ fn load_geometry(
             },
             Geometry::Baked(src, maps) => match src.int() {
                 0 => {
-                    assert!(src.0.is_empty());
+                    assert!(std::io::BufRead::fill_buf(&mut src.input).unwrap().is_empty());
                     break;
                 }
                 1 => {
-                    let (record, _) = src.material_record();
+                    let record = src.material_record();
                     textures.push(maps.get(record, images));
                     continue;
                 }
@@ -916,7 +998,7 @@ fn load_geometry(
                     let id = src.int() as usize;
                     let flags = src.int();
                     let mapped = textures[id].normal_map_texture.is_some();
-                    let mesh = src.mesh(mapped);
+                    let mesh = Reader(src.mesh_record(mapped)).mesh(mapped);
                     Surface {
                         part,
                         id,
@@ -1668,4 +1750,52 @@ fn coverage_tracks_live_camera_and_late_foliage_without_touching_other_masks() {
     app.world_mut().entity_mut(camera).insert(Msaa::Sample4);
     app.update();
     assert_eq!(mode(&app, &leaf), AlphaMode::AlphaToCoverage);
+}
+
+#[test]
+fn streamed_park_records_match_the_original_bytes() {
+    let bytes = fs::read("data/park.bin").unwrap();
+    let mut src = Reader(&bytes[4..]);
+    let mut stream = ParkStream::new(
+        std::io::BufReader::with_capacity(97, bytes.as_slice()),
+        bytes.len() as u64,
+    );
+    let mut mapped = vec![false];
+    loop {
+        let tag = src.int();
+        assert_eq!(stream.int(), tag);
+        match tag {
+            0 => break,
+            1 => {
+                let (record, normal) = src.material_record();
+                assert!(stream.material_record() == record);
+                mapped.push(normal);
+            }
+            2 => {
+                assert_eq!(stream.int(), src.int());
+                let id = src.int();
+                assert_eq!(stream.int(), id);
+                assert_eq!(stream.int(), src.int());
+                let before = src.0;
+                let normal = mapped[id as usize];
+                src.mesh(normal);
+                assert!(stream.mesh_record(normal) == &before[..before.len() - src.0.len()]);
+            }
+            _ => panic!("unexpected park tag"),
+        }
+    }
+    assert!(src.0.is_empty());
+    assert!(
+        std::io::BufRead::fill_buf(&mut stream.input)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(stream.buffer.len() < bytes.len() / 2);
+}
+
+#[test]
+#[should_panic(expected = "truncated park record")]
+fn reject_truncated_park_before_allocating_vertex_storage() {
+    let bytes = b"CV03\xff\xff\xff\xff\0\0\0\0";
+    ParkStream::new(bytes.as_slice(), bytes.len() as u64).mesh_record(true);
 }
