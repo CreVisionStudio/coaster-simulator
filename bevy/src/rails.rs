@@ -9,20 +9,38 @@ const RADIUS: f32 = 0.055;
 // About 16 metres per AABB. Use global row numbers even at the wrap
 // so adjoining meshes have identical contact points, normals and wear.
 const ROWS: usize = 68;
-pub fn sections(track: &Track, theme: usize) -> Vec<Mesh> {
-    let count = (track.length / 0.24).ceil() as usize;
-    (0..count)
-        .step_by(ROWS)
-        .map(|start| section(track, theme, start, (count - start).min(ROWS)))
-        .collect()
+// Every full section uses the same topology, independent of the
+// control points and paint. The last short section has a different
+// second-rail offset, so build that separately.
+fn section_indices(rows: usize) -> Vec<u16> {
+    static FULL: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
+    let build = || {
+        let mut indices = Vec::with_capacity(2 * rows * SIDES * 6);
+        for base in [0, (rows + 1) * SIDES] {
+            for row in 0..rows {
+                for j in 0..SIDES {
+                    let at = |r: usize, k: usize| (base + r * SIDES + k % SIDES) as u16;
+                    let (a, b, c, d) = (
+                        at(row, j),
+                        at(row, j + 1),
+                        at(row + 1, j + 1),
+                        at(row + 1, j),
+                    );
+                    indices.extend([a, b, c, a, c, d]);
+                }
+            }
+        }
+        indices
+    };
+    if rows == ROWS {
+        FULL.get_or_init(build).clone()
+    } else {
+        build()
+    }
 }
 
-fn section(track: &Track, theme: usize, start: usize, rows: usize) -> Mesh {
+pub fn sections(track: &Track, theme: usize) -> Vec<Mesh> {
     let count = (track.length / 0.24).ceil() as usize;
-    let mut points = Vec::with_capacity((rows + 1) * SIDES * 2);
-    let mut normals = Vec::with_capacity(points.capacity());
-    let mut colors = Vec::with_capacity(points.capacity());
-    let mut indices = Vec::with_capacity(points.capacity() * 6);
     let paint = if theme == 0 {
         Vec3::new(0.23, 0.26, 0.29)
     } else {
@@ -34,41 +52,46 @@ fn section(track: &Track, theme: usize, start: usize, rows: usize) -> Mesh {
         // Polished running surface and a narrower up-stop wheel contact.
         let wear = c.max(0.).powi(24) + 0.55 * (-c).max(0.).powi(32);
         let color = paint.lerp(Vec3::new(0.84, 0.82, 0.77), wear);
-        (Vec3::new(s, c, 0.), color.extend(1.).to_array())
+        (Vec3::new(s, c, 0.), color, 1. - c.max(0.).powi(16))
+    });
+    (0..count)
+        .step_by(ROWS)
+        .map(|start| section(track, &ring, start, (count - start).min(ROWS)))
+        .collect()
+}
+
+fn section(track: &Track, ring: &[(Vec3, Vec3, f32); SIDES], start: usize, rows: usize) -> Mesh {
+    let count = (track.length / 0.24).ceil() as usize;
+    let mut points = Vec::with_capacity((rows + 1) * SIDES * 2);
+    let mut normals = Vec::with_capacity(points.capacity());
+    let mut colors = Vec::with_capacity(points.capacity());
+
+    let frames: [Transform; ROWS + 1] = std::array::from_fn(|row| {
+        if row > rows {
+            return Transform::IDENTITY;
+        }
+        let i = (start + row) % count;
+        track.pose(track.length * i as f32 / count as f32)
     });
     for x in [-0.45, 0.45] {
-        let base = points.len() as u32;
-        for row in 0..=rows {
-            let i = (start + row) % count;
-            let frame = track.pose(track.length * i as f32 / count as f32);
+        for frame in &frames[..=rows] {
             let center = frame.transform_point(Vec3::new(x, 0.105, 0.));
             // Keep the running band bright, darken oxidised steel near
             // the sleepers. World-space variation closes across the seam.
             let patina = 0.86
                 + 0.09 * (center.x * 1.61 + center.z * 0.73).sin()
                 + 0.05 * (center.z * 4.13 - center.y).cos();
-            for (j, (local, color)) in ring.iter().enumerate() {
+            for (local, color, edge_factor) in ring {
                 let n = frame.rotation * *local;
                 points.push((center + n * RADIUS).to_array());
                 normals.push(n.to_array());
-                let edge = (1. - local.y.max(0.).powi(16)) * (1. - patina);
+                let edge = *edge_factor * (1. - patina);
                 colors.push([
                     color[0] * (1. - edge * 0.68),
                     color[1] * (1. - edge),
                     color[2] * (1. - edge * 1.19),
                     1.,
                 ]);
-                if row == rows {
-                    continue;
-                }
-                let at = |r: usize, k: usize| (base as usize + r * SIDES + k % SIDES) as u16;
-                let (a, b, c, d) = (
-                    at(row, j),
-                    at(row, j + 1),
-                    at(row + 1, j + 1),
-                    at(row + 1, j),
-                );
-                indices.extend([a, b, c, a, c, d]);
             }
         }
     }
@@ -79,7 +102,7 @@ fn section(track: &Track, theme: usize, start: usize, rows: usize) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U16(indices))
+        .with_inserted_indices(Indices::U16(section_indices(rows)))
 }
 
 #[derive(Clone)]
@@ -184,4 +207,28 @@ fn station_view_can_cull_sections_without_removing_track() {
     }
     println!("station rail triangles {visible}/{total}");
     assert!(visible > 0 && visible < total);
+}
+
+/// Measure mesh generation separately from the renderer and asset uploads.
+#[test]
+#[ignore = "manual release timing"]
+fn repeated_editor_moves() {
+    let mut plan = crate::course::Plan::preset(3);
+    let mut track = Track::default();
+    let mut elapsed = std::time::Duration::ZERO;
+    let mut hash = blake3::Hasher::new();
+    for step in 0..400 {
+        plan.pts[2][0] = 5. + (step as f32 * 0.07).sin();
+        track.install(plan.bake());
+        let start = std::time::Instant::now();
+        let meshes = std::hint::black_box(sections(&track, step % 7));
+        elapsed += start.elapsed();
+        for mesh in meshes {
+            for (_, attr) in mesh.attributes() {
+                hash.update(attr.get_bytes());
+            }
+            hash.update(mesh.get_index_buffer_bytes().unwrap());
+        }
+    }
+    println!("400 moves: {:?}, geometry {}", elapsed, hash.finalize());
 }

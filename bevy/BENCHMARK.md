@@ -297,3 +297,24 @@ does not measure dragging speed. The ECS test exercised 1,000 point moves
 and 100 removal/recreation cycles with one marker mesh and two materials.
 A separate test switched warm presets 100 times with constant asset counts.
 These checks do not measure GPU residency or prove absence of leaks.
+
+### Rebuilding both running rails during edits
+
+Run `cargo test --release --bin coaster-operator repeated_editor_moves -- --ignored --nocapture`.
+400 changes to the third point of preset 3, cycling all seven paint schemes.
+Only sections() is timed. Plan baking, asset upload, hashing and rendering
+are outside that interval. Linux local release without thin LTO, pinned to
+CPU 2, alternating order AB BA AB BA AB.
+
+| build | totals per 400 changes (ms) | median (ms) |
+|---|---|---:|
+|58095b3|407.02, 440.04, 364.66, 359.87, 388.98|388.98|
+|shared frames and topology|305.65, 324.11, 348.59, 309.89, 309.12|309.89|
+
+All ten vertex and index stream digests matched
+`22c3c2e13f415e54f1367b73fc5e48729e3ecc765c410358298bfc1731a16491`.
+Median CPU time fell by 20.3% for this operation. Separate static editor
+check under the previous protocol (12 measured frames) gave 0.481 → 0.475
+FPS, 1% low 0.437 → 0.411, no demonstrated FPS gain. The startup captures
+differed by 714 pixels, concentrated along station edges. This is not an
+end-to-end timing of user input to display.
