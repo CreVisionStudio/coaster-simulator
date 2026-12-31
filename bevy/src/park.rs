@@ -483,6 +483,7 @@ pub struct CourseCache {
     maps: SurfaceMaps,
     shared: std::sync::Arc<Vec<StandardMaterial>>,
     first: Option<ReadyCourse>,
+    staged_tracks: HashMap<usize, crate::ride::Track>,
     previews: HashMap<usize, bevy::tasks::Task<PreparedRails>>,
     // Keep one paint scheme per preset. Never reuse an edited rail.
     rails: HashMap<usize, (usize, crate::rails::Rails)>,
@@ -490,6 +491,45 @@ pub struct CourseCache {
 }
 
 impl CourseCache {
+    fn next_ready(&self, day: &crate::day::Day) -> Option<usize> {
+        (1..=day.level().min(5) as usize).find(|level| {
+            day.coins >= day.quote(*level)
+                && self
+                    .previews
+                    .get(level)
+                    .is_some_and(|job| job.is_finished())
+                && (if *level == 1 {
+                    self.first.is_some()
+                } else {
+                    self.pending.get(level).is_some_and(|job| job.is_finished())
+                })
+        })
+    }
+
+    fn spawn_preset(
+        &mut self,
+        level: usize,
+        visibility: Visibility,
+        commands: &mut Commands,
+        meshes: &mut Assets<Mesh>,
+        materials: &mut Assets<StandardMaterial>,
+        images: &mut Assets<Image>,
+    ) {
+        let start = std::time::Instant::now();
+        let (textures, geometry) = self.take(level, images);
+        load_geometry(
+            start,
+            &format!("data/park{level}.bin"),
+            Geometry::Course(geometry.into_iter()),
+            textures,
+            Layer::Primary(level, visibility),
+            commands,
+            meshes,
+            materials,
+            images,
+        );
+    }
+
     // Course 1 owns the shared texture table, even when loading a save
     // on another preset or a custom track with a second coaster.
     fn prepare(&mut self, images: &mut Assets<Image>) {
@@ -542,6 +582,7 @@ pub fn change_track(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut current: Local<Option<(usize, usize, Option<crate::course::Plan>)>>,
+    mut stable_frames: Local<u8>,
 ) {
     let level = day.office.prefab;
     let theme = day.office.decor.themes[0];
@@ -555,8 +596,43 @@ pub fn change_track(
         .as_ref()
         .is_some_and(|(l, k, p)| *k == theme && *l == level && p.as_ref() == design)
     {
+        // Only stage purchasable presets on the course selection page.
+        // Do not move the cost of creating render assets into a ride or edit.
+        if design.is_some()
+            || day.editor.is_some()
+            || day.phase != crate::day::Phase::Management
+            || day.office.page != 6
+            || day.office.sound.open
+        {
+            *stable_frames = 0;
+        } else {
+            *stable_frames += 1;
+            if *stable_frames == 8 {
+                *stable_frames = 0;
+                if let Some(other) = courses.next_ready(&day) {
+                    let preview = bevy::tasks::block_on(courses.previews.remove(&other).unwrap());
+                    let rails = crate::rails::upload(
+                        preview.sections,
+                        preview.theme,
+                        &mut meshes,
+                        &mut materials,
+                    );
+                    courses.rails.insert(other, (preview.theme, rails));
+                    courses.staged_tracks.insert(other, preview.track);
+                    courses.spawn_preset(
+                        other,
+                        Visibility::Hidden,
+                        &mut commands,
+                        &mut meshes,
+                        &mut materials,
+                        &mut images,
+                    );
+                }
+            }
+        }
         return;
     }
+    *stable_frames = 0;
     // Only immutable baked chunks are retained. The editable course and
     // painted running rails are rebuilt from the current design and theme.
     // Generate inactive presets off the render path. Never reuse the
@@ -579,11 +655,25 @@ pub fn change_track(
                 );
             }
         }
-        if let Some(job) = courses.previews.remove(&level) {
+        let was_custom = current.as_ref().is_some_and(|(_, _, plan)| plan.is_some());
+        let next = if let Some(staged) = courses.staged_tracks.remove(&level) {
+            Some(staged)
+        } else if let Some(job) = courses.previews.remove(&level) {
             let ready = bevy::tasks::block_on(job);
-            *track = ready.track;
             if theme == ready.theme {
                 prepared = Some(ready.sections);
+            }
+            Some(ready.track)
+        } else if track.level != level || was_custom {
+            Some(crate::ride::Track::load(level))
+        } else {
+            None
+        };
+        if let Some(next) = next {
+            let old = std::mem::replace(&mut *track, next);
+            // Only retain tracks that were actually installed as presets.
+            if current.is_some() && !was_custom && old.level != level {
+                courses.staged_tracks.insert(old.level, old);
             }
         }
     }
@@ -612,20 +702,10 @@ pub fn change_track(
             })),
         ));
     } else {
-        if track.level != level
-            || (prepared.is_none() && current.as_ref().is_some_and(|(_, _, plan)| plan.is_some()))
-        {
-            *track = crate::ride::Track::load(level);
-        }
         if !cached {
-            let start = std::time::Instant::now();
-            let (textures, geometry) = courses.take(level, &mut images);
-            load_geometry(
-                start,
-                &format!("data/park{level}.bin"),
-                Geometry::Course(geometry.into_iter()),
-                textures,
-                Layer::Primary(level),
+            courses.spawn_preset(
+                level,
+                Visibility::Inherited,
                 &mut commands,
                 &mut meshes,
                 &mut materials,
@@ -667,7 +747,7 @@ fn chunk_m() -> f32 {
 pub enum Layer {
     Decor,
     Park,
-    Primary(usize),
+    Primary(usize, Visibility),
     Station,
     Secondary,
 }
@@ -839,7 +919,7 @@ fn load_geometry(
             shade_canopy(&mut raw);
         }
         triangles += raw.indices.len() / 3;
-        if part == 0 && matches!(layer, Layer::Park | Layer::Primary(_)) {
+        if part == 0 && matches!(layer, Layer::Park | Layer::Primary(..)) {
             let c = raw.center();
             let key = (
                 id,
@@ -909,8 +989,8 @@ fn load_geometry(
         } else if part != 0 {
             entity.insert(Part(part));
         }
-        if let Layer::Primary(level) = layer {
-            entity.insert((PrefabChunk(level), Visibility::Inherited));
+        if let Layer::Primary(level, visibility) = layer {
+            entity.insert((PrefabChunk(level), visibility));
         }
         count += 1;
     }
@@ -962,8 +1042,8 @@ fn load_geometry(
             if !shadow {
                 entity.insert(bevy::light::NotShadowCaster);
             }
-            if let Layer::Primary(level) = layer {
-                entity.insert((PrefabChunk(level), Visibility::Inherited));
+            if let Layer::Primary(level, visibility) = layer {
+                entity.insert((PrefabChunk(level), visibility));
             }
         }
     }
@@ -1310,6 +1390,78 @@ fn secondary_presets_resolve_shared_maps_without_consuming_primary_jobs() {
             assert_eq!(a.base_color_texture, b.base_color_texture);
             assert_eq!(a.normal_map_texture, b.normal_map_texture);
             assert_eq!(a.occlusion_texture, b.occlusion_texture);
+        }
+    }
+}
+
+#[test]
+fn staged_course_stays_hidden_and_switch_reuses_assets() {
+    use crate::{day::Day, ride::Track};
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .init_resource::<Day>()
+        .init_resource::<CourseCache>()
+        .init_resource::<Track>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_systems(Update, change_track);
+    app.update();
+    {
+        let mut day = app.world_mut().resource_mut::<Day>();
+        day.add_rep(100., false);
+        day.coins = 1_500_000;
+        day.office.page = 6;
+        day.phase = crate::day::Phase::Open;
+    }
+    for _ in 0..12 {
+        app.update();
+    }
+    assert!(
+        app.world()
+            .resource::<CourseCache>()
+            .staged_tracks
+            .is_empty()
+    );
+    app.world_mut().resource_mut::<Day>().phase = crate::day::Phase::Management;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !app
+        .world()
+        .resource::<CourseCache>()
+        .staged_tracks
+        .contains_key(&2)
+    {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        app.update();
+    }
+    let world = app.world_mut();
+    let mut hidden = 0;
+    for (chunk, v) in world.query::<(&PrefabChunk, &Visibility)>().iter(world) {
+        assert!(chunk.0 <= 2);
+        if chunk.0 == 2 {
+            hidden += 1;
+            assert_eq!(*v, Visibility::Hidden);
+        }
+    }
+    assert!(hidden > 0);
+    assert_eq!(world.resource::<Track>().level, 1);
+    let sizes = |w: &World| {
+        (
+            w.resource::<Assets<Mesh>>().len(),
+            w.resource::<Assets<Image>>().len(),
+            w.resource::<Assets<StandardMaterial>>().len(),
+        )
+    };
+    let before = sizes(world);
+    for level in [2, 1, 2] {
+        app.world_mut().resource_mut::<Day>().replace_track(level);
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(sizes(world), before);
+        assert_eq!(world.resource::<Track>().level, level);
+        for (chunk, v) in world.query::<(&PrefabChunk, &Visibility)>().iter(world) {
+            assert_eq!(*v == Visibility::Inherited, chunk.0 == level);
         }
     }
 }

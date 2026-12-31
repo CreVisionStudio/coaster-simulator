@@ -308,10 +308,20 @@ fn verify(
             let count = samples.len().div_ceil(100);
             let low = count as f64 / samples[..count].iter().sum::<f64>();
             let fps = samples.len() as f64 / secs;
-            println!("BENCH frames={n} secs={secs:.3} fps={fps:.3} low1={low:.3} max_ms={:.3}", samples[0]*1000.);
+            println!(
+                "BENCH frames={n} secs={secs:.3} fps={fps:.3} low1={low:.3} max_ms={:.3}",
+                samples[0] * 1000.
+            );
             exit.write(AppExit::Success);
         } else if *frame == 5 + n / 2 && std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
-            day.office.prefab = 2;
+            if std::env::var_os("CHECK_PURCHASE").is_some()
+                && std::env::var_os("COASTER_SHOT").is_some()
+            {
+                day.replace_track(2);
+                assert_eq!(day.office.prefab, 2);
+            } else {
+                day.office.prefab = 2;
+            }
             println!("SWITCH after={}", samples.len());
         }
         return;
@@ -320,13 +330,18 @@ fn verify(
         return;
     };
     *frame += 1;
+    let purchase = std::env::var_os("CHECK_PURCHASE").is_some();
+    if purchase && *frame == 15 {
+        day.replace_track(2);
+        assert_eq!(day.office.prefab, 2);
+    }
     let photo_check = std::env::var_os("CHECK_PHOTO").is_some();
     if *frame == 8 && std::env::var_os("CHECK_WALK").is_some() {
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(format!("{path}.later.png")));
     }
-    if *frame == if photo_check { 10 } else { 5 } {
+    if *frame == if purchase { 20 } else if photo_check { 10 } else { 5 } {
         if std::env::var_os("CHECK_FLASH").is_some() {
             flash.intensity = photo::Pulse::default().fire();
         }
@@ -334,7 +349,7 @@ fn verify(
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
     }
-    if *frame == if photo_check { 16 } else { 12 } {
+    if *frame == if purchase { 26 } else if photo_check { 16 } else { 12 } {
         exit.write(AppExit::Success);
     }
 }
@@ -462,6 +477,13 @@ fn check_view(
     {
         day.office.prefab = value.parse().unwrap();
         *t = ride::Track::load(day.office.prefab);
+    }
+    // Exercise the actual management purchase path without writing a save.
+    if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_PURCHASE").is_some() {
+        day.phase = day::Phase::Management;
+        day.office.page = 6;
+        day.coins = 1500000;
+        day.add_rep(100., false);
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_OFFICE").is_some() {
         day.phase = day::Phase::Management;
