@@ -665,3 +665,25 @@ test covers newly loaded assets and MSAA off/on transitions. The High
 render log showed 32 pending pipelines after the first render vs 31 before.
 These short CPU-rendered runs cannot establish hardware speedup or
 temporal stability.
+
+### Backup rotation and recovery
+
+Linux local release without thin LTO. The existing interrupted-save test
+ran in a fresh process 31 times per build after one warmup. Wall times
+include process startup, multiple writes, corruption and recovery, and
+cleanup. They do not measure a single save.
+
+| Build | Median ms | P95 ms |
+|---|---:|---:|
+| 1050682 | 13.33 | 20.02 |
+| Archive + directory sync | 17.83 | 31.45 |
+
+The additional protection costs time in this test. A separate regression
+test blocks the archive destination, verifies both slots byte-for-byte,
+then retries successfully for truncated and future-format backups.
+This does not simulate a physical power failure.
+
+960×540 CHECK_RIDE high Vulkan llvmpipe compatibility, 5 warmup + 12 frames
+each, 1050682 vs patched. Reveal 29.79 → 24.58 s, FPS 0.442 → 0.447,
+1% low 0.390 → 0.392. The ride capture showed track, foliage and HUD.
+This mode bypasses saves and only checks rendering for regressions.

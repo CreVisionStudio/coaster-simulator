@@ -505,7 +505,28 @@ fn replace_file(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
-    fs::rename(tmp, p)
+    fs::rename(tmp, p)?;
+    // Persist the rename before the next generation is replaced.
+    #[cfg(target_os = "linux")]
+    fs::File::open(p.parent().unwrap())?.sync_all()?;
+    Ok(())
+}
+
+fn rotate_backup(p: &std::path::Path, previous: &[u8]) -> io::Result<()> {
+    let backup = p.with_extension("bak");
+    match fs::read(&backup) {
+        Ok(bytes) if bytes == previous => return Ok(()),
+        Ok(bytes) if decode(&bytes).is_none() => {
+            // This can also be a newer save format. Preserve it byte for
+            // byte before rotating, or abort without changing either slot.
+            let archive = p.with_extension(format!("unreadable-{}.bak", blake3::hash(&bytes)));
+            replace_file(&archive, &bytes)?;
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    replace_file(&backup, previous)
 }
 
 fn write_save(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
@@ -515,7 +536,7 @@ fn write_save(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
     fs::create_dir_all(p.parent().unwrap())?;
     match fs::read(p) {
         Ok(old) if old == bytes => return Ok(()),
-        Ok(old) if decode(&old).is_some() => replace_file(&p.with_extension("bak"), &old)?,
+        Ok(old) if decode(&old).is_some() => rotate_backup(p, &old)?,
         Ok(old) => {
             if read_save(p).1 != SaveStatus::Recovered {
                 return Err(io::Error::other("refusing to replace unreadable save"));
@@ -890,5 +911,38 @@ fn save_lock_survives_replacement_and_releases_on_drop() {
     assert_eq!(status, SaveStatus::Normal);
     assert_eq!(latest.coins, d.coins);
     drop(next.unwrap());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn backup_rotation_preserves_unknown_versions_and_aborts_on_archive_failure() {
+    let dir = std::env::temp_dir().join(format!(
+        "coaster-rotation-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let p = dir.join("save.json");
+    let backup = p.with_extension("bak");
+    let mut day = Day::default();
+    let first = serde_json::to_vec(&Save::from_day(&day)).unwrap();
+    day.coins += 20;
+    let second = serde_json::to_vec(&Save::from_day(&day)).unwrap();
+    for unknown in [br#"{"version":2}"#.as_slice(), b"{"] {
+        write_save(&p, &first).unwrap();
+        fs::write(&backup, unknown).unwrap();
+        let archive = p.with_extension(format!("unreadable-{}.bak", blake3::hash(unknown)));
+        fs::create_dir(&archive).unwrap();
+        assert!(write_save(&p, &second).is_err());
+        assert_eq!(fs::read(&p).unwrap(), first);
+        assert_eq!(fs::read(&backup).unwrap(), unknown);
+        fs::remove_dir(&archive).unwrap();
+        write_save(&p, &second).unwrap();
+        assert_eq!(fs::read(&archive).unwrap(), unknown);
+        assert_eq!(fs::read(&backup).unwrap(), first);
+        assert_eq!(fs::read(&p).unwrap(), second);
+    }
     fs::remove_dir_all(dir).unwrap();
 }

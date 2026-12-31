@@ -212,6 +212,7 @@ exeを直接開くと、起動ごとに `%TEMP%\MochiCoaster-<時刻>-<プロセ
 
 保存先は Windows では通常 `%APPDATA%\coaster-bevy`、Linux では `$XDG_DATA_HOME/coaster-bevy`（未設定時は `~/.local/share/coaster-bevy`）です。
 更新時に直前の正常なデータを `save.bak` に残します。起動時に `save.json` が壊れていればバックアップを読み、次の保存時に破損データも `save.damaged-*.json` に退避します。
+本体が正常でも、現行版が解釈できない `save.bak` は更新前に `save.unreadable-*.bak` に退避します。退避できない場合は本体とバックアップを更新せず、保存失敗を表示します。
 両方読めない場合や未知のバージョンを検出した場合は上書きを停止します。警告が出たらゲームを終了し、フォルダー全体を別の場所にコピーしてから、対応するバージョンか正常な保存データで再開してください。
 
 ### Windows 版の実機検証
