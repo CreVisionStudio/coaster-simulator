@@ -6,9 +6,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 
 
-def stage(binary, output):
-    windows = binary.suffix.lower() == '.exe'
-    data = root/'data'
+def runtime_files(data):
     paths = ['font.otf', 'parts.txt','temple.txt','park.bin',
              'people/female.pose','people/male.pose']
     paths += [f'park{i}.bin' for i in range(1,8)]
@@ -18,8 +16,14 @@ def stage(binary, output):
     if not clips:
         raise FileNotFoundError('No audio files in data/sound')
     paths += [p.relative_to(data) for p in clips]
+    return [Path(name) for name in paths]
+
+
+def stage(binary, output):
+    windows = binary.suffix.lower() == '.exe'
+    data = root/'data'
     output.mkdir(parents=True, exist_ok=False)
-    for name in paths:
+    for name in runtime_files(data):
         dest = output/'data'/name
         dest.parent.mkdir(parents=True, exist_ok=True)
         # Tracks without speed zones still require an empty table.

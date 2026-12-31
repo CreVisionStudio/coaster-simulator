@@ -121,6 +121,7 @@ jobs:
           python tools/package.py "${{ matrix.binary }}" MochiCoasterOperator
           python -c "import shutil; shutil.make_archive('MochiCoasterOperator-${{ matrix.target }}', 'zip', '.', 'MochiCoasterOperator')"
           python tools/notices.py MochiCoasterOperator-${{ matrix.target }}.zip
+          python tools/check_data.py MochiCoasterOperator-${{ matrix.target }}.zip
           ls -lh MochiCoasterOperator-*.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -234,6 +235,7 @@ jobs:
           for notice in LICENSE-OFL.txt THIRD_PARTY.md third_party/licenses/*; do
             unzip -p "$RUNNER_TEMP/export/MochiCoasterOperator.apk" "assets/$notice" | cmp - "$notice"
           done
+          python3 bevy/tools/check_data.py "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
           ls -lh "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
       - uses: actions/upload-artifact@v4
         with:

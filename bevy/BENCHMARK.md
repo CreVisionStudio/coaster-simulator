@@ -364,3 +364,12 @@ five warmup + 12 measured updates with the same boarded view, one run each.
 
 The park retained 3,424,670 triangles. Six additional batches separate the
 paired indicators. The times do not establish an FPS improvement.
+
+### Archive data verification
+Before (3219053) and staged Linux desktop build: same executable SHA-256,
+same boarding protocol as above, identical 1280×720 screenshots.
+Average 0.205 → 0.205 FPS, 1% low 0.168 → 0.147 FPS. This packaging-only
+change does not alter the game loop. The local ZIP matched 80 runtime files.
+Run `python tools/check_data.py PATH` with the matching bevy/data directory
+to check a desktop distribution ZIP or the signed APK. Unwrap any outer
+GitHub Actions artifact ZIP first.
