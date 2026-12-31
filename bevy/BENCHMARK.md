@@ -493,3 +493,25 @@ No extra maps or geometry. People directory size unchanged (269478428 bytes).
 
 Portrait timings worsened while the boarding sample improved slightly.
 Short CPU-rendered samples do not establish a performance gain.
+
+### Palm leaflet curvature
+
+Linux llvmpipe compatibility, local release without thin LTO, high 1280×720,
+CHECK_RIDE, 5 warm-up + 12 measured frames. A = 8af45af. B = wider trial.
+C = final narrower, staggered blades. Only the matching packed palm texture
+record was regenerated locally with the exporter. Same byte count and
+3,424,670 park triangles. Compared the front seat and a 490×320 crop at
+790,366. The tapered leaflets leave visible gaps between the curved tips.
+
+| Run order | FPS | 1% low | worst ms |
+|---|---:|---:|---:|
+| A |0.300|0.263|3808.028|
+| B |0.250|0.227|4412.787|
+| B |0.242|0.210|4759.190|
+| A |0.318|0.290|3445.512|
+| C |0.320|0.284|3521.912|
+| C |0.305|0.247|4056.739|
+| A |0.325|0.260|3843.479|
+
+The wider trial was slower in both comparisons. Final timing overlaps
+the baseline range, with a slower worst frame. No speedup established.

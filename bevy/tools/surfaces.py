@@ -148,7 +148,13 @@ def palm_frond(source, size=512):
     # Supersample the narrow rachis and individual leaflet tips.
     v,u = (np.indices((size*2, size*2), dtype='f4')+.5)/(2*size)
     d = np.abs(v-.5)
-    along = (u-.16*d)*26
+    # Offset the two ranks and arc the leaflets towards the tip. Warp
+    # the continuous coordinate before splitting it into blades so that
+    # neighbouring blades cannot cross or split at a random boundary.
+    side = np.where(v > .5, 1., -1.)
+    sweep = u - d*(.08+.18*u) - .21*d*d
+    along = sweep*26 + .21*side
+    along += .16*np.sin(1.79*along+side) + .09*np.sin(.81*along-2*side)
     k = np.floor(along)
     f = along-k
     h = random(k+(v>.5)*17.)
@@ -156,14 +162,18 @@ def palm_frond(source, size=512):
     profile = np.maximum(0,np.sin(np.pi*np.clip((u-.02)/.98,0,1)))**.60
     width = .5*profile*(.80+.20*h)*np.where(h>.96,.45,1.)
     edge = d/np.maximum(width,.001)
-    duty = (.74-.46*smooth(.35,1.,edge))*(1.-.28*smooth(.72,1.,u))
+    # Keep the midvein centred as the blade narrows on both sides.
+    duty = (.85-.17*h2)*(1.-.22*smooth(.72,1.,u))
+    duty *= 1.-.91*smooth(.48,.99,edge)
+    across = (f-.5)/duty
     rib = d < .023-.016*u
-    alpha = rib | ((f<duty) & (edge<.98))
+    alpha = rib | ((np.abs(across)<.5) & (edge<.98))
     x = ((u*2.6+.13)*source.width).astype(int)%source.width
     y = ((v*1.4+.47)*source.height).astype(int)%source.height
     rgb = np.asarray(source)[y,x,:3].astype('f4')
-    vein = 1.-np.abs(np.clip(f/duty,0,1)-.5)*2.
-    shade = (.80+.30*vein)*(.86+.24*h2)*(.76+.32*u)
+    vein = np.exp(-145*across**2)
+    fold = .12*np.tanh(11*across)*side
+    shade = (.96+.20*vein+fold)*(.86+.24*h2)*(.76+.32*u)
     rgb *= np.sqrt(shade[:,:,None])
     rgb[rib] = rgb[rib]*.5 + np.array([85.,88.,28.])
     result = np.dstack([rgb.clip(0,255),alpha*255]).astype('u1')

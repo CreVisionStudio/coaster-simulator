@@ -44,7 +44,7 @@ fn extract_android_assets() {
     use std::io::Read;
     let Some(app) = bevy_android::ANDROID_APP.get() else { return };
     let Some(base) = app.internal_data_path() else { return };
-    let marker = base.join("data/.extracted-portraits3");
+    let marker = base.join("data/.extracted-palms1");
     if !marker.exists() {
         let manager = app.asset_manager();
         for dir in ["data", "data/people", "data/sound"] {

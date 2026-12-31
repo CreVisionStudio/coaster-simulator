@@ -57,6 +57,16 @@ class SurfaceTest(unittest.TestCase):
         self.assertFalse(visible[0].any())
         self.assertGreater(np.count_nonzero(np.diff(visible[155])),24)
 
+    def test_palm_rows_are_staggered_and_taper_outward(self):
+        for size in (256, 512):
+            card = palm_frond(Image.new('RGBA', (8, 8), 'green'), size)
+            visible = np.asarray(card)[:, :, 3] >= 108
+            row = size//2 + int(.08*size)
+            self.assertGreater(np.mean(visible[row] != visible[-1-row]), .20)
+            self.assertLess(visible[int(.85*size)].mean(),
+                            visible[int(.65*size)].mean() * .5)
+            self.assertTrue(.30 < visible.mean() < .55)
+
     def test_linear_maps_are_optional(self):
         img = Image.new('RGBA', (4,2))
         for flags in range(4):
