@@ -180,6 +180,20 @@ def image(values):
     return Image.fromarray(np.clip(values,0,255).astype('u1')).convert('RGBA')
 
 
+# Reserve the left margin for ears and neck. Only compress the rear of
+# the skull; keep the original texel density across eyes, nose and lips.
+def face_uv(u):
+    return np.interp(u, [0, .2, 1], [.12, .2, 1])
+
+
+def atlas_angles(u):
+    return angles(np.interp(u, [.12, .2, 1], [0, .2, 1]))
+
+
+def neck_uv(u, t):
+    return .015 + .082*u, .96 - .32*t
+
+
 def angles(u):
     return np.interp(u,[0,.16,.84,1],[-np.pi,-1.14,1.14,np.pi])
 
@@ -211,7 +225,7 @@ def relief(c):
     # Tangent-space detail corresponding to the same UV chart as the skin.
     u,v = np.meshgrid((np.arange(256)+.5)/256,(np.arange(256)+.5)/256)
     y = 104-v*219
-    a = angles(u)
+    a = atlas_angles(u)
     x,_,_ = cranium(c,a,y)
     s,e,l,m,b,r = landmarks(c,x,y)
     lid,upper,lower = lids(c,e)
@@ -232,10 +246,17 @@ def relief(c):
     return image((vectors+1)*127.5)
 
 
+def lip_mask(m, bow, lip, half):
+    # Limit the soft edge to the mouth. The vertical feather alone leaves
+    # a half-strength stripe at m=0 even where lip width has reached zero.
+    feather = sat((np.where(m > 0, bow, 5.6)*lip + half - abs(m) + 1.1)/2.1)
+    return feather * sat(lip*7)
+
+
 def complexion(c,seed):
     u,v = np.meshgrid((np.arange(512)+.5)/512,(np.arange(512)+.5)/512)
     y = 104-v*219
-    a = angles(u)
+    a = atlas_angles(u)
     x,_,_ = cranium(c,a,y)
     s,e,l,m,b,r = landmarks(c,x,y)
     rng = np.random.default_rng(seed)
@@ -255,7 +276,7 @@ def complexion(c,seed):
     lift,bias,gap,_,_,dx,dy = EXPRESSION[c]
     # Soft vermilion boundary, raised commissures, and a thin moist seam.
     half = .5*gap*lip
-    vermilion = sat((np.where(m>0,b,5.6)*lip+half-abs(m)+1.1)/2.1)
+    vermilion = lip_mask(m,b,lip,half)
     skin = mix(skin,base*[.94,.66,.73],vermilion)
     skin *= (1-.11*g(m-2-half,2)*lip)[...,None]
     skin += (g(m+2.8+half,1.3)*lip)[...,None]*[12,9,9]
@@ -301,6 +322,16 @@ def complexion(c,seed):
     ear = (u-.061)/.04
     inner = bell(ear, .48)*bell(v-.47,.051)
     skin = mix(skin,base*[.64,.42,.41],inner*.86)
+    # Bake soft contact at the jaw and collar without painting a fixed
+    # directional shadow into the face. Extend into the mip gutters.
+    neck = (u < .108) & (v > .60)
+    height = sat((.96-v)/.32)
+    front = .5+.5*np.cos(2*np.pi*(u-.015)/.082)
+    jaw = sat((height-.32)/.36)
+    jaw = jaw*jaw*(3-2*jaw)
+    shade = 1-.23*jaw*(.75+.25*front)-.16*bell(height,.18)
+    skin[neck] = base*(shade[neck]+.009*grain[neck])[:,None]
+    rough[neck] = 178
     density = scalp(c,a,y,grain)
     skin = mix(skin,rgb(c.hair)*.76,density*.89)
     return image(skin), image(np.stack([np.full_like(x,255),rough,np.full_like(x,255)],axis=2))
@@ -348,13 +379,13 @@ class Surface:
 def anatomy(c,male,joints):
     mesh = Surface(male,joints)
     u,t = grid(80,54)
-    mesh.add(face(c,angles(u),219*t-115),(u,1-t))
+    mesh.add(face(c,angles(u),219*t-115),(face_uv(u),1-t))
     # Neck flares into the collar; transfer the lower rings to the spine.
     u,t = grid(28,9)
     a = 2*np.pi*u
     radius = (47 if male else 40)+23*bell(t,.27)+7*bell(t-1,.28)
     mesh.add((radius*np.sin(a),-218+164*t,
-              radius*1.07*np.cos(a)-31+21*t),(.015+.082*u,.84-.45*t),t)
+              radius*1.07*np.cos(a)-31+21*t),neck_uv(u,t),t)
     for sign in [-1,1]:
         # Concha, outer helix and antihelix share a folded elliptical disk.
         u,t = grid(26,12)
@@ -392,7 +423,7 @@ def roots(c,a):
 
 
 def scalp(c,a,y,grain):
-    # Restrict to the front and sides: the back UV strip doubles as neck/ear skin.
+    # Restrict to the front and sides: leave the ear and neck margin clear.
     depth = y-roots(c,a)
     flow = a + .003*depth*np.sin(3*a+c.part)+.006*c.part*depth
     wisps = .45*np.cos(137*flow+c.age)+.35*np.sin(213*flow)+.2*grain

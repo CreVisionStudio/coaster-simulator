@@ -461,3 +461,19 @@ Before 09b384e: 0.245 FPS, 0.222 low, 4497.073 ms worst. Shared lens ramp:
 0.240 FPS, 0.229 low, 4363.693 ms worst. Mixed short samples, no speedup
 claim. Inspected red before and after, then CHECK_LAMPS with orange and
 green adjacent and red behind. One 32×1 RGBA texture shared by all lamps.
+
+### Head atlas and lip mask
+
+Linux llvmpipe compatibility, high 1280×720, local release without thin LTO,
+5 warm-up + 12 sampled frames. Before dacd551 and after repacking all rigs.
+The entire people directory stayed the same size. Compared front portraits
+of both groups, checked both sets of profiles and full outfits, then the
+boarding view. The horizontal streak beyond the mouth corners disappeared.
+
+| View | FPS before / after | 1% low before / after | max ms before / after |
+|---|---:|---:|---:|
+| CHECK_PORTRAITS=0 |1.115 / 1.188|0.968 / 1.141|1032.644 / 876.512|
+| CHECK_QUEUE + CHECK_BOARDING + CHECK_CAR |0.240 / 0.243|0.229 / 0.209|4363.693 / 4789.078|
+
+Boarding baseline reused from the restraint check. Worst interval increased
+in this short sample. No general performance gain established.

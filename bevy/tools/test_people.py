@@ -7,6 +7,23 @@ from fibers import WARDROBE, weave
 
 
 class People(unittest.TestCase):
+    def test_atlas_separates_ear_neck_and_face(self):
+        from heads import face_uv, neck_uv, angles, atlas_angles
+        u = np.linspace(0, 1, 81)
+        np.testing.assert_allclose(atlas_angles(face_uv(u)), angles(u), atol=1e-9)
+        np.testing.assert_allclose(face_uv(u[u >= .2]), u[u >= .2])
+        x, y = neck_uv(u, u)
+        self.assertGreater(face_uv(0) - max(x.max(), .061 + .037), 8/512)
+        self.assertGreater(y.min() - (.47 + 30*.0033), 8/512)
+
+    def test_lip_color_stops_at_corners(self):
+        from heads import lip_mask
+        for c in CAST.values():
+            x = np.array([0., c.mouth, -c.mouth, c.mouth + 15])
+            lip = np.clip(1 - (x/c.mouth)**2, 0, 1)
+            mask = lip_mask(np.zeros_like(x), 4., lip, 0.)
+            np.testing.assert_array_equal(mask, [1., 0., 0., 0.])
+
     def test_all_rigs(self):
         models = sorted(ROOT.glob('*_Adult_*.glb')) + sorted(ROOT.glob('Security_*_01.glb'))
         self.assertEqual(len(models), 30)
