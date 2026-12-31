@@ -236,3 +236,18 @@ fn log_includes_both_streams_and_failure_status() {
         assert!(log.contains(expected), "{log}");
     }
 }
+
+// The purchase runs just after sample floor(n/2). Include delayed render
+// work in the next few updates, before the overall FPS calculation sorts them.
+pub fn switch_window(samples: &[f64]) -> &[f64] {
+    let start = samples.len() / 2;
+    &samples[start..(start + 10).min(samples.len())]
+}
+
+#[test]
+fn switch_window_excludes_pre_purchase_and_late_stalls() {
+    let samples: Vec<_> = (1..=30).map(f64::from).collect();
+    assert_eq!(switch_window(&samples), &samples[15..25]);
+    assert_eq!(switch_window(&samples[..5]), &[3., 4., 5.]);
+    assert_eq!(switch_window(&samples[..1]), &[1.]);
+}

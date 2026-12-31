@@ -557,7 +557,7 @@ impl Plugin for AdapterPolicy {
 
 // Keep Windows from displaying the unpainted swapchain during startup.
 // A pending optional shader must not leave the application hidden forever.
-pub fn reveal_after_render(app: &mut App) {
+pub fn reveal_after_render(app: &mut App, started: std::time::Instant) {
     use bevy::render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache};
     use std::sync::{
         Arc,
@@ -592,10 +592,11 @@ pub fn reveal_after_render(app: &mut App) {
                         >= 10)
             {
                 eprintln!(
-                    "Startup: showing window {}x{} ready={}",
+                    "Startup: showing window {}x{} ready={} reveal_ms={:.3}",
                     window.physical_width(),
                     window.physical_height(),
-                    ready.load(Ordering::Acquire)
+                    ready.load(Ordering::Acquire),
+                    started.elapsed().as_secs_f64() * 1000.
                 );
                 window.visible = true;
                 *shown = true;

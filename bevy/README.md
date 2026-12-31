@@ -204,3 +204,24 @@ exeを直接開くと、起動ごとに `%TEMP%\MochiCoaster-<時刻>-<プロセ
 保存先は Windows では通常 `%APPDATA%\coaster-bevy`、Linux では `$XDG_DATA_HOME/coaster-bevy`（未設定時は `~/.local/share/coaster-bevy`）です。
 更新時に直前の正常なデータを `save.bak` に残します。起動時に `save.json` が壊れていればバックアップを読み、次の保存時に破損データも `save.damaged-*.json` に退避します。
 両方読めない場合や未知のバージョンを検出した場合は上書きを停止します。警告が出たらゲームを終了し、フォルダー全体を別の場所にコピーしてから、対応するバージョンか正常な保存データで再開してください。
+
+### Windows 版の実機検証
+
+1. 展開したフォルダーで exe を直接ダブルクリック。画面録画で起動操作から園内と HUD が両方見えるまでを測り、操作できること、音だけで黒画面にならないことを確認します。初回と再起動を分け、各ビルドで同じ解像度、画質、電源設定を使用してください。
+2. エクスプローラーで `%TEMP%` を開き、今回の `MochiCoaster-日時-PID.log` を確認します。`reveal_ms` はゲーム本体の main 開始からウィンドウの表示を要求するまでのミリ秒です。親プロセスの起動とモニターへの表示遅延は含みません。`ready=false` はタイムアウトです。Intel UHD の `Probe` は内部シーンとウィンドウの画像を検査し、`nonblack=0` は全黒を示します。実際の表示は録画でも確認してください。
+3. 展開先で新しい PowerShell を開き、以下を実行します。計測専用プロセスの環境変数を使い、既存セーブを読み書きしません。終了後はこの PowerShell を閉じます。
+
+```powershell
+$env:COASTER_QUALITY = 'high'
+$env:COASTER_WARMUP = '120'
+$env:COASTER_BENCH = '1800'
+$env:COASTER_SHOT = 'bench.png'
+$env:CHECK_RIDE = '1'
+Start-Process -FilePath .\coaster-operator.exe -Wait
+Remove-Item Env:CHECK_RIDE
+$env:CHECK_PURCHASE = '1'
+$env:COASTER_BENCH_SWITCH = '1'
+Start-Process -FilePath .\coaster-operator.exe -Wait
+```
+
+最初のログは試走、次は管理画面でのコース購入です。各ログの `BENCH` に平均 FPS、遅い側 1% の平均時間の逆数、最大フレーム時間が出ます。`SWITCH_WINDOW` は購入直後の最初の更新間隔と直後最大10回の最長間隔（ms）です。ゲーム更新の間隔なので、GPU が画面に提示したフレームの計測には別途 PresentMon 等を併用してください。120 フレームの除外は診断用画像取得の影響を抑えるためです。3回以上反復し、GPU・ドライバー・描画方式・実解像度・ビルド番号と併記してください。

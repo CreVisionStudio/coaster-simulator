@@ -248,3 +248,18 @@ The sky uses a 256×256×6 RGBA8 cubemap, generated asynchronously.
 
 Startup and the slowest frame regressed in this single sample. No speedup
 claim. A 30-frame 1% low is effectively a single worst frame.
+
+### Startup and switch instrumentation
+Same high 1280×720 llvmpipe compatibility run, 5 warmup + 30 measured
+updates with frame logging. One run per build. Purchase after sample 15.
+The baseline switch window was computed from FRAME 16–25.
+
+| build | first park + HUD (s) | FPS | 1% low | first / peak of next 10 updates (ms) |
+|---|---:|---:|---:|---:|
+|92630b8|31.742|0.319|0.235|3417.644 / 3417.644|
+|instrumented|26.448|0.314|0.262|3039.679 / 3817.430|
+
+Identical startup PNGs (SHA-256). The instrumented reveal request was
+23.099 s, earlier than visible content. The peak interval after purchase
+rose despite a shorter first interval. These samples do not establish a
+performance improvement. See README for longer Windows measurements.

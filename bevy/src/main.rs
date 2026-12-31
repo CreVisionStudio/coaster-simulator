@@ -89,6 +89,7 @@ fn windows_backend_policy() {
 
 #[bevy_main]
 fn main() {
+    let started = std::time::Instant::now();
     diagnostics::start();
     #[cfg(target_os = "android")]
     extract_android_assets();
@@ -167,7 +168,7 @@ fn main() {
     #[cfg(target_os = "windows")]
     eprintln!("Startup: plugins registered, preparing renderer");
     if cfg!(windows) || compatibility {
-        render::reveal_after_render(&mut app);
+        render::reveal_after_render(&mut app, started);
     }
     render::prepare_pipelines(&mut app);
     diagnostics::install(&mut app);
@@ -294,13 +295,18 @@ fn verify(
             eprintln!("Startup: simulation frame {}", n + 1);
         }
     }
-    // COASTER_BENCH=<frames>: skip 5 warmup frames, then print average FPS
+    // COASTER_BENCH=<frames>: skip 5 warmup frames by default, then print average FPS
     // over the next <frames> frames and exit. Used for VM/device perf checks.
     if let Ok(n) = std::env::var("COASTER_BENCH") {
-        let n: u32 = n.parse().unwrap_or(60);
+        let n = n.parse::<u32>().unwrap_or(60).clamp(1, 1_000_000);
+        let warmup = std::env::var("COASTER_WARMUP")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(5)
+            .clamp(1, 100_000);
         *frame += 1;
         let now = std::time::Instant::now();
-        if *frame > 5 {
+        if *frame > warmup {
             let dt = now.duration_since(previous.unwrap()).as_secs_f64();
             samples.push(dt);
             if std::env::var_os("COASTER_FRAME_LOG").is_some() {
@@ -308,18 +314,27 @@ fn verify(
             }
         }
         *previous = Some(now);
-        if samples.len() >= n.max(1) as usize {
+        if samples.len() >= n as usize {
+            if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+                let window = diagnostics::switch_window(&samples);
+                println!(
+                    "SWITCH_WINDOW frames={} first_ms={:.3} peak_ms={:.3}",
+                    window.len(),
+                    window[0] * 1000.,
+                    window.iter().copied().fold(0., f64::max) * 1000.
+                );
+            }
             let secs = samples.iter().sum::<f64>();
             samples.sort_unstable_by(|a, b| b.total_cmp(a));
             let count = samples.len().div_ceil(100);
             let low = count as f64 / samples[..count].iter().sum::<f64>();
             let fps = samples.len() as f64 / secs;
             println!(
-                "BENCH frames={n} secs={secs:.3} fps={fps:.3} low1={low:.3} max_ms={:.3}",
+                "BENCH frames={n} secs={secs:.3} fps={fps:.3} low1={low:.3} max_ms={:.3} warmup={warmup}",
                 samples[0] * 1000.
             );
             exit.write(AppExit::Success);
-        } else if *frame == 5 + n / 2 && std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+        } else if *frame == warmup + n / 2 && std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
             if std::env::var_os("CHECK_PURCHASE").is_some()
                 && std::env::var_os("COASTER_SHOT").is_some()
             {
