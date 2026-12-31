@@ -83,6 +83,7 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     }
 }
 pub fn status(
+    save: Res<crate::office::SaveStatus>,
     pad: Res<crate::touch::Pad>,
     d: Res<Day>,
     t: Res<Track>,
@@ -174,6 +175,13 @@ pub fn status(
         value.replace("　｜　", "\n")
     } else {
         value
+    };
+    use crate::office::SaveStatus;
+    let value = match *save {
+        SaveStatus::Normal => value,
+        SaveStatus::Recovered => format!("{value}\n{}",if en {"Recovered the previous save."} else {"前回のバックアップから復旧しました"}),
+        SaveStatus::ReadOnly => format!("{value}\n{}",if en {"Save unreadable. Progress will not be saved."} else {"セーブを読み込めません。上書き保護中のため進行は保存されません"}),
+        SaveStatus::Failed => format!("{value}\n{}",if en {"Save failed. Retrying in management."} else {"保存に失敗しました。管理画面で再試行します"}),
     };
     if label.0 != value {
         label.0 = value;

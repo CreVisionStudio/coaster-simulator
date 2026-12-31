@@ -547,3 +547,25 @@ fn inversion_and_launch_speed_on_approach() {
         assert!(t.speed_target(z.start - 7.9, 3.) >= z.limit);
     }
 }
+
+#[test]
+fn hour_of_motor_operation_per_preset() {
+    for level in 1..=5 {
+        let track = Track::load(level);
+        let mut ride = Ride::default();
+        let mut returns = 0;
+        for _ in 0..3600 * 120 {
+            if ride.state == State::Waiting {
+                ride.motor = true;
+                ride.dispatch();
+            }
+            ride.tick(&track, 1. / 120.);
+            assert!(ride.distance.is_finite() && ride.speed.is_finite());
+            if ride.state == State::Arrived {
+                returns += 1;
+                ride.state = State::Waiting;
+            }
+        }
+        assert!(returns > 1, "course {level} returned {returns} times");
+    }
+}

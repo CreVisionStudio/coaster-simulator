@@ -183,6 +183,9 @@ jobs:
           STAGE="$RUNNER_TEMP/apk-stage"
           mkdir -p "$STAGE/assets" "$STAGE/lib/arm64-v8a" "$RUNNER_TEMP/export"
           cp -r bevy/data "$STAGE/assets/data"
+          mkdir -p "$STAGE/assets/third_party"
+          cp -r third_party/licenses "$STAGE/assets/third_party/"
+          cp LICENSE-OFL.txt THIRD_PARTY.md "$STAGE/assets/"
           cp bevy/target/aarch64-linux-android/release/libcoaster_operator.so "$STAGE/lib/arm64-v8a/"
           cat > "$STAGE/AndroidManifest.xml" <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -226,6 +229,9 @@ jobs:
             --out "$RUNNER_TEMP/export/MochiCoasterOperator.apk" \
             "$STAGE/aligned.apk"
           "$BUILD_TOOLS/apksigner" verify "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
+          for notice in LICENSE-OFL.txt THIRD_PARTY.md third_party/licenses/*; do
+            unzip -p "$RUNNER_TEMP/export/MochiCoasterOperator.apk" "assets/$notice" | cmp - "$notice"
+          done
           ls -lh "$RUNNER_TEMP/export/MochiCoasterOperator.apk"
       - uses: actions/upload-artifact@v4
         with:

@@ -101,8 +101,8 @@ fn main() {
         }
 
     }
-    let day = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
-        day::Day::default()
+    let (day, save_status) = if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+        (day::Day::default(), office::SaveStatus::Normal)
     } else {
         office::load()
     };
@@ -138,6 +138,7 @@ fn main() {
         .init_resource::<ride::Track>()
         .init_resource::<ride::Ride>()
         .insert_resource(day)
+        .insert_resource(save_status)
         .add_plugins(
             DefaultPlugins
                 .set(pools)

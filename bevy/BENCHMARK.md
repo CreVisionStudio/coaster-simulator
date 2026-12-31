@@ -222,3 +222,16 @@ COASTER_BENCH_SWITCH=1、COASTER_FRAME_LOG=1、COASTER_PROFILE=1 で計測。
 実画面は各1回で、1% low は最長1枚に依存。起動時間の差の原因は未特定。
 Intel UHD での効果は未測定。開始地点と、通常のセーブを書き込まない
 CHECK_PURCHASE=1 と COASTER_SHOT の撮影で Lv2 の購入後表示を確認。
+
+### Save protection and ride endurance
+Local Linux llvmpipe, high 1280×720, compatibility mode, release optimizations
+without thin LTO, 5 warmup frames + 30 frames including a course purchase.
+One run each, insufficient to infer acceleration or predict Intel UHD performance.
+
+| build | first park + HUD (s) | FPS | 1% low | longest frame (ms) |
+|---|---:|---:|---:|---:|
+|63bd634|30.795|0.296|0.200|4991.815|
+|save protection|26.705|0.297|0.264|3792.476|
+
+The five one-hour rides are simulated physics time in unit tests. They do
+not measure long-running GPU memory use or OS stability.

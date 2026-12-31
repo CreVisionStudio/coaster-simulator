@@ -404,20 +404,97 @@ pub fn path() -> PathBuf {
         });
     base.join("coaster-bevy/save.json")
 }
-pub fn load() -> Day {
-    if std::env::var_os("COASTER_SHOT").is_some() {
-        return Day::default();
+#[derive(Resource, Default, Debug, PartialEq, Eq)]
+pub enum SaveStatus {
+    #[default]
+    Normal,
+    Recovered,
+    ReadOnly,
+    Failed,
+}
+
+fn decode(bytes: &[u8]) -> Option<Day> {
+    serde_json::from_slice::<Save>(bytes).ok()?.restore().ok()
+}
+
+fn read_save(p: &std::path::Path) -> (Day, SaveStatus) {
+    let primary = fs::read(p);
+    if let Ok(bytes) = &primary {
+        if let Some(day) = decode(bytes) {
+            return (day, SaveStatus::Normal);
+        }
+        // Older builds must not roll back a save from a future version.
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes)
+            && v.get("version").is_some_and(|n| n.as_u64() != Some(1))
+        {
+            return (Day::default(), SaveStatus::ReadOnly);
+        }
     }
-    match fs::read(path()) {
-        Ok(data) => serde_json::from_slice::<Save>(&data)
-            .expect("invalid save; original preserved")
-            .restore()
-            .expect("unsupported save version"),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Day::default(),
-        Err(e) => panic!("cannot read save: {e}"),
+    let backup = fs::read(p.with_extension("bak"));
+    if let Ok(bytes) = &backup
+        && let Some(day) = decode(bytes)
+    {
+        return (day, SaveStatus::Recovered);
+    }
+    if [primary, backup]
+        .iter()
+        .all(|r| matches!(r,Err(e) if e.kind()==io::ErrorKind::NotFound))
+    {
+        (Day::default(), SaveStatus::Normal)
+    } else {
+        (Day::default(), SaveStatus::ReadOnly)
     }
 }
-pub fn save(d: Res<Day>, mut last: Local<Vec<u8>>) {
+
+pub fn load() -> (Day, SaveStatus) {
+    if std::env::var_os("COASTER_SHOT").is_some() {
+        return (Day::default(), SaveStatus::Normal);
+    }
+    let result = read_save(&path());
+    if result.1 != SaveStatus::Normal {
+        eprintln!("Save {:?} at {}", result.1, path().display());
+    }
+    result
+}
+
+fn replace_file(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let tmp = p.with_added_extension(format!("{}.tmp", std::process::id()));
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(tmp, p)
+}
+
+fn write_save(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+    if decode(bytes).is_none() {
+        return Err(io::Error::other("invalid new save"));
+    }
+    fs::create_dir_all(p.parent().unwrap())?;
+    match fs::read(p) {
+        Ok(old) if old == bytes => return Ok(()),
+        Ok(old) if decode(&old).is_some() => replace_file(&p.with_extension("bak"), &old)?,
+        Ok(old) => {
+            if read_save(p).1 != SaveStatus::Recovered {
+                return Err(io::Error::other("refusing to replace unreadable save"));
+            }
+            // Keep the failed original for recovery, even after a new save.
+            let damaged = p.with_extension(format!("damaged-{}.json", blake3::hash(&old)));
+            replace_file(&damaged, &old)?;
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    replace_file(p, bytes)
+}
+
+pub fn save(
+    d: Res<Day>,
+    mut status: ResMut<SaveStatus>,
+    mut retry: Local<Option<std::time::Instant>>,
+    mut last: Local<Vec<u8>>,
+) {
     if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
         return;
     }
@@ -426,22 +503,28 @@ pub fn save(d: Res<Day>, mut last: Local<Vec<u8>>) {
     {
         return;
     }
-    if !d.is_changed() {
+    if *status == SaveStatus::ReadOnly {
+        return;
+    }
+    if let Some(when) = *retry {
+        if std::time::Instant::now() < when {
+            return;
+        }
+    } else if !d.is_changed() {
         return;
     }
     let bytes = serde_json::to_vec(&Save::from_day(&d)).unwrap();
-    if *last == bytes {
+    if *last == bytes && retry.is_none() {
         return;
     }
-    let p = path();
-    let tmp = p.with_extension("tmp");
-    let result = fs::create_dir_all(p.parent().unwrap())
-        .and_then(|_| fs::write(&tmp, &bytes))
-        .and_then(|_| fs::rename(tmp, p));
-    if let Err(e) = result {
-        eprintln!("Save failed: {e}")
+    if let Err(e) = write_save(&path(), &bytes) {
+        eprintln!("Save failed: {e}");
+        *retry = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+        *status = SaveStatus::Failed;
     } else {
         *last = bytes;
+        *retry = None;
+        *status = SaveStatus::Normal;
     }
 }
 #[cfg(test)]
@@ -699,4 +782,45 @@ fn temple_trade_in() {
     );
     d.replace_temple(1);
     assert_eq!(d.coins, COURSE_COST[5] * 17 / 2 - 76500);
+}
+
+#[test]
+fn interrupted_save_preserves_the_last_valid_generation() {
+    let dir = std::env::temp_dir().join(format!(
+        "coaster-recovery-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let p = dir.join("save.json");
+    let mut d = Day::default();
+    assert_eq!(read_save(&p).1, SaveStatus::Normal);
+    let first = serde_json::to_vec(&Save::from_day(&d)).unwrap();
+    write_save(&p, &first).unwrap();
+    d.coins += 100;
+    let second = serde_json::to_vec(&Save::from_day(&d)).unwrap();
+    write_save(&p, &second).unwrap();
+    assert_eq!(read_save(&p).0.coins, d.coins);
+    fs::write(&p, b"{").unwrap();
+    let (restored, status) = read_save(&p);
+    assert_eq!(status, SaveStatus::Recovered);
+    assert_eq!(restored.coins, d.coins - 100);
+    write_save(&p, &second).unwrap();
+    assert_eq!(fs::read(p.with_extension("bak")).unwrap(), first);
+    assert_eq!(
+        fs::read(p.with_extension(format!("damaged-{}.json", blake3::hash(b"{")))).unwrap(),
+        b"{"
+    );
+    fs::write(&p, br#"{"version":2}"#).unwrap();
+    assert_eq!(read_save(&p).1, SaveStatus::ReadOnly);
+    assert!(write_save(&p, &second).is_err());
+    assert_eq!(fs::read(&p).unwrap(), br#"{"version":2}"#);
+    fs::write(&p, b"{").unwrap();
+    fs::write(p.with_extension("bak"), b"{").unwrap();
+    assert_eq!(read_save(&p).1, SaveStatus::ReadOnly);
+    assert!(write_save(&p, &second).is_err());
+    assert_eq!(fs::read(&p).unwrap(), b"{");
+    fs::remove_dir_all(dir).unwrap();
 }
