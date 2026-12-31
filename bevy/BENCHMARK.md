@@ -515,3 +515,20 @@ record was regenerated locally with the exporter. Same byte count and
 
 The wider trial was slower in both comparisons. Final timing overlaps
 the baseline range, with a slower worst frame. No speedup established.
+
+### Conifer branch cutouts
+
+Local release without thin LTO, high 1280×720, llvmpipe compatibility,
+CHECK_QUEUE + CHECK_WALK. 5 warmup and 12 sampled frames per run. Viewed
+the station and compared the three trees at crop 378×263+530+110. The
+revised mask separates more branch tips, though overlapping boughs still
+look flat. Only the matching packed pine texture record was regenerated
+locally. All versions retain 1,707 park batches and 3,424,670 triangles.
+
+| Version | FPS | 1% low | worst ms |
+|---|---:|---:|---:|
+| b95b749 |0.410|0.338|2958.381|
+| First cutout |0.307|0.242|4124.323|
+| Revised cutout |0.421|0.349|2867.444|
+
+Single short samples on a shared CPU do not establish a speedup.

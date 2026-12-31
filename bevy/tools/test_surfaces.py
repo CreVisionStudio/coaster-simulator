@@ -67,6 +67,19 @@ class SurfaceTest(unittest.TestCase):
                             visible[int(.65*size)].mean() * .5)
             self.assertTrue(.30 < visible.mean() < .55)
 
+    def test_pine_cutout_keeps_stem_color_and_existing_gaps(self):
+        from surfaces import shape_pine
+        card = Image.new('RGBA', (256, 256), (33, 84, 12, 255))
+        card.putpixel((130, 135), (33, 84, 12, 0))
+        shape_pine(card)
+        data = np.asarray(card)
+        self.assertTrue((data[:, :, :3] == [33, 84, 12]).all())
+        self.assertEqual(data[135, 130, 3], 0)
+        self.assertTrue((data[:, 128, 3] == 255).all())
+        for column in (78, 177):
+            visible = data[90:190, column, 3] >= 108
+            self.assertGreater(np.count_nonzero(np.diff(visible)), 5)
+
     def test_linear_maps_are_optional(self):
         img = Image.new('RGBA', (4,2))
         for flags in range(4):

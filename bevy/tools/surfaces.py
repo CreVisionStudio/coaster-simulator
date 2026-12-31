@@ -47,7 +47,27 @@ def surface_color(folder, name, embedded):
     with Image.open(source) as raw:
         image = raw.convert('RGBA')
         image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+    if name.startswith('res://assets/foliage/pinecard_paint'):
+        shape_pine(image)
     return image
+
+
+def shape_pine(image):
+    """Feather the margins of the narrow UV islands on the conifer boughs."""
+    w, h = image.size
+    v, u = (np.indices((h, w), dtype='f4') + .5) / np.array([h, w], 'f4')[:, None, None]
+    x = np.abs(u - .5)
+    # Tip at v=0, stem at v=1. Keep the central twig and the attachment.
+    span = np.interp(v, [0, .18, .33, .50, .70, .86, 1],
+                      [.015, .14, .19, .32, .30, .14, .07])
+    side = np.sign(u - .5)
+    phase = 2*np.pi*(13*(v + .53*x + .42*x*x) + .19*side)
+    sprays = np.sin(phase + .58*np.sin(phase*.37))
+    needles = np.sin(phase*5.2 + side + 120*x)
+    reach = .71 + .21*sprays + .082*needles + .07*np.sin(71*v)
+    edge = np.clip((span*reach - x)*w + .5, 0, 1)
+    alpha = np.asarray(image.getchannel('A'))
+    image.putalpha(Image.fromarray(np.rint(alpha*edge).astype('u1')))
 
 
 def companions(folder, name):
