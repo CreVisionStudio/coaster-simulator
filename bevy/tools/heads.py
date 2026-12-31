@@ -253,6 +253,15 @@ def lip_mask(m, bow, lip, half):
     return feather * sat(lip*7)
 
 
+def face_occlusion(a, e, l, upper, opening, density):
+    # Indirect light reaches the lower lid more easily than the recess
+    # under the brow. Keep the atlas margins and exposed cheeks clear.
+    socket = bell(e, 17)*bell(l-2, 9)
+    lid = opening*(.23+.26*bell(l-upper, 4))
+    shadow = (.19*socket+lid)*sat(3*np.cos(a))
+    return 1 - np.maximum(shadow, .22*density)
+
+
 def complexion(c,seed):
     u,v = np.meshgrid((np.arange(512)+.5)/512,(np.arange(512)+.5)/512)
     y = 104-v*219
@@ -302,7 +311,7 @@ def complexion(c,seed):
     iris = (rgb(c.iris)+[6,4,1])*(1+.15*fibres+.06*grain)[...,None]
     iris += (g(pupil-3.2,.65)*(.8+.2*fibres))[...,None]*[24,14,4]
     iris *= (1-.58*g(pupil-5.4,.8))[...,None]
-    white = (1-.26*(e/15)**2)[...,None]*[175,164,151]
+    white = (1-.31*(e/15)**2)[...,None]*[163,150,140]
     white += (g(e+12,2.4)*g(l,3.2))[...,None]*[16,-23,-19]
     eye = mix(white,iris,sat(6.7-pupil))
     eye = mix(eye,np.array([13,10,9]),sat((3.55-pupil)*1.8))
@@ -334,7 +343,8 @@ def complexion(c,seed):
     rough[neck] = 178
     density = scalp(c,a,y,grain)
     skin = mix(skin,rgb(c.hair)*.76,density*.89)
-    return image(skin), image(np.stack([np.full_like(x,255),rough,np.full_like(x,255)],axis=2))
+    ao = face_occlusion(a,e,l,upper,opening,density)
+    return image(skin), image(np.stack([255*ao,rough,np.full_like(x,255)],axis=2))
 
 
 def grid(nx,ny):
@@ -427,7 +437,12 @@ def scalp(c,a,y,grain):
     depth = y-roots(c,a)
     flow = a + .003*depth*np.sin(3*a+c.part)+.006*c.part*depth
     wisps = .45*np.cos(137*flow+c.age)+.35*np.sin(213*flow)+.2*grain
+    # Taper short strands into the forehead well before the mesh edge.
+    clump = np.sin(31*flow+c.age)+.7*np.cos(49*flow+c.part)
+    tips = 11.5+1.9*clump
+    strand = sat(.42+.48*wisps+.21*np.cos(93*flow+clump)+.12*grain)**2
     density = sat((depth+10+2.7*wisps)/18)
+    density += (1-density)*.40*strand*sat((depth+tips)/8)
     density *= sat((1.65-abs(a))/.37)
     if c.style=='bald':
         density *= sat((96-y)/16)

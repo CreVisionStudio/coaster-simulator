@@ -122,7 +122,11 @@ impl Model {
                 cull_mode: None,
                 double_sided: mask,
                 // Natural dielectric reflectance, with a softer lobe on skin.
-                reflectance: if part == 0 { 0.36 } else { 0.5 },
+                reflectance: match part {
+                    0 => 0.31,
+                    1 => 0.34, // Avoid a grey sheen across dark hair.
+                    _ => 0.5,
+                },
                 perceptual_roughness: if maps.metallic_roughness_texture.is_some() {
                     1.
                 } else {

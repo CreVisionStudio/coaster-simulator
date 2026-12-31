@@ -24,6 +24,16 @@ class People(unittest.TestCase):
             mask = lip_mask(np.zeros_like(x), 4., lip, 0.)
             np.testing.assert_array_equal(mask, [1., 0., 0., 0.])
 
+    def test_indirect_light_under_the_lid(self):
+        from heads import face_occlusion
+        for c in CAST.values():
+            _, upper, lower = lids(c, 0.)
+            levels = np.array([upper-.5, lower+.5, -42.])
+            ao = face_occlusion(0., 0., levels, upper, np.array([1.,1.,0.]), 0.)
+            self.assertTrue(.3 <= ao[0] < ao[1] < ao[2] <= 1.)
+            self.assertAlmostEqual(ao[2], 1.)
+            self.assertEqual(face_occlusion(np.pi, 0., 0., upper, 1., 0.), 1.)
+
     def test_all_rigs(self):
         models = sorted(ROOT.glob('*_Adult_*.glb')) + sorted(ROOT.glob('Security_*_01.glb'))
         self.assertEqual(len(models), 30)

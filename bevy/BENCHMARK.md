@@ -477,3 +477,19 @@ boarding view. The horizontal streak beyond the mouth corners disappeared.
 
 Boarding baseline reused from the restraint check. Worst interval increased
 in this short sample. No general performance gain established.
+
+### Hair roots and eye socket shading
+
+Linux llvmpipe compatibility, local release without thin LTO, high 1280×720,
+5 warm-up + 12 samples. Reused 3325525 measurements. All 30 portraits and
+the boarded car were inspected. The first trial had repetitive strands at
+the hairline. The revision varies length and density in the baked texture.
+No extra maps or geometry. People directory size unchanged (269478428 bytes).
+
+| Scene | FPS before / after | 1% low before / after | max ms before / after |
+|---|---:|---:|---:|
+| CHECK_PORTRAITS=0 |1.188 / 1.106|1.141 / 0.935|876.512 / 1069.434|
+| CHECK_QUEUE + CHECK_BOARDING + CHECK_CAR |0.243 / 0.247|0.209 / 0.224|4789.078 / 4469.289|
+
+Portrait timings worsened while the boarding sample improved slightly.
+Short CPU-rendered samples do not establish a performance gain.
