@@ -249,6 +249,7 @@ fn scene(
     ));
 }
 fn verify(
+    bench: Option<Res<diagnostics::Benchmark>>,
     mut flash: Single<&mut PointLight, With<photo::PhotoFlash>>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -267,25 +268,20 @@ fn verify(
     }
     // COASTER_BENCH=<frames>: skip 5 warmup frames by default, then print average FPS
     // over the next <frames> frames and exit. Used for VM/device perf checks.
-    if let Ok(n) = std::env::var("COASTER_BENCH") {
-        let n = n.parse::<u32>().unwrap_or(60).clamp(1, 1_000_000);
-        let warmup = std::env::var("COASTER_WARMUP")
-            .ok()
-            .and_then(|v| v.parse::<u32>().ok())
-            .unwrap_or(5)
-            .clamp(1, 100_000);
+    if let Some(bench) = bench {
+        let (n, warmup) = (bench.frames, bench.warmup);
         *frame += 1;
         let now = std::time::Instant::now();
         if *frame > warmup {
             let dt = now.duration_since(previous.unwrap()).as_secs_f64();
             samples.push(dt);
-            if std::env::var_os("COASTER_FRAME_LOG").is_some() {
+            if bench.log_frames {
                 println!("FRAME {} ms={:.3}", samples.len(), dt * 1000.);
             }
         }
         *previous = Some(now);
         if samples.len() >= n as usize {
-            if std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+            if bench.switch {
                 let window = diagnostics::switch_window(&samples);
                 println!(
                     "SWITCH_WINDOW frames={} first_ms={:.3} peak_ms={:.3}",
@@ -304,7 +300,7 @@ fn verify(
                 samples[0] * 1000.
             );
             exit.write(AppExit::Success);
-        } else if *frame == warmup + n / 2 && std::env::var_os("COASTER_BENCH_SWITCH").is_some() {
+        } else if *frame == warmup + n / 2 && bench.switch {
             if std::env::var_os("CHECK_PURCHASE").is_some()
                 && std::env::var_os("COASTER_SHOT").is_some()
             {

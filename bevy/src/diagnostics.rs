@@ -78,7 +78,77 @@ pub fn start() {
     }
 }
 
+#[derive(Resource)]
+pub struct Benchmark {
+    pub frames: u32,
+    pub warmup: u32,
+    pub log_frames: bool,
+    pub switch: bool,
+}
+
+impl Benchmark {
+    fn sample(&self, frame: u32) -> bool {
+        let Some(index) = frame.checked_sub(self.warmup) else {
+            return false;
+        };
+        // Include both endpoints and cap intermediate reports on long runs.
+        index <= self.frames
+            && (index == self.frames || index.is_multiple_of(self.frames.div_ceil(10)))
+    }
+}
+
+fn resource_counts(
+    config: Res<Benchmark>,
+    mut frame: Local<u32>,
+    entities: &bevy::ecs::entity::Entities,
+    meshes: Res<Assets<Mesh>>,
+    materials: Res<Assets<StandardMaterial>>,
+    images: Res<Assets<Image>>,
+) {
+    *frame += 1;
+    if config.sample(*frame) {
+        println!(
+            "BENCH_RESOURCES sample={} entities={} meshes={} materials={} images={}",
+            *frame - config.warmup,
+            entities.count_spawned(),
+            meshes.len(),
+            materials.len(),
+            images.len()
+        );
+    }
+}
+
+#[test]
+fn resource_samples_cover_both_endpoints_and_stay_bounded() {
+    for frames in [1, 9, 10, 11, 100, 1800, 1_000_000] {
+        let config = Benchmark {
+            frames,
+            warmup: 5,
+            log_frames: false,
+            switch: false,
+        };
+        let samples: Vec<_> = (1..=frames + 6).filter(|&i| config.sample(i)).collect();
+        assert_eq!(samples.first(), Some(&5));
+        assert_eq!(samples.last(), Some(&(frames + 5)));
+        assert!(samples.len() <= 11);
+    }
+    assert!(report_line("BENCH_RESOURCES sample=0 entities=123"));
+}
+
 pub fn install(app: &mut App) {
+    if let Ok(n) = std::env::var("COASTER_BENCH") {
+        app.insert_resource(Benchmark {
+            frames: n.parse::<u32>().unwrap_or(60).clamp(1, 1_000_000),
+            warmup: std::env::var("COASTER_WARMUP")
+                .ok()
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(5)
+                .clamp(1, 100_000),
+            log_frames: std::env::var_os("COASTER_FRAME_LOG").is_some(),
+            switch: std::env::var_os("COASTER_BENCH_SWITCH").is_some(),
+        })
+        .add_systems(Last, resource_counts.before(crate::verify));
+    }
     let probe = std::env::var_os("COASTER_DIAGNOSTICS").is_some();
     if !cfg!(windows) && !probe {
         return;
@@ -389,6 +459,7 @@ fn benchmark() -> io::Result<i32> {
 fn report_line(line: &str) -> bool {
     [
         "BENCH_DEVICE ",
+        "BENCH_RESOURCES ",
         "Startup: showing window ",
         "Startup: renderer frames=",
         "BENCH ",

@@ -603,3 +603,24 @@ requires two completed render iterations, with a 20 s escape if fewer
 complete (checked on Update, not a watchdog for a blocked driver).
 Timeout paths tested in isolation. No demonstrated speedup or Windows GPU
 validation. The 960×540 editor capture showed the scene and complete menu.
+
+### Ride resource sampling
+
+COASTER_BENCH now records BENCH_RESOURCES at warmup end, at intervals
+of ceil(frames/10), and at the end. Counts are main-world live entities
+and asset entries, not GPU allocations. Normal play skips this system.
+
+Linux llvmpipe Vulkan compatibility, high, 960×540 CHECK_RIDE, local release
+without thin LTO, 5 warmup + 100 measured frames. External /proc VmRSS
+sampled every two seconds. Range below starts at sample 45 (~88 seconds).
+
+| Build | Reveal s | FPS | 1% low | Max ms | Late RSS KiB |
+|---|---:|---:|---:|---:|---:|
+| 567f828 | 28.33 | 0.494 | 0.241 | 4143.6 | 2225488–2231548 |
+| sampled | 31.42 | 0.472 | 0.302 | 3315.8 | 2225592–2231676 |
+
+All 11 samples showed 2022 meshes, 167 materials and 114 images.
+Entities dropped from 4028 to 4027 at sample 70. No sustained RSS growth
+observed during these runs. One run each cannot establish performance
+impact or stability over hours. A separate ride capture showed track,
+trees, sky and tutorial, with visible aliasing on the right palm fronds.
