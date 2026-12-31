@@ -80,6 +80,21 @@ class SurfaceTest(unittest.TestCase):
             visible = data[90:190, column, 3] >= 108
             self.assertGreater(np.count_nonzero(np.diff(visible)), 5)
 
+    def test_leaf_clusters_preserve_coverage_and_bend_outwards(self):
+        from surfaces import shade_leaf_cluster, bend_leaf_normals
+        card = Image.new('RGBA', (65, 65), (100, 120, 80, 0))
+        card.paste((100, 120, 80, 255), (8, 8, 57, 57))
+        shaded = np.asarray(shade_leaf_cluster(card))
+        np.testing.assert_array_equal(shaded[:, :, 3], np.asarray(card)[:, :, 3])
+        self.assertLess(shaded[32, 32, 1], shaded[32, 8, 1])
+        flat = Image.new('RGBA', (65, 65), (128, 128, 255, 255))
+        normal = np.asarray(bend_leaf_normals(flat))[:, :, :3]/127.5 - 1.
+        np.testing.assert_allclose(np.linalg.norm(normal, axis=2), 1, atol=.007)
+        self.assertLess(normal[32, 0, 0], 0)
+        self.assertGreater(normal[32, -1, 0], 0)
+        self.assertLess(normal[0, 32, 1], 0)
+        self.assertGreater(normal[-1, 32, 1], 0)
+
     def test_linear_maps_are_optional(self):
         img = Image.new('RGBA', (4,2))
         for flags in range(4):

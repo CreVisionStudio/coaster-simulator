@@ -2,7 +2,7 @@
 from pathlib import Path
 from struct import pack
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 
 def mip_chain(out, image, card=False):
@@ -49,7 +49,35 @@ def surface_color(folder, name, embedded):
         image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
     if name.startswith('res://assets/foliage/pinecard_paint'):
         shape_pine(image)
+    elif name.startswith('res://assets/foliage/leafcard_paint'):
+        image = shade_leaf_cluster(image)
     return image
+
+
+def shade_leaf_cluster(image):
+    # Estimate how much of the sky is blocked by the neighbouring leaves.
+    # Preserve cutout coverage at every mip by leaving alpha untouched.
+    radius = min(image.size) / 12
+    mask = image.getchannel('A').filter(ImageFilter.GaussianBlur(radius))
+    density = np.asarray(mask, dtype='f4') / 255.
+    gain = np.clip(1.18 - .29*density, .89, 1.12)
+    pixels = np.array(image)
+    pixels[:, :, :3] = np.clip(np.rint(pixels[:, :, :3]*gain[:, :, None]), 0, 255)
+    return Image.fromarray(pixels)
+
+
+def bend_leaf_normals(image):
+    # Tilt the tangent-space normals away from the cluster centre. The
+    # bitangent built by tangents() points along increasing texture V.
+    pixels = np.array(image)
+    normals = pixels[:, :, :3].astype('f4')/127.5 - 1
+    u = (np.arange(image.width, dtype='f4')+.5)/image.width
+    v = (np.arange(image.height, dtype='f4')+.5)/image.height
+    normals[:, :, 0] += .78*(u-.5)
+    normals[:, :, 1] += .78*(v[:, None]-.5)
+    normals /= np.maximum(np.linalg.norm(normals, axis=2, keepdims=True), 1e-6)
+    pixels[:, :, :3] = np.rint((normals+1)*127.5)
+    return Image.fromarray(pixels)
 
 
 def shape_pine(image):
@@ -90,6 +118,8 @@ def companions(folder, name):
             return src.convert('RGBA')
 
     normal = sibling('normal')
+    if normal is not None and name.startswith('res://assets/foliage/leafcard_paint'):
+        normal = bend_leaf_normals(normal)
     rough = sibling('rough')
     ao = sibling('ao')
     if rough is None and ao is None:

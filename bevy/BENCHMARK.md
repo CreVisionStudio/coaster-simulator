@@ -532,3 +532,19 @@ locally. All versions retain 1,707 park batches and 3,424,670 triangles.
 | Revised cutout |0.421|0.349|2867.444|
 
 Single short samples on a shared CPU do not establish a speedup.
+
+### Broadleaf cluster lighting
+
+Local release without thin LTO, Linux llvmpipe compatibility, high 1280×720,
+5 warm-up + 12 sampled frames. Baseline 3ff7d35 (station view reused).
+Regenerated only the matching packed leafcard record locally. Source alpha
+coverage stayed at 48.84% at the cutout threshold. Inspected both views
+and compared the front-seat tree crop at 300×330+145+60. The outside of
+each cluster catches light while the dense interior is darker.
+
+| Scene | FPS before / after | 1% low before / after | max ms before / after |
+|---|---:|---:|---:|
+| CHECK_RIDE |0.319 / 0.325|0.266 / 0.274|3764.239 / 3651.642|
+| CHECK_QUEUE + CHECK_WALK |0.421 / 0.450|0.349 / 0.404|2867.444 / 2473.388|
+
+Single short runs on a shared CPU are insufficient to establish a speedup.
