@@ -1067,6 +1067,18 @@ fn load_geometry(
         count += 1;
     }
     assert!(count > 0);
+    // Track only foliage. Asset IDs do not keep unloaded models alive.
+    let leaves: Vec<_> = cache
+        .iter()
+        .filter(|((_, surface), _)| surface & (1 << 11) != 0)
+        .map(|(_, handle)| handle.id())
+        .collect();
+    if !leaves.is_empty() {
+        commands.queue(move |world: &mut World| {
+            world.init_resource::<Foliage>();
+            world.resource_mut::<Foliage>().0.extend(leaves);
+        });
+    }
     let decoded = start.elapsed();
 
     // Both shadow ranges share one mesh, one upload and the same silhouette.
@@ -1579,4 +1591,81 @@ fn packed_streams_keep_unaligned_values_and_cursor() {
     assert_eq!(r.vectors::<2>(2), [[-1.25, 0.], [3.5, 4.]]);
     assert_eq!(r.signed::<3>(1), [[-1., 0., 1.]]);
     assert_eq!(r.0, &[42]);
+}
+
+#[derive(Resource, Default)]
+pub struct Foliage(Vec<AssetId<StandardMaterial>>);
+
+fn leaf_alpha(msaa: Msaa) -> AlphaMode {
+    if msaa == Msaa::Off {
+        AlphaMode::Mask(0.42)
+    } else {
+        AlphaMode::AlphaToCoverage
+    }
+}
+
+pub fn smooth_leaves(
+    leaves: Option<ResMut<Foliage>>,
+    camera: Single<&Msaa, With<Camera3d>>,
+    mut applied: Local<Option<Msaa>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(mut leaves) = leaves else { return };
+    if *applied == Some(**camera) && !leaves.is_changed() {
+        return;
+    }
+    *applied = Some(**camera);
+    let mode = leaf_alpha(**camera);
+    leaves.0.retain(|id| {
+        let Some(mat) = materials.get(*id) else {
+            return false;
+        };
+        if mat.alpha_mode != mode {
+            materials.get_mut(*id).unwrap().alpha_mode = mode;
+        }
+        true
+    });
+}
+
+#[test]
+fn coverage_requires_multisampling() {
+    assert_eq!(leaf_alpha(Msaa::Off), AlphaMode::Mask(0.42));
+    assert_eq!(leaf_alpha(Msaa::Sample4), AlphaMode::AlphaToCoverage);
+}
+
+#[test]
+fn coverage_tracks_live_camera_and_late_foliage_without_touching_other_masks() {
+    let mut app = App::new();
+    app.init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<Foliage>()
+        .add_systems(Update, smooth_leaves);
+    let camera = app
+        .world_mut()
+        .spawn((Camera3d::default(), Msaa::Sample4))
+        .id();
+    let mask = || StandardMaterial {
+        alpha_mode: AlphaMode::Mask(0.42),
+        ..default()
+    };
+    let mut materials = app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+    let leaf = materials.add(mask());
+    let other = materials.add(mask());
+    let mode = |app: &App, handle: &Handle<StandardMaterial>| {
+        app.world()
+            .resource::<Assets<StandardMaterial>>()
+            .get(handle)
+            .unwrap()
+            .alpha_mode
+    };
+    app.update();
+    app.world_mut().resource_mut::<Foliage>().0.push(leaf.id());
+    app.update();
+    assert_eq!(mode(&app, &leaf), AlphaMode::AlphaToCoverage);
+    assert_eq!(mode(&app, &other), AlphaMode::Mask(0.42));
+    app.world_mut().entity_mut(camera).insert(Msaa::Off);
+    app.update();
+    assert_eq!(mode(&app, &leaf), AlphaMode::Mask(0.42));
+    app.world_mut().entity_mut(camera).insert(Msaa::Sample4);
+    app.update();
+    assert_eq!(mode(&app, &leaf), AlphaMode::AlphaToCoverage);
 }

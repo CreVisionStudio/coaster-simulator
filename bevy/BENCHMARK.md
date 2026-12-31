@@ -645,3 +645,23 @@ The right foreground frond shows fewer regularly spaced gaps at the
 leaflet bases in the ride capture. Fine edges still alias against the sky.
 Both final runs had lower FPS than their paired controls. At this sample
 size the low represents one frame. No speedup established.
+
+### Multisampled foliage edges
+
+Linux Vulkan llvmpipe compatibility, 960×540 CHECK_RIDE high, local
+release without thin LTO, warmup 5 + 12 measured frames in each run.
+
+| Build | Reveal s | FPS | 1% low |
+|---|---:|---:|---:|
+| fbec8d0 | 28.17 | 0.430 | 0.346 |
+| Coverage | 23.25 | 0.472 | 0.405 |
+| Coverage | 23.40 | 0.457 | 0.414 |
+| fbec8d0 | 20.99 | 0.454 | 0.364 |
+
+At High, the foreground palm shows partial coverage between the smaller
+blades. Fine stippling remains at the tips against the sky. A separate
+Balanced capture retained visible foliage without MSAA. A Bevy system
+test covers newly loaded assets and MSAA off/on transitions. The High
+render log showed 32 pending pipelines after the first render vs 31 before.
+These short CPU-rendered runs cannot establish hardware speedup or
+temporal stability.
