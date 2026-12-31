@@ -1184,6 +1184,22 @@ fn switching_presets_reuses_chunks_and_restores_track_after_editing() {
             assert_eq!(world.resource::<Track>().length, Track::load(level).length);
         }
     }
+    // Once all five presets have been visited, repeated purchases must
+    // not allocate more meshes, textures or materials.
+    let counts = |world: &World| {
+        (
+            world.resource::<Assets<Mesh>>().len(),
+            world.resource::<Assets<Image>>().len(),
+            world.resource::<Assets<StandardMaterial>>().len(),
+        )
+    };
+    let warmed = counts(app.world());
+    for level in (1..=5).cycle().skip(1).take(100) {
+        app.world_mut().resource_mut::<Day>().office.prefab = level;
+        app.update();
+        assert_eq!(counts(app.world()), warmed);
+        assert_eq!(app.world().resource::<Track>().level, level);
+    }
 }
 
 #[test]

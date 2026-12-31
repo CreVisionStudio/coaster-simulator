@@ -282,3 +282,18 @@ In separate alternating launches stopped at the park load log, median
 park total on CPU 2 alone (taskset, five each) was 882 → 645 ms.
 Unpinned runs (three each) gave 849 → 1630 ms. These conflicting results
 and the slower worst frame do not establish a general speedup.
+
+### Course editor marker reuse
+CHECK_EDITOR=1, high 1280×720, Linux llvmpipe compatibility, local
+release without thin LTO, 5 warmup + 12 measured stationary updates.
+
+| build | average FPS | 1% low | max interval (ms) |
+|---|---:|---:|---:|
+|79cbacc|0.471|0.425|2352.227|
+|marker reuse|0.481|0.437|2286.999|
+
+One pixel differed by one code value in red and green. The static run
+does not measure dragging speed. The ECS test exercised 1,000 point moves
+and 100 removal/recreation cycles with one marker mesh and two materials.
+A separate test switched warm presets 100 times with constant asset counts.
+These checks do not measure GPU residency or prove absence of leaks.

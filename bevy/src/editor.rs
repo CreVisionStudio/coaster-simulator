@@ -589,6 +589,62 @@ impl Editor {
 }
 #[derive(Component)]
 pub struct Marker;
+
+pub struct MarkerPool {
+    sphere: Mesh3d,
+    paints: [MeshMaterial3d<StandardMaterial>; 2],
+    points: Vec<(Entity, Vec3, bool)>,
+}
+
+impl MarkerPool {
+    fn new(meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Self {
+        Self {
+            sphere: Mesh3d(meshes.add(Sphere::new(0.57))),
+            paints: [Color::srgb(0.15, 0.95, 1.), Color::srgb(1., 0.38, 0.03)].map(|base_color| {
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color,
+                    unlit: true,
+                    ..default()
+                }))
+            }),
+            points: Vec::new(),
+        }
+    }
+
+    fn sync(&mut self, commands: &mut Commands, pts: &[[f32; 3]], selected: usize, offset: Vec3) {
+        while self.points.len() > pts.len() {
+            commands.entity(self.points.pop().unwrap().0).despawn();
+        }
+        for (i, p) in pts.iter().enumerate() {
+            let pos = offset + Vec3::from(*p) + Vec3::Y * 0.4;
+            let active = i == selected;
+            let paint = &self.paints[usize::from(active)];
+            if let Some((entity, old, highlighted)) = self.points.get_mut(i) {
+                if *old != pos {
+                    commands
+                        .entity(*entity)
+                        .insert(Transform::from_translation(pos));
+                    *old = pos;
+                }
+                if *highlighted != active {
+                    commands.entity(*entity).insert(paint.clone());
+                    *highlighted = active;
+                }
+            } else {
+                let entity = commands
+                    .spawn((
+                        Marker,
+                        self.sphere.clone(),
+                        paint.clone(),
+                        Transform::from_translation(pos),
+                    ))
+                    .id();
+                self.points.push((entity, pos, active));
+            }
+        }
+    }
+}
+
 pub fn update(
     pad: Res<crate::touch::Pad>,
     mut temple: ResMut<crate::temple::Temple>,
@@ -604,13 +660,13 @@ pub fn update(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    markers: Query<Entity, With<Marker>>,
+    mut markers: Local<Option<MarkerPool>>,
     mut last: Local<Option<(Plan, usize)>>,
 ) {
     if d.editor.is_none() {
         if last.take().is_some() {
-            for m in &markers {
-                commands.entity(m).despawn()
+            if let Some(pool) = markers.as_mut() {
+                pool.sync(&mut commands, &[], 0, Vec3::ZERO);
             }
             *camera.1 = walker.view();
             ride.distance = 0.;
@@ -670,32 +726,9 @@ pub fn update(
     }
     let changed = last.as_ref().is_none_or(|(p, _)| p != &e.plan);
     if changed || last.as_ref().is_none_or(|(_, i)| *i != e.selected) {
-        for m in &markers {
-            commands.entity(m).despawn()
-        }
-        let sphere = meshes.add(Sphere::new(0.57));
-        let active = materials.add(StandardMaterial {
-            base_color: Color::srgb(1., 0.38, 0.03),
-            unlit: true,
-            ..default()
-        });
-        let other = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.15, 0.95, 1.),
-            unlit: true,
-            ..default()
-        });
-        for (i, p) in e.plan.pts.iter().enumerate() {
-            commands.spawn((
-                Marker,
-                Mesh3d(sphere.clone()),
-                MeshMaterial3d(if i == e.selected {
-                    active.clone()
-                } else {
-                    other.clone()
-                }),
-                Transform::from_translation(offset + Vec3::from(*p) + Vec3::Y * 0.4),
-            ));
-        }
+        markers
+            .get_or_insert_with(|| MarkerPool::new(&mut meshes, &mut materials))
+            .sync(&mut commands, &e.plan.pts, e.selected, offset);
         *last = Some((e.plan.clone(), e.selected));
         if changed {
             d.requote();
@@ -862,4 +895,47 @@ fn undo_and_switch_modes() {
     assert_eq!(d.editor.as_ref().unwrap().parts.len(), 18);
     d.edit(Edit::Clear);
     assert!(d.editor.unwrap().parts.is_empty());
+}
+
+#[test]
+fn dragging_and_reopening_reuses_marker_assets() {
+    let mut world = World::new();
+    let mut meshes = Assets::<Mesh>::default();
+    let mut paints = Assets::<StandardMaterial>::default();
+    let mut pool = MarkerPool::new(&mut meshes, &mut paints);
+    let mut pts = Plan::preset(1).pts;
+    pool.sync(&mut world.commands(), &pts, 0, Vec3::ZERO);
+    world.flush();
+    let original = pool.points.clone();
+    for step in 0..1000 {
+        let i = step % pts.len();
+        pts[i][1] += 0.01;
+        pool.sync(&mut world.commands(), &pts, i, Vec3::ZERO);
+        world.flush();
+        for (j, &(entity, _, _)) in pool.points.iter().enumerate() {
+            assert_eq!(entity, original[j].0);
+            assert_eq!(
+                world.get::<Transform>(entity).unwrap().translation,
+                Vec3::from(pts[j]) + Vec3::Y * 0.4
+            );
+            assert_eq!(
+                world
+                    .get::<MeshMaterial3d<StandardMaterial>>(entity)
+                    .unwrap()
+                    .0
+                    .id(),
+                pool.paints[usize::from(i == j)].0.id()
+            );
+        }
+    }
+    for _ in 0..100 {
+        pool.sync(&mut world.commands(), &[], 0, Vec3::ZERO);
+        world.flush();
+        assert_eq!(world.query::<&Marker>().iter(&world).count(), 0);
+        pool.sync(&mut world.commands(), &pts, 1, crate::temple::OFFSET);
+        world.flush();
+        assert_eq!(world.query::<&Marker>().iter(&world).count(), pts.len());
+    }
+    assert_eq!(meshes.len(), 1);
+    assert_eq!(paints.len(), 2);
 }
