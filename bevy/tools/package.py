@@ -6,6 +6,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 
 
+LINUX_START = '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec ./coaster-operator "$@"\n'
+
+
 def runtime_files(data):
     paths = ['font.otf', 'parts.txt','temple.txt','park.bin',
              'people/female.pose','people/male.pose']
@@ -40,7 +43,7 @@ def stage(binary, output):
             (output/name).write_text(launcher, encoding='ascii', newline='\r\n')
     else:
         start = output/'start.sh'
-        start.write_text('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec ./coaster-operator "$@"\n')
+        start.write_text(LINUX_START, encoding="ascii", newline="\n")
         start.chmod(0o755)
 
 

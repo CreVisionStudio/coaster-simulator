@@ -121,7 +121,7 @@ jobs:
           python tools/package.py "${{ matrix.binary }}" MochiCoasterOperator
           python -c "import shutil; shutil.make_archive('MochiCoasterOperator-${{ matrix.target }}', 'zip', '.', 'MochiCoasterOperator')"
           python tools/notices.py MochiCoasterOperator-${{ matrix.target }}.zip
-          python tools/check_data.py MochiCoasterOperator-${{ matrix.target }}.zip
+          python tools/check_data.py MochiCoasterOperator-${{ matrix.target }}.zip "${{ matrix.binary }}"
           ls -lh MochiCoasterOperator-*.zip
       - uses: actions/upload-artifact@v4
         with:

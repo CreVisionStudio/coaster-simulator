@@ -4,7 +4,7 @@ from struct import unpack
 import sys
 from zipfile import ZipFile
 
-from package import root, runtime_files
+from package import LINUX_START, root, runtime_files
 
 
 def check_lamps(stream, count):
@@ -45,20 +45,49 @@ def check_lamps(stream, count):
         raise ValueError(f'Expected {expected}, found {lamps}')
 
 
-def check_archive(path, data):
+def match_file(archive, name, source):
+    if archive.namelist().count(name) != 1 or archive.getinfo(name).file_size != source.stat().st_size:
+        raise ValueError(f'Missing, duplicate or wrong size: {name}')
+    with archive.open(name) as actual, source.open('rb') as expected:
+        while chunk := expected.read(1024 * 1024):
+            if actual.read(len(chunk)) != chunk:
+                raise ValueError(f'Content mismatch: {name}')
+
+
+def check_desktop(archive, binary):
+    folder = 'MochiCoasterOperator/'
+    windows = binary.name == 'coaster-operator.exe'
+    if not (windows or binary.name == 'coaster-operator') or not binary.stat().st_size:
+        raise ValueError(f'Invalid game executable: {binary}')
+    if windows:
+        # Explorer extracts to a case-insensitive filesystem by default.
+        names = [n.casefold() for n in archive.namelist()]
+        if len(set(names)) != len(names):
+            raise ValueError('Conflicting Windows ZIP entries')
+        launcher = (root / 'start.cmd').read_text(encoding='ascii').replace('\n', '\r\n').encode('ascii')
+        scripts = ['start.cmd', 'start-dx12.cmd', 'start-compat.cmd']
+    else:
+        launcher = LINUX_START.encode('ascii')
+        scripts = ['start.sh']
+    match_file(archive, folder + binary.name, binary)
+    for script in scripts:
+        name = folder + script
+        if archive.namelist().count(name) != 1 or archive.read(name) != launcher:
+            raise ValueError(f'Missing, duplicate or stale launcher: {name}')
+    if not windows:
+        for name in [binary.name, *scripts]:
+            if not (archive.getinfo(folder + name).external_attr >> 16) & 0o100:
+                raise ValueError(f'Missing owner execute permission: {name}')
+
+
+def check_archive(path, data, binary=None):
     prefix = 'assets/data/' if path.suffix.lower() == '.apk' else 'MochiCoasterOperator/data/'
     files = runtime_files(data)
     with ZipFile(path) as archive:
-        names = archive.namelist()
+        if binary is not None:
+            check_desktop(archive, binary)
         for relative in files:
-            name = prefix + relative.as_posix()
-            source = data / relative
-            if names.count(name) != 1 or archive.getinfo(name).file_size != source.stat().st_size:
-                raise ValueError(f'Missing, duplicate or wrong size: {name}')
-            with archive.open(name) as actual, source.open('rb') as expected:
-                while chunk := expected.read(1024 * 1024):
-                    if actual.read(len(chunk)) != chunk:
-                        raise ValueError(f'Content mismatch: {name}')
+            match_file(archive, prefix + relative.as_posix(), data / relative)
     print(f'Checked {len(files)} runtime files in {path.name}')
 
 
@@ -67,4 +96,10 @@ if __name__ == '__main__':
     for filename, count in [('park.bin', 12), ('park6.bin', 8)]:
         with (data / filename).open('rb') as stream:
             check_lamps(stream, count)
-    check_archive(Path(sys.argv[1]), data)
+    path = Path(sys.argv[1])
+    if path.suffix.lower() == '.apk':
+        check_archive(path, data)
+    elif len(sys.argv) == 3:
+        check_archive(path, data, Path(sys.argv[2]))
+    else:
+        sys.exit('Usage: check_data.py desktop.zip path/to/coaster-operator[.exe]')

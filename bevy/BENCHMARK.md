@@ -687,3 +687,17 @@ This does not simulate a physical power failure.
 each, 1050682 vs patched. Reveal 29.79 → 24.58 s, FPS 0.442 → 0.447,
 1% low 0.390 → 0.392. The ride capture showed track, foliage and HUD.
 This mode bypasses saves and only checks rendering for regressions.
+
+### Desktop ZIP launch files
+
+Local Linux release without thin LTO. The 468,029,739-byte ZIP passed
+notice, executable, launcher, execute-bit and 80 runtime file checks.
+The temporary staging tree used symlinks instead of copies to save disk
+space. Python ZIP creation followed the links and archived actual bytes.
+Windows launcher and binary negative tests used fixture executables.
+CI passes the real release binary to the checker on both desktop platforms.
+
+CHECK_RIDE 960×540 high, llvmpipe Vulkan compatibility, 5 warmup + 12 frames.
+Before/after reveal 33.78/24.53 s, average FPS 0.420/0.463 and 1% low
+0.335/0.435. The captured scene showed sky, foliage, track and tutorial.
+Only packaging changed. The differences are not evidence of runtime gains.
