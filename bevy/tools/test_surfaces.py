@@ -66,6 +66,11 @@ class SurfaceTest(unittest.TestCase):
             self.assertLess(visible[int(.85*size)].mean(),
                             visible[int(.65*size)].mean() * .5)
             self.assertTrue(.30 < visible.mean() < .55)
+            # Leaflet bases overlap in groups but retain individual gaps.
+            bases = visible[int(.60*size), size//5:-size//5]
+            edges = np.flatnonzero(np.diff(bases))
+            self.assertGreater(len(edges), 12)
+            self.assertGreater(np.diff(edges).max(), .05*size)
 
     def test_pine_cutout_keeps_stem_color_and_existing_gaps(self):
         from surfaces import shape_pine

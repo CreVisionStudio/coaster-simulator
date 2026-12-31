@@ -624,3 +624,24 @@ Entities dropped from 4028 to 4027 at sample 70. No sustained RSS growth
 observed during these runs. One run each cannot establish performance
 impact or stability over hours. A separate ride capture showed track,
 trees, sky and tutorial, with visible aliasing on the right palm fronds.
+
+### Palm leaflet grouping
+
+Linux llvmpipe Vulkan compatibility, high, 960×540 CHECK_RIDE, local
+release without thin LTO. 5 warmup and 12 measured frames per run.
+Regenerated the matching palm material in the local park pack using the
+production packing function. All runs used 3,424,670 park triangles and
+30,896 vehicle triangles. The card resolution remains 512×512.
+
+| Atlas | Reveal s | FPS | 1% low |
+|---|---:|---:|---:|
+| 0250a38 | 28.39 | 0.441 | 0.364 |
+| First grouping trial | 22.09 | 0.465 | 0.435 |
+| Final | 23.15 | 0.422 | 0.319 |
+| Final | 25.19 | 0.465 | 0.410 |
+| 0250a38 | 21.52 | 0.467 | 0.425 |
+
+The right foreground frond shows fewer regularly spaced gaps at the
+leaflet bases in the ride capture. Fine edges still alias against the sky.
+Both final runs had lower FPS than their paired controls. At this sample
+size the low represents one frame. No speedup established.
