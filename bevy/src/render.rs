@@ -539,6 +539,10 @@ impl Plugin for AdapterPolicy {
         let adapter = app
             .world()
             .resource::<bevy::render::renderer::RenderAdapterInfo>();
+        if std::env::var_os("COASTER_BENCH").is_some() {
+            println!("BENCH_DEVICE gpu={:?} backend={:?} driver={:?} info={:?}",
+                adapter.name, adapter.backend, adapter.driver, adapter.driver_info);
+        }
         if self.0 || (cfg!(windows) && intel_uhd(adapter.vendor, &adapter.name)) {
             eprintln!(
                 "Startup: CPU mesh preparation and VSync on {}",

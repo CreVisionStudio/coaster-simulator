@@ -48,6 +48,13 @@ fn timestamp() -> u64 {
 // A separate process can record even an access violation in the GPU driver.
 // Both streams go straight to disk, without a pipe or a Rust panic hook.
 pub fn start() {
+    #[cfg(not(target_os = "android"))]
+    if std::env::args_os().any(|arg| arg == "--benchmark") {
+        std::process::exit(benchmark().unwrap_or_else(|err| {
+            eprintln!("Benchmark failed: {err}");
+            1
+        }));
+    }
     if std::env::var_os(LOGGED).is_some()
         || (!cfg!(windows) && std::env::var_os("COASTER_LOG_DIRECT").is_none())
     {
@@ -309,4 +316,103 @@ fn retry_readback_until_both_targets_have_content() {
         assert!(state.retry());
         state = ProbeState::default();
     }
+}
+
+// Keep benchmark settings in child processes so a later normal launch
+// cannot inherit a scripted purchase or the save-disabled test mode.
+#[cfg(not(target_os = "android"))]
+fn benchmark() -> io::Result<i32> {
+    use std::io::{Read, Seek};
+    let exe = std::env::current_exe()?;
+    let stamp = format!("{}-{}", timestamp(), std::process::id());
+    let report = std::env::current_dir()?.join(format!("MochiBenchmark-{stamp}.txt"));
+    let mut output = File::create_new(&report)?;
+    println!("Benchmark report: {}", report.display());
+    for scenario in ["ride", "purchase"] {
+        let mut cmd = Command::new(&exe);
+        for (name, _) in std::env::vars_os() {
+            if name
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("CHECK_")
+            {
+                cmd.env_remove(name);
+            }
+        }
+        cmd.env("COASTER_SHOT", "benchmark.png")
+            .env("COASTER_QUALITY", "high")
+            .env_remove("COASTER_SCALE")
+            .env_remove("COASTER_NO_PEOPLE")
+            .env_remove("COASTER_FRAME_LOG")
+            .env_remove("COASTER_BENCH_SWITCH")
+            .env(
+                "COASTER_BENCH",
+                std::env::var("COASTER_BENCH").unwrap_or_else(|_| "1800".into()),
+            )
+            .env(
+                "COASTER_WARMUP",
+                std::env::var("COASTER_WARMUP").unwrap_or_else(|_| "120".into()),
+            );
+        if scenario == "ride" {
+            cmd.env("CHECK_RIDE", "1");
+        } else {
+            cmd.env("CHECK_PURCHASE", "1")
+                .env("COASTER_BENCH_SWITCH", "1");
+        }
+        let log = std::env::temp_dir().join(format!("MochiCoaster-{stamp}-{scenario}.log"));
+        println!("Running {scenario}. Log: {}", log.display());
+        writeln!(output, "[{scenario}] quality=high")?;
+        let mut file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(log)?;
+        let code = supervise(cmd, file.try_clone()?)?;
+        file.rewind()?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        let log = String::from_utf8_lossy(&bytes);
+        for line in log.lines().filter(|line| report_line(line)) {
+            writeln!(output, "{line}")?;
+        }
+        if code != 0 || !complete(&log, scenario == "purchase") {
+            writeln!(output, "INCOMPLETE exit={code}")?;
+            eprintln!("Benchmark stopped before both measurements completed.");
+            return Ok(if code == 0 { 1 } else { code });
+        }
+    }
+    writeln!(output, "COMPLETE")?;
+    println!("Benchmark finished: {}", report.display());
+    Ok(0)
+}
+
+fn report_line(line: &str) -> bool {
+    [
+        "BENCH_DEVICE ",
+        "Startup: showing window ",
+        "BENCH ",
+        "SWITCH ",
+        "SWITCH_WINDOW ",
+    ]
+    .iter()
+    .any(|prefix| line.starts_with(prefix))
+}
+
+fn complete(log: &str, purchase: bool) -> bool {
+    let saw = |prefix: &str| log.lines().any(|line| line.starts_with(prefix));
+    saw("BENCH frames=") && (!purchase || (saw("SWITCH after=") && saw("SWITCH_WINDOW frames=")))
+}
+
+#[test]
+fn benchmark_requires_purchase_and_omits_paths() {
+    let partial = "BENCH frames=12 fps=60\n";
+    assert!(complete(partial, false));
+    assert!(!complete(partial, true));
+    assert!(!complete("Exit: 0", false));
+    assert!(complete(
+        &format!("{partial}SWITCH after=6\nSWITCH_WINDOW frames=6"),
+        true
+    ));
+    assert!(!report_line("Save Busy at C:/Users/example"));
+    assert!(report_line("BENCH_DEVICE gpu=example"));
 }

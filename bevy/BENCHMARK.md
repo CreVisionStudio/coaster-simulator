@@ -381,3 +381,22 @@ Single startup and 5+12 stationary samples. Before (c98bfe7) 30.433 s,
 The screenshot harness bypasses save access. These runs do not measure
 lock overhead. In a separate ordinary launch another process held the
 lock in an isolated profile. The game reported Busy. No performance claim.
+
+### Desktop benchmark command verification
+
+Linux, Vulkan llvmpipe (Mesa 25.0.7), compatibility mode, high, 1280×720,
+local release without thin LTO. One shortened run per scene with 5 warm-up
+and 12 measured frames. Baseline 9a837b7 used separate invocations.
+
+| Scene | Invocation | FPS | 1% low | Worst frame (ms) |
+|---|---|---:|---:|---:|
+| Ride | separate | 0.324 | 0.288 | 3467.706 |
+| Ride | --benchmark | 0.343 | 0.305 | 3275.551 |
+| Purchase | separate | 0.317 | 0.285 | 3513.608 |
+| Purchase | --benchmark | 0.335 | 0.306 | 3264.683 |
+
+The six-frame switch window peaked at 3352.733 and 3264.683 ms respectively.
+Both scenes rendered with their HUD and the benchmark left the test save
+directory empty. These short software-rendered samples verify reporting only.
+They cannot establish a speedup or predict Intel UHD performance. Window reveal
+is a request timestamp. Time the first visible game frame separately.
