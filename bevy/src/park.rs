@@ -25,7 +25,24 @@ impl<'a> Reader<'a> {
         std::array::from_fn(|_| self.float())
     }
     pub(crate) fn vectors<const N: usize>(&mut self, n: usize) -> Vec<[f32; N]> {
-        (0..n).map(|_| self.vector()).collect()
+        self.bytes(n.checked_mul(size_of::<[f32; N]>()).unwrap())
+            .as_chunks::<4>()
+            .0
+            .as_chunks::<N>()
+            .0
+            .iter()
+            .map(|v| v.map(f32::from_le_bytes))
+            .collect()
+    }
+    // Consume a whole attribute at once. Packed records are not necessarily aligned.
+    fn packed<const N: usize>(&mut self, n: usize) -> &'a [[u8; N]] {
+        self.bytes(n.checked_mul(N).unwrap()).as_chunks::<N>().0
+    }
+    fn signed<const N: usize>(&mut self, n: usize) -> Vec<[f32; N]> {
+        self.packed::<N>(n)
+            .iter()
+            .map(|v| v.map(|x| x as i8 as f32 / 127.))
+            .collect()
     }
     fn texture_data(&mut self) -> (u32, u32, u32, &'a [u8]) {
         let width = self.int();
@@ -78,23 +95,26 @@ impl<'a> Reader<'a> {
         }
     }
     pub(crate) fn tangents(&mut self, n: usize) -> Vec<[f32; 4]> {
-        (0..n)
-            .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as i8 as f32 / 127.))
-            .collect()
+        self.signed(n)
     }
     fn mesh(&mut self, mapped: bool) -> RawMesh {
         let n = self.int() as usize;
         let k = self.int();
         let positions = self.vectors::<3>(n);
-        let normals: Vec<[f32; 3]> = (0..n)
-            .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as i8 as f32 / 127.))
-            .collect();
+        let normals: Vec<[f32; 3]> = self.signed(n);
         let uvs = self.vectors::<2>(n);
-        let colors: Vec<[f32; 4]> = (0..n)
-            .map(|_| std::array::from_fn(|_| self.bytes(1)[0] as f32 / 255.))
+        let colors: Vec<[f32; 4]> = self
+            .packed::<4>(n)
+            .iter()
+            .map(|v| v.map(|x| x as f32 / 255.))
             .collect();
         let tangents = mapped.then(|| self.tangents(n));
-        let mut indices: Vec<u32> = (0..k).map(|_| self.int()).collect();
+        let mut indices: Vec<u32> = self
+            .packed::<4>(k as usize)
+            .iter()
+            .copied()
+            .map(u32::from_le_bytes)
+            .collect();
         assert!(k.is_multiple_of(3) && indices.iter().all(|&i| (i as usize) < n));
         // The dense overlay batches in older CV03 files can repeat a
         // triangle thousands of times. Skip hashing ordinary surfaces.
@@ -222,6 +242,9 @@ impl RawMesh {
     pub(crate) fn into_mesh(mut self) -> Mesh {
         let before = self.positions.len();
         self.compact();
+        self.upload_mesh(before)
+    }
+    fn upload_mesh(self, before: usize) -> Mesh {
         if std::env::var_os("COASTER_TRI_LOG").is_some() {
             println!("VERTICES {before} {}", self.positions.len());
             println!("MESH triangles={}", self.indices.len() / 3);
@@ -1016,7 +1039,13 @@ fn load_geometry(
                             origin,
                             part.lo,
                             part.hi,
-                            part.into_mesh(),
+                            if origin.is_some() {
+                                // spatial_parts already remaps only referenced vertices.
+                                let count = part.positions.len();
+                                part.upload_mesh(count)
+                            } else {
+                                part.into_mesh()
+                            },
                         )
                     })
                     .collect::<Vec<_>>()
@@ -1358,6 +1387,13 @@ fn station_view_culls_more_static_triangles() {
         assert_eq!(parts.iter().map(|p| p.indices.len()).sum::<usize>(), n);
         chunks += parts.len();
         for part in parts {
+            if origin.is_some() {
+                let mut used = vec![false; part.positions.len()];
+                for &index in &part.indices {
+                    used[index as usize] = true;
+                }
+                assert!(used.into_iter().all(|v| v));
+            }
             after += visible(&part, origin.unwrap_or_default());
         }
     }
@@ -1464,4 +1500,18 @@ fn staged_course_stays_hidden_and_switch_reuses_assets() {
             assert_eq!(*v == Visibility::Inherited, chunk.0 == level);
         }
     }
+}
+
+#[test]
+fn packed_streams_keep_unaligned_values_and_cursor() {
+    let mut bytes = vec![99];
+    for f in [-1.25f32, 0., 3.5, 4.] {
+        bytes.extend_from_slice(&f.to_le_bytes());
+    }
+    bytes.extend_from_slice(&[129, 0, 127, 42]);
+    let mut r = Reader(&bytes[1..]);
+    assert!(r.vectors::<3>(0).is_empty());
+    assert_eq!(r.vectors::<2>(2), [[-1.25, 0.], [3.5, 4.]]);
+    assert_eq!(r.signed::<3>(1), [[-1., 0., 1.]]);
+    assert_eq!(r.0, &[42]);
 }

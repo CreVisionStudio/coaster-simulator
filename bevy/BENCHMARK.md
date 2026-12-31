@@ -263,3 +263,22 @@ Identical startup PNGs (SHA-256). The instrumented reveal request was
 23.099 s, earlier than visible content. The peak interval after purchase
 rose despite a shorter first interval. These samples do not establish a
 performance improvement. See README for longer Windows measurements.
+
+### Packed vertex streams and compacted spatial batches
+Linux llvmpipe, compatibility high 1280×720, release without thin LTO,
+same 5+30 purchase run as above. Opening image checked on screen.
+The denser grid experiment reduced station candidates by only 4,888 and
+added 109 batches, so the original grid remains in use.
+
+| build | first HUD + park (s) | FPS | 1% low | purchase peak (ms) |
+|---|---:|---:|---:|---:|
+|796fce4|26.448|0.314|0.262|3817.430|
+|packed streams|25.990|0.326|0.228|3353.223|
+
+The new build retained 1,707 park batches and 3,424,670 triangles.
+37 of 921,600 opening pixels differed from 796fce4. A repeat capture
+matched the earlier 92630b8 image byte for byte. Variation remains.
+In separate alternating launches stopped at the park load log, median
+park total on CPU 2 alone (taskset, five each) was 882 → 645 ms.
+Unpinned runs (three each) gave 849 → 1630 ms. These conflicting results
+and the slower worst frame do not establish a general speedup.
