@@ -393,8 +393,8 @@ impl Day {
                 add(
                     local_fmt!(
                         en,
-                        "スナップ {}　R 回転 {:.0}°",
-                        "Snap {}   R  Rotate {:.0}°",
+                        "スナップ {}　R 回転 {:.0}度",
+                        "Snap {}   R  Rotate {:.0} deg",
                         if a.snap { "ON" } else { "OFF" },
                         a.item.angle.to_degrees()
                     ),

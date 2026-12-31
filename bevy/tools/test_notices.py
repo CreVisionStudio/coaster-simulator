@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from notices import check_archive
+from notices import check_archive, check_ui_literals
 
 
 class NoticeTest(unittest.TestCase):
@@ -30,3 +30,13 @@ class NoticeTest(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         check_archive(root, archive)
+
+    def test_ui_glyphs(self):
+        with TemporaryDirectory() as temp:
+            src = Path(temp)
+            path = src / 'decor.rs'
+            path.write_text('let label = "30度"; // "°"', encoding='utf-8')
+            check_ui_literals(src, {ord('度')})
+            path.write_text('let label = "30°";', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'decor.rs:1: font.otf lacks °'):
+                check_ui_literals(src, {ord('度')})

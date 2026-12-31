@@ -7,12 +7,27 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def check_ui_literals(src, cmap):
+    """Screen ordinary single-line Rust literals for missing non-ASCII glyphs."""
+    tokens = re.compile(r'//.*|"(?:[^"\\]|\\.)*"')
+    for path in sorted(src.rglob('*.rs')):
+        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+            for token in tokens.findall(line):
+                if token.startswith('//'):
+                    break
+                missing = sorted({c for c in token if ord(c) > 127 and ord(c) not in cmap})
+                if missing:
+                    raise ValueError(f'{path}:{number}: font.otf lacks {"".join(missing)}')
+
+
 def check_sources(root):
     from fontTools.ttLib import TTFont
 
     ofl = (root / 'LICENSE-OFL.txt').read_text(encoding='utf-8')
     for name in ('font.otf', 'font_sign.otf'):
         with TTFont(root / name) as font:
+            if name == 'font.otf':
+                check_ui_literals(root / 'bevy/src', font.getBestCmap())
             copyright_text = font['name'].getDebugName(0)
             if not copyright_text or copyright_text not in ofl:
                 raise ValueError(f'{name}: missing embedded copyright in LICENSE-OFL.txt')

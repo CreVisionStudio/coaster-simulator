@@ -400,3 +400,13 @@ Both scenes rendered with their HUD and the benchmark left the test save
 directory empty. These short software-rendered samples verify reporting only.
 They cannot establish a speedup or predict Intel UHD performance. Window reveal
 is a request timestamp. Time the first visible game frame separately.
+
+### Decoration rotation unit
+
+Same local software-rendered configuration and short sample length as above,
+CHECK_DECOR, alternating order A B B A. A is 41e8253, B restores the missing
+unit using supported glyphs. Average FPS / 1% low were A 0.186 / 0.123,
+B 0.171 / 0.077, B 0.186 / 0.104, A 0.270 / 0.108. Both B samples were
+slower than their paired baselines. The wide spread on this shared CPU and
+12-frame samples leave the performance impact unresolved. Recheck the
+decoration panel on target GPUs before release.
