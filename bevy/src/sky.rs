@@ -12,7 +12,7 @@ use bevy::{
 
 const SIZE: u32 = 256;
 
-fn direction(face: u32, u: f32, v: f32) -> Vec3 {
+pub(crate) fn direction(face: u32, u: f32, v: f32) -> Vec3 {
     let p = match face {
         0 => Vec3::new(1., -v, -u),
         1 => Vec3::new(-1., -v, u),

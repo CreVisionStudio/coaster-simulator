@@ -88,10 +88,25 @@ pub fn update(
         v(0.66, 0.76, 0.84),
         v(0.92, 0.58, 0.42),
     );
-    fog.falloff = FogFalloff::Linear {
-        start: 18. * dim,
-        end: 215. * dim,
-    };
+    let (start, end) = visibility_range(w);
+    fog.falloff = FogFalloff::Linear { start, end };
+}
+
+fn visibility_range(weather: usize) -> (f32, f32) {
+    match weather {
+        0 => (30., 330.),
+        1 => (18. * 0.72, 215. * 0.72),
+        _ => (9., 107.5),
+    }
+}
+
+#[test]
+fn clear_station_keeps_contrast_without_changing_bad_weather() {
+    assert_eq!(visibility_range(1), (18. * 0.72, 215. * 0.72));
+    assert_eq!(visibility_range(2), (9., 107.5));
+    let (start, end) = visibility_range(0);
+    assert!(start >= 30. && end < 700. && end > start);
+    assert!((60. - start) / (end - start) <= 0.11);
 }
 
 #[test]
@@ -143,38 +158,27 @@ fn sky_cube(size: u32, diffuse: bool) -> Image {
                 for x in 0..width {
                     let coord = |i: u32| (2. * i as f32 + 1.) / width as f32 - 1.;
                     let (u, v) = (coord(x), coord(y));
-                    let h = match face {
-                        2 => 1.,
-                        3 => -1.,
-                        _ => -v,
-                    } / (1. + u * u + v * v).sqrt();
+                    let dir = crate::sky::direction(face, u, v);
+                    let h = dir.y;
                     let horizon = 0.04 + blur * blur;
                     let sky = ((h - 0.09) / horizon * 0.5 + 0.5).clamp(0., 1.);
                     let ground = Vec3::new(0.16, 0.112, 0.078);
                     let zenith = Vec3::new(0.40, 0.64, 0.98);
-                    let mut c = ground.lerp(zenith, sky);
+                    // Mirror the skybox gradient on polished surfaces while
+                    // keeping the diffuse irradiance unchanged.
+                    let depth = (1. - blur) * (1. - (-3.6 * h.max(0.)).exp());
+                    let upper = zenith.lerp(Vec3::new(0.12, 0.32, 0.62), depth);
+                    let mut c = ground.lerp(upper, sky);
                     // The +X side faces the sun. Fade only the warm
                     // horizon glow on the cooler, opposite side of the sky.
-                    let toward_sun = match face {
-                        0 => 1.,
-                        1 => -1.,
-                        4 => u,
-                        5 => -u,
-                        _ => u,
-                    } / (1. + u * u + v * v).sqrt();
+                    let toward_sun = dir.x;
                     c += Vec3::new(0.55, 0.34, 0.16)
                         * (0.6 + 0.4 * toward_sun)
                         * (1. - blur)
                         * (-(h - 0.19).powi(2) / (0.005 + horizon * horizon)).exp();
                     // A strip of reflected vegetation on the lower horizon.
                     // Fade fine detail as roughness increases.
-                    let azimuth = match face {
-                        0 => (-u).atan2(1.),
-                        1 => u.atan2(-1.),
-                        4 => 1f32.atan2(u),
-                        5 => (-1f32).atan2(-u),
-                        _ => 0.,
-                    };
+                    let azimuth = dir.z.atan2(dir.x);
                     let crown = 0.04 + 0.036 * (7. * azimuth).sin() + 0.022 * (19. * azimuth).cos();
                     let band = 0.032 + blur * 0.25;
                     let canopy = (-(h - crown).powi(2) / (band * band)).exp();

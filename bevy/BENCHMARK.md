@@ -437,3 +437,18 @@ B = 2× for mapped color maps ≥2048 with mip levels. Linear data maps unchange
 The station opening crop (530×160 at 420,540) showed clearer stone edges
 and surface texture with B. Both B samples ran slower than paired A samples.
 This is a visual tradeoff. Recheck GPU cost and motion shimmer in final QA.
+
+### Clear weather visibility and sky reflections
+
+Linux llvmpipe compatibility, high 1280×720, local release without thin LTO,
+5 warm-up + 12 frames each. Before a9167f1, then revised clear visibility
+and direction-based reflection gradient. Captures checked at both positions.
+
+| View | FPS before / after | 1% low before / after | max ms before / after |
+|---|---:|---:|---:|
+| CHECK_CANOPY |0.612 / 0.623|0.477 / 0.549|2096.152 / 1822.062|
+| Opening |0.327 / 0.326|0.307 / 0.288|3252.781 / 3471.134|
+
+Separate first visible opening HUD + park: 29.227 / 28.693 seconds.
+Short samples show mixed results. No performance improvement established.
+Cloudy and rainy fog distances were regression-tested numerically.
