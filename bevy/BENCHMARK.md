@@ -333,3 +333,14 @@ Frame 60 skipped both readbacks, avoiding 7,372,800 bytes of RGBA/BGRA
 pixel data for these dimensions. Startup images differed by 38 pixels.
 The timing sample worsened. It does not demonstrate faster startup or FPS.
 The skipped work occurs after window reveal. Windows UHD still needs hardware testing.
+
+### Distribution notice audit
+
+Same local Linux release executable (identical SHA-256) before and after
+packaging. High 1280×720 llvmpipe compatibility, 5+12 updates. From the
+working tree: first HUD + park 30.433 s, average 0.328 FPS, low 0.304.
+From the staged desktop directory: 36.002 s, average 0.186 FPS, low 0.144.
+Both startup images showed the park and controls. These timings vary
+substantially even without gameplay code changes. The ZIP contained all
+32 expected documents with identical bytes. This checks distribution of
+recorded asset notices, not legal clearance of all dependencies.

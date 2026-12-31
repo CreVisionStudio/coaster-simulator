@@ -2,7 +2,10 @@ Bundled fonts
 =============
 
 font.otf is a subset of Noto Sans CJK JP Regular.
+© 2014-2021 Adobe (http://www.adobe.com/).
+
 font_sign.otf is a subset of Noto Serif CJK JP Bold.
+© 2017-2023 Adobe (http://www.adobe.com/).
 
 Copyright 2010-2012, Google Corporation
 

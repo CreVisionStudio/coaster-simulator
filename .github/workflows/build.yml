@@ -51,13 +51,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install numpy pillow
+      - run: python -m pip install numpy pillow fonttools==4.61.1
       - uses: chickensoft-games/setup-godot@v2
         with:
           version: ${{ env.GODOT_VERSION }}
           use-dotnet: false
           cache: true
           include-templates: false
+      - run: python bevy/tools/notices.py
       - run: ./prepare.sh
         working-directory: bevy
       - uses: actions/upload-artifact@v4
@@ -119,6 +120,7 @@ jobs:
           set -euo pipefail
           python tools/package.py "${{ matrix.binary }}" MochiCoasterOperator
           python -c "import shutil; shutil.make_archive('MochiCoasterOperator-${{ matrix.target }}', 'zip', '.', 'MochiCoasterOperator')"
+          python tools/notices.py MochiCoasterOperator-${{ matrix.target }}.zip
           ls -lh MochiCoasterOperator-*.zip
       - uses: actions/upload-artifact@v4
         with:
