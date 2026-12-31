@@ -89,7 +89,11 @@ pub fn install(app: &mut App) {
     );
     // No screen capture outside the game. Limit readback to diagnosis
     // mode or the affected Windows adapters, never to every frame.
-    app.add_systems(Last, probe_targets.run_if(run_probe(probe)));
+    app.insert_resource(ProbeState {
+        full: std::env::var("COASTER_DIAGNOSTICS").as_deref() == Ok("full"),
+        ..default()
+    })
+    .add_systems(Last, probe_targets.run_if(run_probe(probe)));
 }
 
 fn run_probe(forced: bool) -> impl FnMut(Res<bevy::render::renderer::RenderAdapterInfo>) -> bool {
@@ -152,12 +156,37 @@ fn after_draw(windows: Query<&ExtractedWindow>, mut frame: Local<u64>) {
     }
 }
 
+// A healthy scene alone cannot rule out a black composited window.
+#[derive(Resource, Default)]
+struct ProbeState {
+    healthy: [bool; 2],
+    full: bool,
+}
+
+impl ProbeState {
+    fn record(&mut self, target: usize, pixels: usize, lit: usize, peak: u8, uniform: bool) {
+        self.healthy[target] = pixels > 0 && lit > pixels / 2 && peak >= 64 && !uniform;
+    }
+
+    fn retry(&self) -> bool {
+        self.full || !self.healthy.iter().all(|ok| *ok)
+    }
+}
+
 fn probe_targets(
+    state: Res<ProbeState>,
     mut commands: Commands,
     target: Option<Res<crate::render::SceneTarget>>,
     mut frame: Local<u32>,
 ) {
+    if *frame >= 60 {
+        return;
+    }
     *frame += 1;
+    if *frame == 60 && !state.retry() {
+        eprintln!("Probe 60: skipped after nonuniform scene and window at 8");
+        return;
+    }
     if !matches!(*frame, 8 | 60) {
         return;
     }
@@ -166,13 +195,16 @@ fn probe_targets(
     };
     let n = *frame;
     eprintln!("Probe {n}: requested scene and window");
-    for (name, shot) in [
+    for (slot, (name, shot)) in [
         ("scene", Screenshot::image(target.image.clone())),
         ("window", Screenshot::primary_window()),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         commands
             .spawn(shot)
-            .observe(move |event: On<ScreenshotCaptured>| {
+            .observe(move |event: On<ScreenshotCaptured>, mut state: ResMut<ProbeState>| {
                 let image = &event.image;
                 let format = image.texture_descriptor.format;
                 let size = image.size();
@@ -187,6 +219,9 @@ fn probe_targets(
                 {
                     let (lit, peak) = rgb_stats(bytes);
                     let uniform = bytes.chunks_exact(4).all(|p| p[..3] == bytes[..3]);
+                    if n == 8 {
+                        state.record(slot, bytes.len() / 4, lit, peak, uniform);
+                    }
                     eprintln!("Probe {n} {name}: {size:?} {format:?} nonblack={lit} peak={peak} uniform={uniform}");
                 } else {
                     eprintln!("Probe {n} {name}: {size:?} {format:?} unsupported pixel layout");
@@ -250,4 +285,28 @@ fn switch_window_excludes_pre_purchase_and_late_stalls() {
     assert_eq!(switch_window(&samples), &samples[15..25]);
     assert_eq!(switch_window(&samples[..5]), &[3., 4., 5.]);
     assert_eq!(switch_window(&samples[..1]), &[1.]);
+}
+
+#[test]
+fn retry_readback_until_both_targets_have_content() {
+    let mut state = ProbeState::default();
+    assert!(state.retry());
+    for slot in [1, 0] {
+        state.record(slot, 100, 100, 180, false);
+        assert!(state.retry());
+        for (lit, peak, uniform) in [
+            (0, 0, true),
+            (100, 255, true),
+            (100, 5, false),
+            (25, 255, false),
+        ] {
+            state.record(1 - slot, 100, lit, peak, uniform);
+            assert!(state.retry());
+        }
+        state.record(1 - slot, 100, 95, 200, false);
+        assert!(!state.retry());
+        state.full = true;
+        assert!(state.retry());
+        state = ProbeState::default();
+    }
 }

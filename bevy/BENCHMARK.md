@@ -318,3 +318,18 @@ check under the previous protocol (12 measured frames) gave 0.481 → 0.475
 FPS, 1% low 0.437 → 0.411, no demonstrated FPS gain. The startup captures
 differed by 714 pixels, concentrated along station edges. This is not an
 end-to-end timing of user input to display.
+
+### Conditional black-screen readback
+Linux llvmpipe 1280×720 High, compatibility mode, COASTER_DIAGNOSTICS=1,
+local release without thin LTO, one startup capture and 5+63 timed updates.
+Both frame-8 targets had 921,600 non-black pixels each and were nonuniform.
+
+| build | first HUD + park (s) | FPS | 1% low | readback images |
+|---|---:|---:|---:|---:|
+|3c880ae|31.083|0.321|0.226|4|
+|conditional retry|31.969|0.290|0.207|2|
+
+Frame 60 skipped both readbacks, avoiding 7,372,800 bytes of RGBA/BGRA
+pixel data for these dimensions. Startup images differed by 38 pixels.
+The timing sample worsened. It does not demonstrate faster startup or FPS.
+The skipped work occurs after window reveal. Windows UHD still needs hardware testing.
