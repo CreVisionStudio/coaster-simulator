@@ -96,6 +96,24 @@ class SurfaceTest(unittest.TestCase):
             self.assertGreater(len(edges), 12)
             self.assertGreater(np.diff(edges).max(), .05*size)
 
+    def test_secondary_sprays_stay_on_their_own_bough(self):
+        from pack import pine_sprays
+        quad = np.array([[0,2,-.1],[0,2,.1],[2,1,-.1],[2,1,.1]], '<f4')
+        pos = np.vstack([quad,quad+10]).view('u1')
+        uv = np.array([[0,1],[1,1],[0,0],[1,0]]*2, '<f4').view('u1')
+        packed = [pos, np.zeros((8,3),'u1'), uv, np.full((8,4),255,'u1')]
+        indices = np.array([0,1,2,2,1,3,4,5,6,6,5,7],'<u4')
+        data, tris = pine_sprays(packed,indices)
+        self.assertEqual([len(a) for a in data], [20]*4)
+        self.assertEqual(tris.dtype,indices.dtype)
+        self.assertEqual(tris.max(),19)
+        original = data[0].view('<f4')
+        for i in range(2):
+            start = 8+6*i
+            np.testing.assert_allclose(original[start:start+2].mean(axis=0),
+                                       [10*i,2+10*i,10*i], atol=.00001)
+        np.testing.assert_array_equal(tris[:12],indices)
+
     def test_pine_cutout_keeps_stem_color_and_existing_gaps(self):
         from surfaces import shape_pine
         card = Image.new('RGBA', (256, 256), (33, 84, 12, 255))

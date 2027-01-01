@@ -9,6 +9,52 @@ from PIL import Image
 from surfaces import surface_color, palm_frond, curve_normals, companions, detail, mip_chain, tangents
 
 
+def pine_sprays(packed, indices):
+    """Fill gaps between pine boughs with short, arched secondary sprays."""
+    pos = packed[0].view('<f4')
+    uv = packed[2].view('<f4')
+    faces = indices.reshape(-1, 3)
+    # Each disconnected UV island follows a single original bough.
+    labels = np.arange(len(pos))
+    while True:
+        old = labels.copy()
+        np.minimum.at(labels, faces, labels[faces].min(axis=1)[:, None])
+        labels = labels[labels]
+        if np.array_equal(old, labels):
+            break
+    extra = []
+    for island in np.split(labels.argsort(), np.cumsum(np.unique(labels, return_counts=True)[1])[:-1]):
+        v = uv[island, 1]
+        if v.min() > .05 or v.max() < .95:
+            continue
+        root = pos[island[v > .95]].mean(axis=0)
+        tip = pos[island[v < .05]].mean(axis=0)
+        x,y,z = tip-root
+        reach = np.hypot(x,z)
+        if reach < .36:
+            continue
+        angle = .47 + .18*np.sin(root @ [2.,3.,7.])
+        c,s = np.cos(angle),np.sin(angle)
+        delta = np.array([.84*(x*c-z*s), .57*y, .84*(x*s+z*c)])
+        side = np.array([-delta[2], 0., delta[0]])*.29
+        centers = root + np.array([0.,.48,1.])[:,None]*delta
+        centers[1,1] += .09*reach
+        points = (centers[:,None,:]+np.array([-1,1])[:,None]*side).reshape(-1,3)
+        normal = np.cross(side, delta)
+        normal /= np.linalg.norm(normal)
+        extra.append((points, normal, packed[3][island[0]]))
+    if not extra:
+        return packed, indices
+    points,normals,colors = map(np.asarray, zip(*extra))
+    add = [points.reshape(-1,3).astype('<f4').view('u1'),
+           np.repeat(np.rint(127*normals).astype('i1').view('u1'),6,axis=0),
+           np.tile(np.array([[u,v] for v in (1.,.52,0.) for u in (.16,.84)],'<f4'),
+                   (len(extra),1)).view('u1'),
+           np.repeat(colors,6,axis=0)]
+    tris = np.arange(len(extra))[:,None]*6 + len(pos) + [0,1,2,2,1,3,2,3,4,4,3,5]
+    return [np.vstack(pair) for pair in zip(packed,add)], np.append(indices,tris.astype('<u4'))
+
+
 def window_atlas():
     """Four recessed bays, sharing one opaque texture and mip chain."""
     y, x = (np.indices((128, 128), dtype='f4')+.5)/128
@@ -113,6 +159,7 @@ def bake(folder, suffix, catalog=None):
         mapped = [False]
         cards = set()
         hedge = {}
+        pines = set()
         softened = 0
         while True:
             tag, = unpack('<I', src.read(4))
@@ -127,6 +174,8 @@ def bake(folder, suffix, catalog=None):
                 card = path.startswith('res://assets/foliage/') and 'card_paint' in path
                 if path.startswith('res://assets/foliage/hedge_paint'):
                     hedge[len(mapped)] = img
+                if path.startswith('res://assets/foliage/pinecard_paint'):
+                    pines.add(len(mapped))
                 if card:
                     cards.add(len(mapped))
                 normal, orm = companions(folder,path)
@@ -192,7 +241,9 @@ def bake(folder, suffix, catalog=None):
                     tex = glass
                     packed[2] = window_uv(packed[0].view('<f4'), packed[1].view('i1'))
                     packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
-            dest.write(pack('<6I',2,part,tex,surface,len(keep),triangles.size))
+            if tex in pines:
+                packed, triangles = pine_sprays(packed, triangles)
+            dest.write(pack('<6I',2,part,tex,surface,len(packed[0]),triangles.size))
             for stream in packed:
                 dest.write(stream.tobytes())
             if mapped[tex]:

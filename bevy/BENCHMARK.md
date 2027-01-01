@@ -905,3 +905,9 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 28.82 → 27.19 s, FPS 1.155 → 1.047,
 1% low 1.036 → 0.956. Single short runs, no sustained speed claim.
+
+### 210 — skyline, 2071 secondary pine sprays, previous capture baseline
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 27.19 → 28.54 s, FPS 1.047 → 1.051,
+1% low 0.956 → 0.819. Single short runs, no sustained speed claim.
