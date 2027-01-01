@@ -844,3 +844,9 @@ Checked inner vs outer colors and mesh seams across five preset tracks.
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 10.24 → 13.88 s, FPS 1.258 → 1.346,
 1% low 1.045 → 1.059. Single short runs, no sustained speed claim.
+
+### 201 — skyline, denser conifer sprays
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 33.03 → 30.12 s, FPS 1.165 → 1.186,
+1% low 1.107 → 1.083. Single short runs, no sustained speed claim.

@@ -101,12 +101,12 @@ def shape_pine(image):
     x = np.abs(u - .5)
     # Tip at v=0, stem at v=1. Keep the central twig and the attachment.
     span = np.interp(v, [0, .18, .33, .50, .70, .86, 1],
-                      [.015, .14, .19, .32, .30, .14, .07])
+                      [.015, .16, .225, .37, .35, .18, .07])
     side = np.sign(u - .5)
     phase = 2*np.pi*(13*(v + .53*x + .42*x*x) + .19*side)
     sprays = np.sin(phase + .58*np.sin(phase*.37))
     needles = np.sin(phase*5.2 + side + 120*x)
-    reach = .71 + .21*sprays + .082*needles + .07*np.sin(71*v)
+    reach = .76 + .21*sprays + .082*needles + .07*np.sin(71*v)
     edge = np.clip((span*reach - x)*w + .5, 0, 1)
     alpha = np.asarray(image.getchannel('A'))
     image.putalpha(Image.fromarray(np.rint(alpha*edge).astype('u1')))
