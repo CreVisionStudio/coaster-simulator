@@ -151,6 +151,20 @@ class SurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(top,colors)
         np.testing.assert_array_equal(bottom[:,3],colors[:,3])
 
+    def test_palm_drape_pins_rib_and_base(self):
+        from pack import drape_palms
+        uv = np.array([(x,y) for x in (0,.5) for y in (0,.5,1)],'<f4')
+        pos = np.column_stack([uv[:,0],np.zeros(6,'f4'),uv[:,1]])
+        normals = np.tile([0,127,0],(6,1)).astype('i1')
+        rgba = np.full((6,4),180,'u1')
+        result = drape_palms([pos.view('u1'), normals, uv.view('u1'), rgba],
+                             np.array([0,1,3,3,1,4,1,2,4,4,2,5]))
+        points = result[0].view('<f4')
+        np.testing.assert_array_equal(points[[0,1,2,4]],pos[[0,1,2,4]])
+        self.assertTrue((points[[3,5],1]<0).all())
+        np.testing.assert_allclose(np.linalg.norm(result[1].view('i1'),axis=1),127,atol=1)
+        np.testing.assert_array_equal(result[3][:,3],rgba[:,3])
+
     def test_pine_curl_keeps_roots_and_updates_normals(self):
         from pack import twist_pines
         pos = np.array([[0,2,-.1],[0,2,.1],[2,1,-.1],[2,1,.1]], '<f4')

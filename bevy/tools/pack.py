@@ -24,6 +24,27 @@ def twist_pines(packed, indices):
     gain = .76 + .34*tip + .06*np.sin(phase*2)
     colors[:,:3] = np.rint(colors[:,:3]*gain[:,None]).clip(0,255).astype('u1')
     # Preserve the authored facing on two-sided cards.
+    return foliage_normals(packed, indices, pos, colors)
+
+
+def drape_palms(packed, indices):
+    """Flex both ranks of leaflets around the fixed central rachis."""
+    pos = packed[0].view('<f4').copy()
+    u, v = packed[2].view('<f4').T
+    side = 2*v-1
+    # World-space phase keeps neighbouring fronds out of sync. The stem
+    # and the entire first row keep their authored positions.
+    phase = pos[:,0]*1.17 + pos[:,2]*.83 + pos[:,1]*.64
+    flex = np.sin(np.pi*u*.86)*side
+    curl = .18*np.sin(phase+5*u) + .07*np.cos(phase*1.7-11*u)
+    pos[:,1] += flex*(curl-.26*side)
+    colors = packed[3].copy()
+    gain = 1 + flex*(.09*np.sin(phase+3*u) - .12*side)
+    colors[:,:3] = np.rint(colors[:,:3]*gain[:,None]).clip(0,255).astype('u1')
+    return foliage_normals(packed, indices, pos, colors)
+
+
+def foliage_normals(packed, indices, pos, colors):
     ref = packed[1].view('i1').astype('f4')
     a,b,c = indices.reshape(-1,3).T
     face = np.cross(pos[b]-pos[a], pos[c]-pos[a])
@@ -347,6 +368,8 @@ def bake(folder, suffix, catalog=None):
                     tex = glass
                     packed[2] = window_uv(packed[0].view('<f4'), packed[1].view('i1'))
                     packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
+            if tex in palms.values():
+                packed = drape_palms(packed, triangles)
             if tex in pines:
                 packed, triangles = pine_sprays(packed, triangles)
                 packed = twist_pines(packed, triangles)
