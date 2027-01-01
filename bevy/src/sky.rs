@@ -24,7 +24,7 @@ pub(crate) fn direction(face: u32, u: f32, v: f32) -> Vec3 {
     p.normalize()
 }
 
-fn noise(p: Vec2) -> f32 {
+fn noise(p: Vec2) -> (f32, Vec2) {
     let cell = p.floor();
     let f = p - cell;
     let w = f * f * (3. - 2. * f);
@@ -35,20 +35,25 @@ fn noise(p: Vec2) -> f32 {
         k = (k ^ (k >> 15)).wrapping_mul(0x846ca68b);
         (k ^ (k >> 16)) as f32 / u32::MAX as f32
     };
-    sample(0, 0)
-        .lerp(sample(1, 0), w.x)
-        .lerp(sample(0, 1).lerp(sample(1, 1), w.x), w.y)
+    let (a, b, c, d) = (sample(0, 0), sample(1, 0), sample(0, 1), sample(1, 1));
+    let lower = a.lerp(b, w.x);
+    let upper = c.lerp(d, w.x);
+    let slope = Vec2::new((b - a).lerp(d - c, w.y), upper - lower) * 6. * f * (Vec2::ONE - f);
+    (lower.lerp(upper, w.y), slope)
 }
 
-fn cloud(mut p: Vec2) -> f32 {
-    let mut value = 0.;
+fn cloud(mut p: Vec2) -> (f32, Vec2) {
+    // Only the coarse octave shapes the sun-facing lobes. Fine noise
+    // contributes density without making lighting sparkle as clouds move.
+    let (base, slope) = noise(p);
+    let mut value = base * 0.52;
     let mut weight = 0.52;
-    for _ in 0..6 {
-        value += weight * noise(p);
+    for _ in 1..6 {
         p = Vec2::new(1.62 * p.x - 1.21 * p.y, 1.21 * p.x + 1.62 * p.y) + 17.;
         weight *= 0.5;
+        value += weight * noise(p).0;
     }
-    value
+    (value, slope)
 }
 
 #[derive(Clone, Copy)]
@@ -73,10 +78,12 @@ impl Sky {
             * (1. - self.grey)
             * (0.38 * (proximity * 5.).exp() + 0.58 * (proximity * 145.).exp());
         let p = Vec2::new(d.x, d.z) * 2.1 / (h + 0.07) + Vec2::new(0.9, -0.3) * self.time;
-        let density = cloud(p);
+        let (density, slope) = cloud(p);
         let cover = ((density - 0.54 + self.grey * 0.31) * 6.).clamp(0., 1.);
         let opacity = cover * cover * (3. - 2. * cover) * (h * 7.).min(1.);
-        let rim = 0.65 + 0.35 * (1. - cover);
+        let facing = -slope.dot(self.sun.xz()).clamp(-1., 1.);
+        let relief = facing * (1. - self.grey) * 0.23;
+        let rim = 0.65 + 0.35 * (1. - cover) + relief;
         let cloud_color =
             (self.horizon.lerp(Vec3::ONE, 0.53) * rim + glow * 0.42) * (1. - 0.42 * self.grey);
         (gradient + glow).lerp(cloud_color, opacity)
@@ -158,5 +165,21 @@ fn faces_match_at_edges_and_poles() {
         assert_eq!(direction(0, -1., t), direction(4, 1., t));
         assert_eq!(direction(4, t, -1.), direction(2, t, 1.));
         assert_eq!(direction(0, 1., t), direction(5, -1., t));
+    }
+}
+
+#[test]
+fn cloud_slope_matches_density_gradient_across_cells() {
+    for p in [
+        Vec2::new(-2.4, 3.7),
+        Vec2::new(1., -0.41),
+        Vec2::new(0.3, 0.),
+    ] {
+        let (_, slope) = noise(p);
+        for axis in [Vec2::X, Vec2::Y] {
+            let delta = axis * 0.001;
+            let measured = (noise(p + delta).0 - noise(p - delta).0) / 0.002;
+            assert!((slope.dot(axis) - measured).abs() < 0.005);
+        }
     }
 }

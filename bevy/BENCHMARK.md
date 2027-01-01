@@ -781,3 +781,11 @@ reveal 36.17 → 36.09 s, FPS 0.443 → 0.434, 1% low 0.341 → 0.275,
 max frame 2935 → 3638 ms. No demonstrated speedup. Short-run low
 represents a single frame. Inspected entrance, trees and skyline;
 subtle seam shading, distant lawn patches and thin crowns remain.
+
+### 194 — directional cloud shading
+
+CHECK_SCENERY=goods at 960×540 on Linux llvmpipe, compatibility high,
+local release without thin LTO, 5 warmup + 12 samples. 6d2235a vs
+coarse cloud gradient shading: reveal 42.96 → 37.16 s, FPS 0.325 →
+0.462, 1% low 0.236 → 0.368. One short run per build, no causal
+speedup claim. Reviewed the shop view with sky, rail and guests.
