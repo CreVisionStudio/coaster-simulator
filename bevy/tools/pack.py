@@ -9,6 +9,51 @@ from PIL import Image
 from surfaces import surface_color, palm_frond, curve_normals, companions, detail, mip_chain, tangents
 
 
+def window_atlas():
+    """Four recessed bays, sharing one opaque texture and mip chain."""
+    y, x = (np.indices((128, 128), dtype='f4')+.5)/128
+    edge = np.minimum.reduce([x, 1-x, y, 1-y])
+    bays = []
+    for i in range(4):
+        # Sky above, shadowed interior below, varying blind drop.
+        value = .26 + .68*(1-y)**1.5 + .05*np.cos(x*6.28)
+        glass = value[...,None]*[185, 221, 255]
+        if i < 2:
+            slats = 1-.22*(y*15 % 1)
+            blind = slats[...,None]*[238, 221, 190]
+            glass = np.where((y < (.30, .69)[i])[...,None], blind, glass)
+        if i == 2:
+            drape = (abs(x-.5) > .29+.09*y)
+            folds = (.77+.21*np.cos(x*68))[...,None]*[243, 213, 173]
+            glass = np.where(drape[...,None], folds, glass)
+        # Deep reveals and a fine gasket, with a lit lower sill.
+        glass *= (.42 + .58*np.clip((edge-.035)/.115,0,1))[...,None]
+        glass[edge < .031] = [36, 41, 46]
+        glass[(y > .96) & (edge > .012)] = [182, 183, 169]
+        bays.append(glass)
+    pixels = np.vstack([np.hstack(bays[:2]), np.hstack(bays[2:])])
+    return Image.fromarray(np.rint(pixels).astype('u1')).convert('RGBA')
+
+
+def window_uv(positions, normals):
+    # city.inc exports one box per pane. Keep its faces registered to
+    # the same variant even on rotated facades.
+    points = positions.reshape(-1, 24, 3)
+    center = points.mean(axis=1)
+    bay = np.rint(center @ [31.,17.,73.]).astype(int) % 4
+    offset = np.stack([bay%2,bay//2],axis=-1)
+    # BoxMesh interleaves opposite faces. Group by packed normal,
+    # independent of the vertex ordering within each pane.
+    n = normals.reshape(points.shape)
+    local = points - center[:,None,:]
+    horizontal = local[...,0]*n[...,2] - local[...,2]*n[...,0]
+    coords = np.stack([horizontal, -local[...,1]], axis=-1)
+    same = (n[:,:,None,:] == n[:,None,:,:]).all(axis=3)
+    extent = np.where(same[:,:,:,None], abs(coords[:,None,:,:]), 0).max(axis=2)
+    coords = .5 + .49 * coords / np.maximum(extent, 1.e-5)
+    return ((offset[:,None,:]+coords)*.5).reshape(-1,2).astype('<f4')
+
+
 def city_glass(positions, colors):
     """Bake cooler exposed upper panes and darker street-level reflections."""
     # city.inc pane palette, in the exporter's linear RGBA8 encoding.
@@ -111,6 +156,13 @@ def bake(folder, suffix, catalog=None):
                 cards.add(len(mapped))
                 mapped.append(False)
                 material(dest, palm_frond(hedge[tex]), True, None, None, catalog, suffix == 1)
+        glass = None
+        # city.inc glass: roughness 7/31 and metallic 9/31.
+        pane = (0, 0, 7 << 1 | 9 << 6)
+        if suffix == '' and any(key[:3] == pane for key in groups):
+            glass = len(mapped)
+            mapped.append(False)
+            material(dest, window_atlas(), False, None, None, albedo=True)
         for (part,tex,surface,_),meshes in groups.items():
             if surface & 4096:
                 tex = palms[tex]
@@ -133,16 +185,20 @@ def bake(folder, suffix, catalog=None):
             triangles = indexed_faces(meshes, remap)
             if not triangles.size:
                 continue
+            packed = [stream[keep] for stream in streams]
+            if (part, tex, surface) == pane:
+                packed[3] = city_glass(packed[0].view('<f4'), packed[3])
+                if glass is not None and len(keep) % 24 == 0:
+                    tex = glass
+                    packed[2] = window_uv(packed[0].view('<f4'), packed[1].view('i1'))
+                    packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
             dest.write(pack('<6I',2,part,tex,surface,len(keep),triangles.size))
-            # Untextured facade glass: roughness 7/31 and metallic 9/31.
-            if part == 0 and tex == 0 and surface == (7 << 1 | 9 << 6):
-                streams[3] = city_glass(streams[0].view('<f4'), streams[3])
-            for stream in streams:
-                dest.write(stream[keep].tobytes())
+            for stream in packed:
+                dest.write(stream.tobytes())
             if mapped[tex]:
-                positions = streams[0][keep].view('<f4')
-                normals = streams[1][keep].view('i1').astype('f4')
-                uv = streams[2][keep].view('<f4')
+                positions = packed[0].view('<f4')
+                normals = packed[1].view('i1').astype('f4')
+                uv = packed[2].view('<f4')
                 dest.write(tangents(positions,uv,normals,triangles))
             dest.write(triangles.tobytes())
         dest.write(bytes(4))
