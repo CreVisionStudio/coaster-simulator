@@ -229,3 +229,38 @@ fn probe_has_six_complete_mip_chains() {
         6 * 4 * (4096 + 1024 + 256 + 64 + 16 + 4 + 1)
     );
 }
+
+// Match the four brass pendants in main.gd. Aim under the canopy so
+// the seat backs and faces pick up warm fill without lifting the sky.
+fn platform_pendant(x: f32) -> (SpotLight, Transform) {
+    let source = Vec3::new(x, 3.2 + 3.66, 5.2);
+    (
+        SpotLight {
+            color: Color::srgb(1., 0.86, 0.72),
+            intensity: 340_000.,
+            radius: 0.085,
+            range: 8.5,
+            inner_angle: 0.52,
+            outer_angle: 1.04,
+            ..default()
+        },
+        Transform::from_translation(source).looking_at(Vec3::new(x, 4.1, 1.9), Vec3::Y),
+    )
+}
+
+pub fn platform_lights(mut commands: Commands) {
+    for x in [-8., -2.7, 2.7, 8.] {
+        commands.spawn(platform_pendant(x));
+    }
+}
+
+#[test]
+fn pendant_beams_cover_train_but_stop_short_of_exit() {
+    let (light, pose) = platform_pendant(2.7);
+    for x in [1.2, 3.6] {
+        let delta = Vec3::new(x, 4.8, 0.) - pose.translation;
+        assert!(delta.length() < light.range);
+        assert!(pose.forward().dot(delta.normalize()) > light.inner_angle.cos());
+    }
+    assert!(pose.translation.distance(Vec3::new(2.7, 3.2, -3.1)) > light.range);
+}

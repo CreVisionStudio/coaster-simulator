@@ -34,6 +34,7 @@ impl Plugin for GamePlugin {
             Startup,
             (
                 photo::setup_flash,
+                light::platform_lights,
                 sound::restore,
                 park::setup,
                 scene,
