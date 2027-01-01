@@ -254,6 +254,49 @@ def perimeter_shrubs():
                    uv.astype('<f4'), color.round().astype('u1'), idx.astype('<u4'))
 
 
+def bench_supports(packed, indices):
+    """Extend the promenade's iron pedestals up behind both timber slats."""
+    pos = packed[0].view('<f4')
+    # Fixed benches in _build_park face -Z after their PI rotation.
+    # Player-placed benches already include the fittings in props.inc.
+    candidates = np.flatnonzero((abs(pos[:,2]-25.6)<.276) &
+                                (abs(pos[:,1]-.23)<.231))
+    if len(candidates)<24:
+        return packed, indices
+    faces = indices.reshape(-1,3)
+    pieces = []
+    for start in candidates[np.r_[True,np.diff(candidates)>1]]:
+        while start+24<=len(pos):
+            sl = slice(start,start+24)
+            box = pos[sl]
+            center = (box.max(0)+box.min(0))*.5
+            if not (np.allclose(np.ptp(box,axis=0),[.08,.46,.55],atol=1e-4)
+                    and abs(center[2]-25.6)<.001 and abs(center[1]-.23)<.001):
+                break
+            local = faces[(faces>=start).all(1)&(faces<start+24).all(1)]-start
+            if len(local)!=12:
+                break
+            # Lean matches the 50 mm setback per 240 mm between slat centres.
+            a = -np.arctan2(.05,.24)
+            c,s = np.cos(a),np.sin(a)
+            rot = np.array([[1,0,0],[0,c,-s],[0,s,c]])
+            for height,width,depth,level,offset in [
+                    (.74,.069,.078,.73,-.054),
+                    (.16,.095,.102,.45,-.046)]:
+                origin = center+[0,level-.23,-.30-(level-.78)*.05/.24+offset]
+                xyz = (box-center)*[width/.08,height/.46,depth/.55] @ rot.T+origin
+                normals = packed[1][sl].view('i1') @ rot.T
+                data = [xyz.astype('<f4').view('u1'),normals.round().astype('i1').view('u1'),
+                        packed[2][sl],packed[3][sl]]
+                pieces.append((data,local))
+            start += 24
+    if not pieces:
+        return packed, indices
+    streams = [np.vstack([src]+[part[j] for part,_ in pieces]) for j,src in enumerate(packed)]
+    extra = [idx+len(pos)+24*j for j,(_,idx) in enumerate(pieces)]
+    return streams, np.vstack([faces]+extra).astype('<u4').ravel()
+
+
 def city_glass(positions, colors):
     """Bake cooler exposed upper panes and darker street-level reflections."""
     # city.inc pane palette, in the exporter's linear RGBA8 encoding.
@@ -483,6 +526,8 @@ def bake(folder, suffix, catalog=None):
                     tex = glass
                     packed[2] = window_uv(packed[0].view('<f4'), packed[1].view('i1'))
                     packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
+            if suffix == '' and part == 0 and surface == (24 << 1 | 9 << 6):
+                packed, triangles = bench_supports(packed, triangles)
             if tex == broadleaf:
                 packed, triangles = crown_tips(packed, triangles)
             if tex in palms.values():

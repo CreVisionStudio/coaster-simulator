@@ -287,6 +287,26 @@ class MaterialDetailTest(unittest.TestCase):
         np.testing.assert_allclose(np.ptp(uv[::2],axis=0), [.245,.245], atol=1e-5)
         self.assertLess(uv[0,1], uv[4,1])
 
+    def test_bench_braces_meet_leg_and_both_slats(self):
+        from pack import bench_supports
+        from itertools import product
+        pts = np.array(list(product([-.04,.04],[0,.46],[25.325,25.875]))*3,'<f4')
+        normals = np.tile([0,127,0],(24,1)).astype('i1').view('u1')
+        packed = [pts.view('u1'),normals,np.zeros((24,8),'u1'),np.full((24,4),255,'u1')]
+        faces = np.tile([0,1,2,2,1,3],6).astype('<u4')
+        data, tri = bench_supports(packed,faces)
+        self.assertEqual(tri.size,3*faces.size)
+        self.assertLess(tri.max(),len(data[0]))
+        brace = data[0].view('<f4')[24:48]
+        self.assertLess(brace[:,1].min(),.46)
+        self.assertGreater(brace[:,1].max(),1.02)
+        # Transform back to a horizontal section of the leaning post.
+        depth = brace[:,2]+(brace[:,1]-.78)*.05/.24
+        self.assertGreater(depth.max(),25.3-.025)
+        self.assertLess(depth.max(),25.3)
+        pts[:,2] -= 25.6
+        self.assertEqual(bench_supports(packed,faces)[1].size,faces.size)
+
     def test_window_tint_preserves_other_materials(self):
         from pack import city_glass
         pos = np.array([[0, 0, 0], [0, 20, 0], [0, 20, 0]])
