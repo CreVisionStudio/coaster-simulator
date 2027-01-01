@@ -44,12 +44,12 @@ def indexed_faces(meshes, remap):
     return ids[np.sort(first)]
 
 
-def material(dest, image, card, normal, orm, catalog=None, owner=False):
+def material(dest, image, card, normal, orm, catalog=None, owner=False, *, albedo=False):
     # The index counts records, including duplicate entries in course 1.
     # Compare the entire encoded payload, including detail maps and mips.
     out = BytesIO() if catalog is not None else dest
     out.write(pack('<I', 1))
-    mip_chain(out, image, card)
+    mip_chain(out, image, card, albedo=albedo)
     detail(out, normal, orm)
     if catalog is not None:
         record = out.getvalue()
@@ -86,7 +86,9 @@ def bake(folder, suffix, catalog=None):
                     cards.add(len(mapped))
                 normal, orm = companions(folder,path)
                 mapped.append(normal is not None)
-                material(dest, img, card, normal, orm, catalog, suffix == 1)
+                scan = path.startswith(('res://assets/wood/', 'res://assets/ground/cobble_'))
+                material(dest, img, card, normal, orm, catalog, suffix == 1,
+                         albedo=scan and img.getchannel('A').getextrema() == (255,255))
                 continue
             assert tag == 2
             part,tex,surface,n,k = unpack('<5I',src.read(20))

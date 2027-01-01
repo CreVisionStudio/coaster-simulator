@@ -862,3 +862,9 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 34.11 → 30.79 s, FPS 0.989 → 0.881,
 1% low 0.921 → 0.821. Single short runs, no sustained speed claim.
+
+### 204 — entrance, linear-light timber and paving mipmaps
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 41.05 → 34.22 s, FPS 0.299 → 0.492,
+1% low 0.242 → 0.411. Single short runs, no sustained speed claim.

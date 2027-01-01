@@ -5,7 +5,21 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 
-def mip_chain(out, image, card=False):
+def reduce_albedo(image, size):
+    # Filter radiance, not display codes. Opaque scanned albedo only:
+    # normal and ORM data are already linear, foliage needs alpha weighting.
+    levels = np.arange(256, dtype='f4') / 255
+    linear = np.where(levels <= .04045, levels / 12.92, ((levels+.055)/1.055)**2.4)
+    channels = []
+    for channel in image.split()[:3]:
+        plane = Image.fromarray(linear[np.asarray(channel)])
+        light = np.asarray(plane.resize(size, Image.Resampling.LANCZOS)).clip(0,1)
+        srgb = np.where(light <= .0031308, light*12.92, 1.055*light**(1/2.4)-.055)
+        channels.append(Image.fromarray(np.rint(srgb*255).astype('u1')))
+    return Image.merge('RGB', channels).convert('RGBA')
+
+
+def mip_chain(out, image, card=False, *, albedo=False):
     coverage = np.mean(np.asarray(image.getchannel('A')) >= 108) if card else 0
     out.write(pack('<3I', *image.size, max(image.size).bit_length()))
     full_size = image.size
@@ -22,7 +36,8 @@ def mip_chain(out, image, card=False):
             out.write(image.tobytes())
         if image.size == (1, 1):
             break
-        image = image.resize(tuple(max(1, n//2) for n in image.size), Image.Resampling.LANCZOS)
+        size = tuple(max(1, n//2) for n in image.size)
+        image = reduce_albedo(image, size) if albedo else image.resize(size, Image.Resampling.LANCZOS)
 
 
 # Use the original photographic scans for close surfaces. The embedded

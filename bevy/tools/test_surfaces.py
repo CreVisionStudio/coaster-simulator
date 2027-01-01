@@ -150,6 +150,15 @@ class MaterialDetailTest(unittest.TestCase):
         np.testing.assert_array_equal(result[2], rgba[2])
         np.testing.assert_array_equal(result[:, 3], rgba[:, 3])
 
+    def test_srgb_mips_average_light_not_codes(self):
+        image = Image.new('RGBA', (2,1), 'black')
+        image.putpixel((1,0), (255,255,255,255))
+        for albedo, expected in [(True,188), (False,128)]:
+            out = BytesIO()
+            mip_chain(out, image, albedo=albedo)
+            self.assertEqual(out.getvalue()[12:20], image.tobytes())
+            self.assertEqual(out.getvalue()[-4:], bytes([expected]*3+[255]))
+
     def test_timber_filter_wraps_without_changing_alpha(self):
         from surfaces import timber_grain
         pixels = np.full((64, 64, 4), 120, dtype='u1')
