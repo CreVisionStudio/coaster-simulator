@@ -821,3 +821,11 @@ Linux llvmpipe high compatibility, local release without thin LTO.
 reveal 23.15 → 30.25 s, FPS 0.471 → 0.495, low 0.375 → 0.465.
 One run each, no speedup established. Checked settings in Japanese
 at 800×450 and English at 720×450 with the tutorial visible.
+
+### 198 — boarding canopy timber
+
+4deddc9 vs 7 regenerated deck/wood color records, same packed lengths.
+Local release without thin LTO, Linux llvmpipe high compatibility, 960×540
+COASTER_NO_HUD=1, 5 warmup + 12 frames. Reveal 21.79 → 27.28 s, FPS
+0.395 → 0.470, low 0.327 → 0.411. One short sample each, noisy.
+Station view checked. Grain change subtle in the shaded ceiling.

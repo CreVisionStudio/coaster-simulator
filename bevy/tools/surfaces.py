@@ -51,7 +51,21 @@ def surface_color(folder, name, embedded):
         shape_pine(image)
     elif name.startswith('res://assets/foliage/leafcard_paint'):
         image = shade_leaf_cluster(image)
+    elif name.startswith('res://assets/wood/'):
+        image = timber_grain(image)
     return image
+
+
+def timber_grain(image):
+    # Recover grain at the scale of the canopy boards. Wrap the filter
+    # across tile boundaries and limit halos at high-contrast plank joints.
+    luma = np.asarray(image.convert('L'))
+    padded = Image.fromarray(np.pad(luma, 24, mode='wrap'))
+    base = np.asarray(padded.filter(ImageFilter.GaussianBlur(6)), dtype='f4')[24:-24, 24:-24]
+    gain = np.clip((luma - base) * .006, -.14, .14) + 1
+    pixels = np.array(image)
+    pixels[:, :, :3] = np.clip(np.rint(pixels[:, :, :3] * gain[:, :, None]), 0, 255)
+    return Image.fromarray(pixels)
 
 
 def shade_leaf_cluster(image):

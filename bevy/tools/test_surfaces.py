@@ -141,6 +141,18 @@ class MaterialDetailTest(unittest.TestCase):
         np.testing.assert_array_equal(indexed_faces(meshes, np.arange(4,dtype='<u4')),
                                       faces[[0,2,4]])
 
+    def test_timber_filter_wraps_without_changing_alpha(self):
+        from surfaces import timber_grain
+        pixels = np.full((64, 64, 4), 120, dtype='u1')
+        pixels[:, :5, :3] = 160
+        def grain(data):
+            return np.asarray(timber_grain(Image.fromarray(data)))
+        result = grain(pixels)
+        self.assertGreater(result[0, 0, 0], 160)
+        self.assertLess(result[0, -1, 0], 120)
+        np.testing.assert_array_equal(result[:, :, 3], pixels[:, :, 3])
+        np.testing.assert_array_equal(np.roll(result, 23, axis=1), grain(np.roll(pixels, 23, axis=1)))
+
     def test_station_scans_and_foliage(self):
         from pathlib import Path
         from surfaces import surface_color, companions
