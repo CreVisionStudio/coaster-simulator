@@ -29,6 +29,20 @@ class SurfaceTest(unittest.TestCase):
             a,b,d = p[idx].transpose(1,0,2)
             self.assertTrue((np.sum(np.cross(b-a,d-a)*n[idx[:,0]],axis=1)>0).all())
 
+    def test_ground_relief_is_periodic_and_normalized(self):
+        from surfaces import ground_relief
+        normal = Image.new('RGBA',(16,16),(128,128,255,255))
+        mask = np.full((16,16),255,'u1')
+        mask[0,:] = 60
+        for stone in (False,True):
+            out = np.asarray(ground_relief(normal,Image.fromarray(mask),stone))
+            shifted = ground_relief(normal,Image.fromarray(np.roll(mask,7,0)),stone)
+            np.testing.assert_array_equal(np.roll(out,7,0),np.asarray(shifted))
+            self.assertGreater(np.ptp(out[:,:,1]),15)
+            vec = out[:,:,:3]/127.5-1
+            np.testing.assert_allclose(np.linalg.norm(vec,axis=2),1,atol=.008)
+            self.assertTrue((vec[:,:,2]>0).all())
+
     def test_ground_seams_scatter_highlights(self):
         from pathlib import Path
         from surfaces import companions

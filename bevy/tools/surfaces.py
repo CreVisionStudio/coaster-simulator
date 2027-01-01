@@ -127,6 +127,25 @@ def shape_pine(image):
     image.putalpha(Image.fromarray(np.rint(alpha*edge).astype('u1')))
 
 
+def ground_relief(normal, ao, stone):
+    """Recover mortar lips and grass clumps lost when downsampling scans."""
+    n = np.asarray(normal.convert('RGB'),dtype='f4')/127.5-1
+    field = np.asarray(ao.convert('L').resize(normal.size),dtype='f4')/255
+    # Central differences wrap at the tile boundaries. Infer the source
+    # normal map's green-channel convention from the measured slopes.
+    for channel,axis in enumerate((1,0)):
+        slope = np.zeros_like(field)
+        for radius,weight in ((1,.72),(3,.28)):
+            slope += weight*(np.roll(field,radius,axis)-np.roll(field,-radius,axis))
+        if (slope*n[:,:,channel]).sum() < 0:
+            slope *= -1
+        n[:,:,channel] *= 1.24 if stone else 1.12
+        n[:,:,channel] += np.clip(slope,-.32,.32)*(.83 if stone else .35)
+    n[:,:,2] = np.maximum(n[:,:,2],.12)
+    n /= np.linalg.norm(n,axis=2,keepdims=True)
+    return Image.fromarray(np.rint((n+1)*127.5).astype('u1')).convert('RGBA')
+
+
 def companions(folder, name):
     # Limit lookups to the source material's sibling files in the export.
     if not name.startswith('res://assets/') or not ("_color" in name or "_paint" in name):
@@ -161,6 +180,8 @@ def companions(folder, name):
     if name.startswith('res://assets/ground/') and ao is not None:
         # Porous seams trap light and scatter reflections. Keep the exposed
         # stone finish and a floor under the darkest scanned cracks.
+        if normal is not None and path.stem.startswith(('cobble_', 'grass_')):
+            normal = ground_relief(normal, ao, path.stem.startswith('cobble_'))
         cavity = occlusion
         occlusion = cavity.point(lambda v: v*(.58+.42*v/255))
         gloss = Image.composite(gloss, white, cavity)
