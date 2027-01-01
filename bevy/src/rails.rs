@@ -1,6 +1,10 @@
 // One closed pair of rails per train site. Stations and editor previews use
 // exactly the same banked frame as the wheel bogies.
 use crate::ride::Track;
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::primitives::{Aabb, MeshAabb},
+};
 use bevy::{mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology};
 
 const SIDES: usize = 20;
@@ -120,7 +124,7 @@ fn section(
 
 #[derive(Clone)]
 pub struct Rails {
-    pub sections: Vec<Mesh3d>,
+    pub sections: Vec<(Mesh3d, Aabb)>,
     pub paint: MeshMaterial3d<StandardMaterial>,
 }
 
@@ -133,7 +137,13 @@ pub fn upload(
     Rails {
         sections: sections
             .into_iter()
-            .map(|mesh| Mesh3d(meshes.add(mesh)))
+            .map(|mut mesh| {
+                // A cached preset can be respawned after extraction. Keep
+                // its bounds with the handle instead of retaining CPU arrays.
+                let bounds = mesh.get_aabb().expect("nonempty rail section");
+                mesh.asset_usage = RenderAssetUsages::RENDER_WORLD;
+                (Mesh3d(meshes.add(mesh)), bounds)
+            })
             .collect(),
         paint: MeshMaterial3d(materials.add(StandardMaterial {
             metallic: if theme == 0 { 0.92 } else { 0.78 },
@@ -253,4 +263,33 @@ fn repeated_editor_moves() {
         }
     }
     println!("400 moves: {:?}, geometry {}", elapsed, hash.finalize());
+}
+
+#[test]
+fn cached_rail_sections_retain_bounds_without_cpu_buffers() {
+    let mut meshes = Assets::default();
+    let mut materials = Assets::default();
+    let mut bytes = 0;
+    for level in 1..=5 {
+        let sections = sections(&Track::load(level), 0);
+        let expected: Vec<_> = sections
+            .iter()
+            .map(|m| {
+                assert!(m.asset_usage.contains(RenderAssetUsages::MAIN_WORLD));
+                bytes += m.get_vertex_buffer_size() + m.indices().unwrap().len() * 2;
+                m.get_aabb().unwrap()
+            })
+            .collect();
+        let cache = upload(sections, 0, &mut meshes, &mut materials);
+        assert_eq!(cache.sections.len(), expected.len());
+        for ((handle, bounds), original) in cache.sections.iter().zip(expected) {
+            assert_eq!(bounds.center, original.center);
+            assert_eq!(bounds.half_extents, original.half_extents);
+            assert_eq!(
+                meshes.get(&handle.0).unwrap().asset_usage,
+                RenderAssetUsages::RENDER_WORLD
+            );
+        }
+        println!("Through course {level}: {bytes} rail payload bytes");
+    }
 }

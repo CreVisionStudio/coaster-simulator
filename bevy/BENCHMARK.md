@@ -874,3 +874,16 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 24.70 → 27.17 s, FPS 0.354 → 0.361,
 1% low 0.272 → 0.305. Single short runs, no sustained speed claim.
+
+### 206 — front seat, render-only rails, reuses stage 205 capture
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 27.17 → 29.32 s, FPS 0.361 → 0.347,
+1% low 0.305 → 0.276. Single short runs, no sustained speed claim.
+
+All five tracks total 8,072,640 bytes of vertex and index payload
+marked render-only instead of retained on the CPU after extraction.
+Bounds verified on each cached section. This is not process RSS.
+CHECK_PURCHASE=1 COASTER_BENCH_SWITCH=1 with the same settings:
+first switch frame 2859.7 → 3327.3 ms, six-frame peak 3975.4 → 3463.5 ms,
+FPS 0.329 → 0.328, low 0.252 → 0.227. No reliable timing win.
