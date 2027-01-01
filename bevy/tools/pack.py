@@ -9,6 +9,21 @@ from PIL import Image
 from surfaces import surface_color, palm_frond, curve_normals, companions, detail, mip_chain, tangents
 
 
+def city_glass(positions, colors):
+    """Bake cooler exposed upper panes and darker street-level reflections."""
+    # city.inc pane palette, in the exporter's linear RGBA8 encoding.
+    palette = [(14,25,33), (9,16,24), (24,35,43), (38,47,49), (13,18,22)]
+    panes = np.zeros(len(colors), dtype=bool)
+    for tint in palette:
+        panes |= (colors[:, :3] == tint).all(axis=1)
+    result = colors.copy()
+    h = np.clip((positions[panes, 1:2] - 1.) / 16., 0., 1.)
+    exposure = h*h*(3.-2.*h)
+    rgb = colors[panes, :3] * (.62 + .46*exposure) + exposure*[5., 13., 21.]
+    result[panes, :3] = np.rint(rgb).astype('u1')
+    return result
+
+
 def indexed_faces(meshes, remap):
     """Only collapse repeated index triples, never coincident UV islands."""
     base = 0
@@ -117,6 +132,9 @@ def bake(folder, suffix, catalog=None):
             if not triangles.size:
                 continue
             dest.write(pack('<6I',2,part,tex,surface,len(keep),triangles.size))
+            # Untextured facade glass: roughness 7/31 and metallic 9/31.
+            if part == 0 and tex == 0 and surface == (7 << 1 | 9 << 6):
+                streams[3] = city_glass(streams[0].view('<f4'), streams[3])
             for stream in streams:
                 dest.write(stream[keep].tobytes())
             if mapped[tex]:

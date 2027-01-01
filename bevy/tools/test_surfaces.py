@@ -141,6 +141,15 @@ class MaterialDetailTest(unittest.TestCase):
         np.testing.assert_array_equal(indexed_faces(meshes, np.arange(4,dtype='<u4')),
                                       faces[[0,2,4]])
 
+    def test_window_tint_preserves_other_materials(self):
+        from pack import city_glass
+        pos = np.array([[0, 0, 0], [0, 20, 0], [0, 20, 0]])
+        rgba = np.array([[14,25,33,255], [14,25,33,255], [12,12,12,255]], dtype='u1')
+        result = city_glass(pos, rgba)
+        self.assertGreater(result[1, 2], result[0, 2])
+        np.testing.assert_array_equal(result[2], rgba[2])
+        np.testing.assert_array_equal(result[:, 3], rgba[:, 3])
+
     def test_timber_filter_wraps_without_changing_alpha(self):
         from surfaces import timber_grain
         pixels = np.full((64, 64, 4), 120, dtype='u1')

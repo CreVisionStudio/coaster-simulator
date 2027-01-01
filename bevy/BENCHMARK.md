@@ -850,3 +850,9 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 33.03 → 30.12 s, FPS 1.165 → 1.186,
 1% low 1.107 → 1.083. Single short runs, no sustained speed claim.
+
+### 202 — skyline, baked window tints, reuses stage 201 capture
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 30.12 → 34.11 s, FPS 1.186 → 0.989,
+1% low 1.083 → 0.921. Single short runs, no sustained speed claim.
