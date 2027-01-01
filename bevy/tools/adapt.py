@@ -41,6 +41,7 @@ source = source.replace('var meters = mat.get_shader_parameter', '''var shift = 
 # metre coordinates, per-piece offsets and darker end-grain vertices.
 source = source.replace('var tile := 0.0', '''var tile := 0.0
 	var aspect := 0.0
+	var bamboo := false
 	var timber := false
 	var axial := false
 	var marking := false''')
@@ -57,11 +58,19 @@ source = source.replace('if meters is float: tile = meters', '''if meters is flo
 		var ratio = mat.get_shader_parameter("tile_aspect")
 		if ratio is float: aspect = ratio
 		timber = mat.has_meta("wood_grain") and tile > 0.0 and albedo is Texture2D
+		bamboo = albedo is Texture2D and albedo.resource_path.begins_with("res://assets/bamboo/bamboo_")
 		if timber:
 			vc = a[Mesh.ARRAY_COLOR] != null
+		if timber or bamboo:
 			axial = scalar(mat, "uv_mode", 0.0) > 0.5''')
 source = source.replace('if tile > 0.0:', '''if marking:
 				uv[j] = Vector2(pos[j].x, pos[j].z) / 1.6
+			elif bamboo:
+				# BAMBOO_ROPE_SHADER selects one culm from the photograph.
+				if axial:
+					uv[j] = Vector2(0.406 + uv[j].x * 0.047, uv[j].y * 1.15)
+				else:
+					uv[j] = Vector2(0.406 + uv[j].y / 1.3, uv[j].x / 1.3)
 			elif timber:
 				uv[j] = Vector2(uv[j].y * 3.0, uv[j].x * 0.55) if axial else uv[j] / tile
 			elif aspect > 0.0 and tile > 0.0:

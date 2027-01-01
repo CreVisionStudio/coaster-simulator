@@ -924,3 +924,10 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 56.63 → 33.82 s, FPS 0.278 → 0.254,
 1% low 0.221 → 0.207. Single short runs, no sustained speed claim.
 Baseline reveal still had 18 pipelines pending. Do not compare launch latency.
+
+### 213 — boarding, bamboo UVs (baseline from 212)
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 33.82 → 34.64 s, FPS 0.254 → 0.312,
+1% low 0.207 → 0.29. Single short runs, no sustained speed claim.
+Local imagery and timing for 211–213 use the same transforms applied to cached packed records in the test views. CI regenerates the full park from Godot.
