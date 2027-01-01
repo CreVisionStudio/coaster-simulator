@@ -148,6 +148,55 @@ def window_uv(positions, normals):
     return ((offset[:,None,:]+coords)*.5).reshape(-1,2).astype('<f4')
 
 
+def perimeter_shrubs():
+    """Clumps along the two distant verges, outside both walkable parks."""
+    rng = np.random.default_rng(227)
+    for side in (-1, 1):
+        for patch, x in enumerate(np.r_[np.arange(-76,77,8),np.arange(-70,71,14)]):
+            if rng.random() < .23:
+                continue
+            near = patch >= 20
+            x += rng.uniform(-3,3)
+            if side < 0:
+                z = rng.uniform(-77,-65) if near else rng.uniform(-92,-78)
+            else:
+                z = rng.uniform(43,48) if near else rng.uniform(49,58)
+            # A few taller crowns with lower, warmer growth around them.
+            n = int(rng.integers(5,11))
+            offsets = rng.uniform(-1,1,(n,2))
+            centers = offsets*[rng.uniform(3,6),2.4]+[x,z]
+            centers[:,1] += 2.6*offsets[:,0]
+            height = rng.uniform(1.7,4.0)*(1-.52*np.abs(offsets[:,0]))
+            if near:
+                height *= .52
+            hue = rng.uniform(.65,1.1)
+            # Each bush fans out from buried roots into overlapping sprays.
+            count = 27
+            h = np.repeat(height,count)
+            az = np.arange(len(h))*2.399963
+            reach = rng.uniform(.1,.96,len(h))
+            radial = np.column_stack((np.cos(az),np.zeros_like(h),np.sin(az)))
+            lateral = np.column_stack((-np.sin(az),np.zeros_like(h),np.cos(az)))
+            stem = np.repeat(centers,count,axis=0)
+            base = np.column_stack((stem[:,0],np.full_like(h,-.13),stem[:,1]))
+            spread = (.22+.46*reach)*h
+            tip = base+radial*spread[:,None]
+            tip[:,1] = .38+h*(1-.52*reach**2)*rng.uniform(.8,1.08,len(h))
+            wide = lateral*(h*rng.uniform(.21,.38,len(h)))[:,None]
+            foot = base+.36*radial*spread[:,None]
+            # Same diagonal and UV direction as the broadleaf atlas.
+            p = np.stack([foot-wide,tip+wide,foot+wide,tip-wide],axis=1)
+            normal = np.cross(lateral,tip-foot)
+            normal /= np.linalg.norm(normal,axis=1,keepdims=True)
+            uv = np.tile([[.04,1],[.96,0],[.96,1],[.04,0]], (len(h),1))
+            tone = rng.uniform(.84,1.,len(h))[:,None]*[184*hue,255,123]
+            rgb = np.repeat(tone,4,axis=0)*np.tile([.58,1,.58,1],len(h))[:,None]
+            color = np.column_stack((rgb,np.full(len(rgb),255)))
+            idx = (np.arange(len(h))[:,None]*4+[2,1,0,1,3,0]).reshape(-1,3)
+            yield (p.reshape(-1,3).astype('<f4'), np.repeat(normal,4,axis=0),
+                   uv.astype('<f4'), color.round().astype('u1'), idx.astype('<u4'))
+
+
 def city_glass(positions, colors):
     """Bake cooler exposed upper panes and darker street-level reflections."""
     # city.inc pane palette, in the exporter's linear RGBA8 encoding.
@@ -285,6 +334,7 @@ def bake(folder, suffix, catalog=None):
         cards = set()
         hedge = {}
         pines = set()
+        broadleaf = None
         softened = 0
         while True:
             tag, = unpack('<I', src.read(4))
@@ -301,6 +351,8 @@ def bake(folder, suffix, catalog=None):
                     hedge[len(mapped)] = img
                 if path.startswith('res://assets/foliage/pinecard_paint'):
                     pines.add(len(mapped))
+                if path.startswith('res://assets/foliage/leafcard_paint'):
+                    broadleaf = len(mapped)
                 if card:
                     cards.add(len(mapped))
                 normal, orm = companions(folder,path)
@@ -322,6 +374,12 @@ def bake(folder, suffix, catalog=None):
             tile = (0,0) if part else tuple(np.floor(pos.mean(0)[[0,2]]/16))
             groups[part,tex,surface,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
                 uv, (color.clip(0,1)*255).round().astype('u1').tobytes(),idx[:,::-1]))
+        if suffix == "" and broadleaf is not None:
+            for p,n,uv,c,idx in perimeter_shrubs():
+                tile = tuple(np.floor(p.mean(0)[[0,2]]/16))
+                key = (0, broadleaf, (1<<11) | (22<<1) | 1, tile)
+                groups[key].append((p.tobytes(),(n*127).round().astype('i1').tobytes(),
+                                    uv.tobytes(),c.tobytes(),idx))
         if suffix in ("", 6):
             shade_carriages(groups)
         # Append generated atlases after the source textures to retain IDs.

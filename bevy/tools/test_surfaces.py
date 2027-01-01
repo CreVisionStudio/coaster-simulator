@@ -15,6 +15,20 @@ class SurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(fixed, [1,2,0, 0,3,1, 0,0,1])
         np.testing.assert_array_equal(align_solid_faces(pos, normals, fixed), fixed)
 
+    def test_shrub_verges_stay_outside_the_play_area(self):
+        from pack import perimeter_shrubs
+        groups = list(perimeter_shrubs())
+        self.assertGreater(len(groups),20)
+        for (p,n,uv,c,idx), other in zip(groups,perimeter_shrubs()):
+            np.testing.assert_array_equal(p,other[0])
+            self.assertTrue(((p[:,2]<-57)|(p[:,2]>34)).all())
+            self.assertTrue((p[::4,1]<0).all())
+            self.assertTrue((p[1::4,1]>.4).all())
+            self.assertEqual(len(p),len(c))
+            self.assertEqual(len(p),len(uv))
+            a,b,d = p[idx].transpose(1,0,2)
+            self.assertTrue((np.sum(np.cross(b-a,d-a)*n[idx[:,0]],axis=1)>0).all())
+
     def test_ground_seams_scatter_highlights(self):
         from pathlib import Path
         from surfaces import companions
