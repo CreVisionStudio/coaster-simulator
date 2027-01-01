@@ -262,10 +262,36 @@ pub enum Action {
     Photo(i32),
     Complaint(usize),
 }
+fn shortcut(label: &str, action: Option<Action>) -> (&str, Option<&str>) {
+    let key = match action {
+        Some(Action::Test) => "T",
+        Some(Action::Enter) => "Enter",
+        _ => return (label, None),
+    };
+    if let Some(title) = label.strip_suffix(key)
+        && title.ends_with(char::is_whitespace)
+    {
+        return (title.trim_end(), Some(key));
+    }
+    (label, None)
+}
+
+#[test]
+fn shortcut_labels_preserve_translations_and_other_actions() {
+    for en in [false, true] {
+        let label = tr(en, "テスト走行する　T");
+        assert_eq!(shortcut(label, Some(Action::Test)).1, Some("T"));
+        let label = tr(en, "開園する　Enter");
+        assert_eq!(shortcut(label, Some(Action::Enter)).1, Some("Enter"));
+        assert_eq!(shortcut(label, None), (label, None));
+    }
+}
+
 pub fn button_color(action: &Action, state: bevy::ui::DeprecatedInteraction) -> Color {
     use bevy::ui::DeprecatedInteraction::*;
     let base = match action {
         Action::Test | Action::Enter => [0.02, 0.39, 0.33],
+        Action::Fare(_) | Action::TempleFare(_) => [0.77, 0.87, 0.85],
         Action::Skip => [0.19, 0.31, 0.36],
         _ => [0.10, 0.21, 0.26],
     };
@@ -947,15 +973,18 @@ pub fn menu(
         ))
         .with_children(|parent| {
             for (i, (label, action)) in rows.into_iter().enumerate() {
+                let (label, key) = shortcut(&label, action);
+                let fare = matches!(action, Some(Action::Fare(_) | Action::TempleFare(_)));
                 let mut item = parent.spawn((
                     Node {
-                        width: if matches!(action, Some(Action::Fare(_) | Action::TempleFare(_))) {
+                        width: if fare {
                             px(177)
                         } else {
                             percent(100)
                         },
                         border_radius: BorderRadius::all(px(7)),
                         min_height: px(row),
+                        column_gap: px(12),
                         align_items: AlignItems::Center,
                         justify_content: if action.is_some() {
                             JustifyContent::Center
@@ -978,15 +1007,32 @@ pub fn menu(
                         Text::new(label),
                         TextFont {
                             font: font.0.clone().into(),
-                            font_size: FontSize::Px(if i == 0 { 24. } else { 16. }),
+                            font_size: FontSize::Px(if i == 0 { 24. } else if fare || key.is_some() { 18. } else { 16. }),
                             ..default()
                         },
-                        TextColor(if action.is_some() {
+                        TextColor(if action.is_some() && !fare {
                             Color::WHITE
                         } else {
                             Color::srgb(0.07, 0.17, 0.21)
                         }),
                     ));
+                    if let Some(key) = key {
+                        p.spawn((
+                            Node {
+                                padding: UiRect::axes(px(8), px(1)),
+                                border_radius: BorderRadius::all(px(5)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(0.98, 0.91, 0.72)),
+                            Text::new(key),
+                            TextFont {
+                                font: font.0.clone().into(),
+                                font_size: FontSize::Px(14.),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.07, 0.17, 0.21)),
+                        ));
+                    }
                 });
             }
         });

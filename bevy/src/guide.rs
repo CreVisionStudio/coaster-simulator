@@ -74,6 +74,24 @@ fn target(i: usize, d: &Day, r: &Ride) -> Option<Vec3> {
 pub struct Card;
 #[derive(Component)]
 pub struct Pointer;
+
+#[derive(Component)]
+pub struct StepMark(usize);
+
+fn mark_color(index: usize, current: usize) -> Color {
+    if index <= current {
+        Color::srgb(1., 0.76, 0.36)
+    } else {
+        Color::srgb(0.24, 0.34, 0.38)
+    }
+}
+
+#[test]
+fn tutorial_marks_include_current_step() {
+    for current in 0..10 {
+        assert_eq!((0..10).filter(|&i| mark_color(i,current) == mark_color(0,0)).count(), current+1);
+    }
+}
 pub fn setup(cmd: &mut Commands, font: &Handle<Font>) {
     let label = |size| TextFont {
         font: font.clone().into(),
@@ -87,6 +105,7 @@ pub fn setup(cmd: &mut Commands, font: &Handle<Font>) {
             left: px(20),
             bottom: px(24),
             width: px(408),
+            max_width: percent(44),
             border_radius: BorderRadius::all(px(14)),
             border: UiRect::left(px(4)),
             padding: UiRect::all(px(16)),
@@ -99,6 +118,24 @@ pub fn setup(cmd: &mut Commands, font: &Handle<Font>) {
         Visibility::Hidden,
     ))
     .with_children(|p| {
+        p.spawn((Text::new(""), label(16.), TextColor(mark_color(0,0))));
+        p.spawn(Node {
+            column_gap: px(4),
+            ..default()
+        }).with_children(|bar| {
+            for index in 0..10 {
+                bar.spawn((
+                    StepMark(index),
+                    Node {
+                        height: px(4),
+                        flex_grow: 1.,
+                        border_radius: BorderRadius::all(px(2)),
+                        ..default()
+                    },
+                    BackgroundColor(mark_color(index,0)),
+                ));
+            }
+        });
         p.spawn((Text::new(""), label(17.)));
         p.spawn((
             Action::Skip,
@@ -139,6 +176,7 @@ pub fn update(
     window: Single<&Window>,
     children: Query<&Children>,
     mut text: Query<&mut Text>,
+    mut marks: Query<(&StepMark, &mut BackgroundColor)>,
 ) {
     let en = d.office.sound.english;
     *pointer.0 = Visibility::Hidden;
@@ -157,21 +195,20 @@ pub fn update(
     *progress = (*progress).max(step(&d, &r));
     let i = *progress;
     *card.0 = Visibility::Visible;
-    let message = local_fmt!(
-        en,
-        "チュートリアル　{} / 10\n{}",
-        "Tutorial  {} / 10\n{}",
-        i + 1,
-        body(i, &d, &r)
-    );
+    let heading = local_fmt!(en, "チュートリアル　{} / 10", "Tutorial  {} / 10", i + 1);
+    let message = body(i, &d, &r);
+    for (mark, mut color) in &mut marks {
+        color.set_if_neq(BackgroundColor(mark_color(mark.0, i)));
+    }
     let skip = if i == 9 {
         tr(en, "完了　Y")
     } else {
         tr(en, "スキップ　Y")
     };
     for (e, s) in [
-        (card.1[0], message.as_str()),
-        (children.get(card.1[1]).unwrap()[0], skip),
+        (card.1[0], heading.as_str()),
+        (card.1[2], message.as_str()),
+        (children.get(card.1[3]).unwrap()[0], skip),
     ] {
         let mut line = text.get_mut(e).unwrap();
         if line.0 != s {

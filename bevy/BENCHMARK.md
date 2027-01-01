@@ -730,3 +730,12 @@ Separate 960×540 runs, warmup 5 + 12 frames, same cloud session:
 Timing is noisy. An earlier baseline station capture loaded park.bin in
 748 ms. These runs do not establish a sustained FPS improvement or a
 Windows launch time.
+
+### Opening controls and tutorial hierarchy
+
+Linux llvmpipe high compatibility local release without thin LTO, 960×540,
+5 warmup + 12 frames. Repeated baseline and patch without compilation
+overlap. Window reveal 26.49 → 24.94 s, FPS 0.477 → 0.485, 1% low
+0.447 → 0.435. First baseline overlapped a build and was excluded.
+No performance gain established. Station captures at 960×540 Japanese
+and 854×480 English showed all buttons, tutorial markers and key hint.
