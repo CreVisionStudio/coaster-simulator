@@ -6,6 +6,16 @@ from surfaces import palm_frond, detail, tangents, curve_normals, mip_chain
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_iron_retains_oxidised_and_exposed_areas(self):
+        from pathlib import Path
+        from surfaces import companions
+        root = Path(__file__).resolve().parents[2]
+        _, orm = companions(root, 'res://assets/metal/iron_color.jpg')
+        low, high = orm.getchannel('B').getextrema()
+        self.assertLess(low, 20)
+        self.assertGreater(high, 235)
+        self.assertEqual(orm.getchannel('A').getextrema(), (255, 255))
+
     def test_shared_course_mips(self):
         from pack import material
         from struct import pack

@@ -50,9 +50,11 @@ pub fn sections(track: &Track, theme: usize) -> Vec<Mesh> {
     let ring: [_; SIDES] = std::array::from_fn(|j| {
         let (s, c) = (std::f32::consts::TAU * j as f32 / SIDES as f32).sin_cos();
         // Polished running surface and a narrower up-stop wheel contact.
-        let wear = c.max(0.).powi(24) + 0.55 * (-c).max(0.).powi(32);
-        let color = paint.lerp(Vec3::new(0.84, 0.82, 0.77), wear);
-        (Vec3::new(s, c, 0.), color, 1. - c.max(0.).powi(16))
+        let crown = c.max(0.).powi(32);
+        let underside = (-c).max(0.).powi(32);
+        let wear = crown + 0.55 * underside;
+        let color = paint.lerp(Vec3::new(0.82, 0.84, 0.86), wear);
+        (Vec3::new(s, c, 0.), color, 1. - wear)
     });
     (0..count)
         .step_by(ROWS)
@@ -85,11 +87,13 @@ fn section(track: &Track, ring: &[(Vec3, Vec3, f32); SIDES], start: usize, rows:
                 let n = frame.rotation * *local;
                 points.push((center + n * RADIUS).to_array());
                 normals.push(n.to_array());
+                // Keep the cool running band clean while the more porous
+                // flanks pick up warm oxide. No per-fragment map needed.
                 let edge = *edge_factor * (1. - patina);
                 colors.push([
-                    color[0] * (1. - edge * 0.68),
+                    color[0] * (1. - edge * 0.48),
                     color[1] * (1. - edge),
-                    color[2] * (1. - edge * 1.19),
+                    color[2] * (1. - edge * 1.36),
                     1.,
                 ]);
             }
@@ -124,7 +128,7 @@ pub fn upload(
             .collect(),
         paint: MeshMaterial3d(materials.add(StandardMaterial {
             metallic: if theme == 0 { 0.92 } else { 0.78 },
-            perceptual_roughness: if theme == 0 { 0.245 } else { 0.285 },
+            perceptual_roughness: if theme == 0 { 0.225 } else { 0.31 },
             ..default()
         })),
     }

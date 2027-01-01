@@ -739,3 +739,23 @@ overlap. Window reveal 26.49 → 24.94 s, FPS 0.477 → 0.485, 1% low
 0.447 → 0.435. First baseline overlapped a build and was excluded.
 No performance gain established. Station captures at 960×540 Japanese
 and 854×480 English showed all buttons, tutorial markers and key hint.
+
+### Station and cart metal scans, rail wear
+
+Linux llvmpipe high compatibility local release without thin LTO, CHECK_CANOPY
+960×540, 5 warmup + 12 frames. Updated the packed metal records locally
+with the production detail encoder. The existing ORM blue channel now
+distinguishes oxide from exposed metal. Running rails use their existing
+vertex colours, preserving topology and wheel contact positions.
+
+| Version | Reveal s | FPS | 1% low |
+|---|---:|---:|---:|
+| d4a202d | 25.42 | 0.688 | 0.603 |
+| Separate rail map trial | 24.71 | 0.534 | 0.495 |
+| Separate rail map trial | 22.59 | 0.753 | 0.684 |
+| d4a202d | 23.91 | 0.938 | 0.859 |
+| Final vertex wear | 20.04 | 0.890 | 0.842 |
+
+Rejected the extra rail texture after lower FPS in both pairs. Final
+FPS is inside the baseline range. No speedup established. Checked canopy,
+boarding car and front ride screenshots. Hardware performance untested.

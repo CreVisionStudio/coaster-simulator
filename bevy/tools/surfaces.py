@@ -129,7 +129,11 @@ def companions(folder, name):
     occlusion = ao.convert('L').resize(size) if ao else white
     # Preserve the scalar finish and attenuate only local highlights.
     gloss = rough.convert('L').point(lambda v: 155+v*.39) if rough else white
-    return normal, Image.merge('RGBA', (occlusion, gloss, white, white))
+    # The iron scan separates oxidised recesses from exposed metal.
+    # Use the existing linear blue channel without another texture fetch.
+    metal = sibling('metal') if name.startswith('res://assets/metal/') else None
+    metalness = metal.convert('L').resize(size) if metal else white
+    return normal, Image.merge('RGBA', (occlusion, gloss, metalness, white))
 
 
 def detail(out, normal, orm):
