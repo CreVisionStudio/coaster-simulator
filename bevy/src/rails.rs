@@ -47,22 +47,31 @@ pub fn sections(track: &Track, theme: usize) -> Vec<Mesh> {
         let [r, g, b] = crate::decor::PAINT[[0, 4, 5, 4, 0, 7, 9][theme]];
         Color::srgb(r, g, b).to_linear().to_vec3()
     };
-    let ring: [_; SIDES] = std::array::from_fn(|j| {
-        let (s, c) = (std::f32::consts::TAU * j as f32 / SIDES as f32).sin_cos();
-        // Polished running surface and a narrower up-stop wheel contact.
-        let crown = c.max(0.).powi(32);
-        let underside = (-c).max(0.).powi(32);
-        let wear = crown + 0.55 * underside;
-        let color = paint.lerp(Vec3::new(0.82, 0.84, 0.86), wear);
-        (Vec3::new(s, c, 0.), color, 1. - wear)
+    // Godot's car bogies use vertical guide wheels against the inner
+    // face of each tube. Precompute both profiles once per track.
+    let rings = [-1.0_f32, 1.].map(|side| {
+        std::array::from_fn(|j| {
+            let (s, c) = (std::f32::consts::TAU * j as f32 / SIDES as f32).sin_cos();
+            let crown = c.max(0.).powi(32);
+            let underside = (-c).max(0.).powi(32);
+            let guide = (-side * s).max(0.).powi(48);
+            let wear = crown + 0.55 * underside + 0.46 * guide;
+            let color = paint.lerp(Vec3::new(0.82, 0.84, 0.86), wear);
+            (Vec3::new(s, c, 0.), color, 1. - wear)
+        })
     });
     (0..count)
         .step_by(ROWS)
-        .map(|start| section(track, &ring, start, (count - start).min(ROWS)))
+        .map(|start| section(track, &rings, start, (count - start).min(ROWS)))
         .collect()
 }
 
-fn section(track: &Track, ring: &[(Vec3, Vec3, f32); SIDES], start: usize, rows: usize) -> Mesh {
+fn section(
+    track: &Track,
+    rings: &[[(Vec3, Vec3, f32); SIDES]; 2],
+    start: usize,
+    rows: usize,
+) -> Mesh {
     let count = (track.length / 0.24).ceil() as usize;
     let mut points = Vec::with_capacity((rows + 1) * SIDES * 2);
     let mut normals = Vec::with_capacity(points.capacity());
@@ -75,7 +84,7 @@ fn section(track: &Track, ring: &[(Vec3, Vec3, f32); SIDES], start: usize, rows:
         let i = (start + row) % count;
         track.pose(track.length * i as f32 / count as f32)
     });
-    for x in [-0.45, 0.45] {
+    for (x, ring) in [-0.45, 0.45].into_iter().zip(rings) {
         for frame in &frames[..=rows] {
             let center = frame.transform_point(Vec3::new(x, 0.105, 0.));
             // Keep the running band bright, darken oxidised steel near
@@ -176,6 +185,15 @@ fn wheels_contact_both_closed_tubes() {
             else {
                 panic!()
             };
+            let Some(VertexAttributeValues::Float32x4(colors)) = m.attribute(Mesh::ATTRIBUTE_COLOR)
+            else {
+                panic!()
+            };
+            let right = points.len() / 2;
+            let inner = SIDES / 4;
+            let outer = SIDES - inner;
+            assert!(colors[inner][0] > colors[outer][0]);
+            assert!(colors[right + outer][0] > colors[right + inner][0]);
             for (start, x) in [(0, -0.45), (points.len() / 2, 0.45)] {
                 let frame = track.pose(track.length * (i * ROWS) as f32 / count as f32);
                 assert!(

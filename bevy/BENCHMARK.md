@@ -829,3 +829,12 @@ Local release without thin LTO, Linux llvmpipe high compatibility, 960×540
 COASTER_NO_HUD=1, 5 warmup + 12 frames. Reveal 21.79 → 27.28 s, FPS
 0.395 → 0.470, low 0.327 → 0.411. One short sample each, noisy.
 Station view checked. Grain change subtle in the shaded ceiling.
+
+### 199 — inner guide-wheel contact band
+
+f34a529 vs mirrored guide wear, Linux llvmpipe high compatibility,
+local release without thin LTO, 960×540 CHECK_QUEUE + CHECK_BOARDING
++ CHECK_CAR. Five warmup + 12 frames. Reveal 29.51 → 28.54 s,
+FPS 0.352 → 0.331, low 0.342 → 0.301. Single sample, no speedup.
+Boarding view inspected, inner face partially obscured by car and fence.
+Checked inner vs outer colors and mesh seams across five preset tracks.
