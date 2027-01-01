@@ -141,8 +141,8 @@ def cranium(c, a, y):
     # The first rows tuck beneath the mandible. Back of the skull slopes
     # upwards from the jaw into the occipital region.
     heights = [-115,-112,-108,-101,-90,-76,-59,-40,-20,0,20,42,61,77,90,99,103,104]
-    w = profile(y,heights,[1,15,24,34+c.chin*.4,c.jaw-6,c.jaw+3,
-                      .48*c.jaw+.52*c.skull-3,c.skull-6,
+    w = profile(y,heights,[1,15,24,32+c.chin*.4,c.jaw-9,c.jaw,
+                      .57*c.jaw+.43*c.skull-1,c.skull-6,
                       c.skull-1,c.skull,c.skull,c.skull-1,c.skull-7,
                       c.skull-17,c.skull-31,c.skull-48,13,1])
     f = profile(y,heights,[0,51,70+c.chin,79+c.chin,80+c.chin,80,83,85,
@@ -317,7 +317,10 @@ def complexion(c,seed):
     # Soft vermilion boundary, raised commissures, and a thin moist seam.
     half = .5*gap*lip
     vermilion = lip_mask(m,b,lip,half)
-    skin = mix(skin,base*[.94,.66,.73],vermilion)
+    # A softer lower lip and shaded upper lip keep the smile from
+    # reading as a single painted line at portrait distance.
+    skin = mix(skin,base*[.97,.68,.74],vermilion)
+    skin *= (1-.105*vermilion*sat(m/3))[...,None]
     skin *= (1-.11*g(m-2-half,2)*lip)[...,None]
     skin += (g(m+2.8+half,1.3)*lip)[...,None]*[12,9,9]
     seam = sat((half+1-abs(m))*1.1)*sat(lip*7)
@@ -480,6 +483,32 @@ def scalp(c,a,y,grain):
     return density
 
 
+def forelocks(mesh, c, shell):
+    # Tapered three-vertex strips. Start on the forehead side of the
+    # hairline, run over the shell and tuck the root beneath the crown.
+    rng = np.random.default_rng(c.age*101 + int(c.skull))
+    u,t = grid(2,7)
+    width = shell.shape[1]-1
+    for center in (-1.24, -1.13, -.99, .96, 1.10, 1.19):
+        angle = center+rng.uniform(-.036,.036)
+        length = rng.uniform(1,5) * (1.45 if c.style in ('waves','long','sweep') else 1.)
+        sweep = (.17*np.tanh(4*(angle-c.part))-.16*c.part)*(1-t)**1.6
+        spread = rng.uniform(.012,.031)*(.06+.94*np.sin(t*2.4))
+        theta = angle+sweep+(2*u-1)*spread
+        col = (.5+theta/(2*np.pi))*width
+        row = t*rng.uniform(5,9)
+        i,j = row.astype(int),col.astype(int)
+        f,h = (row-i)[...,None],(col-j)[...,None]
+        a = shell[i,j]*(1-h)+shell[i,j+1]*h
+        b = shell[i+1,j]*(1-h)+shell[i+1,j+1]*h
+        x,y,z = (a*(1-f)+b*f).transpose(2,0,1)
+        drop = length*(1-t)**3
+        relief = 1.2+1.4*np.sin(np.pi*t)+.75*(1-(2*u-1)**2)-6*t**5
+        relief += .24*drop
+        mesh.add((x+relief*np.sin(theta),y-drop,z+relief*np.cos(theta)),
+                 (.5+theta/(2*np.pi),.89-.49*t))
+
+
 def haircut(c,male,joints):
     mesh = Surface(male,joints)
     style = c.style
@@ -492,11 +521,17 @@ def haircut(c,male,joints):
     # Extend the shell into the fine hair zone. Alpha coverage below
     # blends this overlap into the short hairs painted on the scalp.
     edge -= (2+1.5*front)*sat((102-edge)/14)
+    if style in ('bob','fringe','long','sweep','parted','crop','waves','bun','pony','crest'):
+        # Vary the fall in coherent locks, with finer irregular tips.
+        strand = a + .24*np.sign(c.part)*np.sin(np.pi*t)
+        edge -= front*(2.2*np.cos(16*strand+c.age)+1.4*np.sin(29*strand)+
+                       4*bell(strand+c.part,.22))*bell(t,.22)
     y = edge+(104-edge)*t
     x,level,z = cranium(c,a,y)
     wave = np.sin(17*a+t*6)+.6*np.sin(29*a+t*8)
     thick = (volume+wave*volume*.08)*(1-.62*bell(a-c.part,.09))
     thick *= .085+.915*sat(t*6)
+    thick *= 1 + .145*front*np.sin(19*a+7*t+c.age)*bell(t-.26,.25)
     if style in ('bob','sweep','parted','crop','long'):
         thick += front*bell(a+.41*np.sign(c.part),.47)*bell(t-.28,.3)*12
     if style=='curl':
@@ -511,8 +546,11 @@ def haircut(c,male,joints):
         side *= 1-front*2
     # Sweep the forelock sideways, keep the roots anchored.
     sway = -c.part*22*front*np.sin(np.pi*t)
-    mesh.add((x+np.sin(a)*side*thick+sway,level+lift,z+np.cos(a)*side*thick),
-             (.01+.98*u,.98-.96*t))
+    # Keep the atlas cut on the duplicated seam, not two locks apart.
+    shell = np.stack((x+np.sin(a)*side*thick+sway,level+lift,z+np.cos(a)*side*thick),axis=-1)
+    mesh.add(tuple(shell.transpose(2,0,1)), ((.5+511*u)/512,.98-.96*t))
+    if style in ('bob','fringe','long','sweep','parted','crop','waves','bun','pony','crest'):
+        forelocks(mesh,c,shell)
     if style in ('bob','long','waves','fringe'):
         u,t = grid(48,16)
         a = .89+u*(2*np.pi-1.78)+.08*np.sin(4*t+c.part)
@@ -557,7 +595,9 @@ def strands(c,seed):
     wave += .016*np.sin(5*angle-3*t+seed)*t
     phase = np.mod(wave*512/(2*np.pi),512).astype(int)
     value = 1+.10*np.sin(wave*23)+.065*np.cos(wave*51)+rng.normal(0,.145,512)[phase]
-    value *= .80+.21*bell(t-.35,.22)
+    # Break up the broad radial highlight with smaller interleaved locks.
+    value *= .76+.24*bell(t-.35-.08*np.sin(13*wave+seed),.22)
+    value *= 1+.11*np.sin(72*wave+2*t)+.07*np.cos(116*wave-4*t)
     value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
     dy,dx = np.gradient(value)
     dx[:,0] = dx[:,-1] = (value[:,1]-value[:,-2])*.5

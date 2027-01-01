@@ -887,3 +887,9 @@ Bounds verified on each cached section. This is not process RSS.
 CHECK_PURCHASE=1 COASTER_BENCH_SWITCH=1 with the same settings:
 first switch frame 2859.7 → 3327.3 ms, six-frame peak 3975.4 → 3463.5 ms,
 FPS 0.329 → 0.328, low 0.252 → 0.227. No reliable timing win.
+
+### 207 — portrait sheet, temple locks and jaw contour
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 9.15 → 10.31 s, FPS 1.484 → 1.308,
+1% low 1.411 → 1.08. Single short runs, no sustained speed claim.
