@@ -255,20 +255,22 @@ class MaterialDetailTest(unittest.TestCase):
     def test_window_atlas_keeps_rotated_panes_in_one_tile(self):
         from pack import window_atlas, window_uv
         atlas = np.asarray(window_atlas())
-        self.assertEqual(atlas.shape, (256, 256, 4))
+        self.assertEqual(atlas.shape, (512, 512, 4))
         self.assertTrue((atlas[:,:,3] == 255).all())
+        tiles = atlas.reshape(4,128,4,128,4).transpose(0,2,1,3,4)
+        self.assertEqual(len({tile.tobytes() for row in tiles for tile in row}),16)
         corners = [[-1,1,-1], [1,1,1], [-1,0,-1], [1,0,1]]
         pos = np.array(corners*6, dtype='f4')
         normal = np.tile([-90,0,90], (24,1))
         uv = window_uv(pos, normal)
         self.assertTrue(((uv>0)&(uv<1)).all())
-        self.assertTrue((np.floor(2*uv) == np.floor(2*uv[0])).all())
-        np.testing.assert_allclose(np.ptp(uv,axis=0), [.49,.49], atol=1e-5)
+        self.assertTrue((np.floor(4*uv) == np.floor(4*uv[0])).all())
+        np.testing.assert_allclose(np.ptp(uv,axis=0), [.245,.245], atol=1e-5)
         # The real box export interleaves front and back on each row.
         points = np.repeat(pos[:12], 2, axis=0)
         normal[1::2] *= -1
         uv = window_uv(points, normal)
-        np.testing.assert_allclose(np.ptp(uv[::2],axis=0), [.49,.49], atol=1e-5)
+        np.testing.assert_allclose(np.ptp(uv[::2],axis=0), [.245,.245], atol=1e-5)
         self.assertLess(uv[0,1], uv[4,1])
 
     def test_window_tint_preserves_other_materials(self):

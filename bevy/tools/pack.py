@@ -144,29 +144,43 @@ def pine_sprays(packed, indices):
 
 
 def window_atlas():
-    """Four recessed bays, sharing one opaque texture and mip chain."""
-    y, x = (np.indices((128, 128), dtype='f4')+.5)/128
-    edge = np.minimum.reduce([x, 1-x, y, 1-y])
-    bays = []
-    for i in range(4):
-        # Sky above, shadowed interior below, varying blind drop.
-        value = .26 + .68*(1-y)**1.5 + .05*np.cos(x*6.28)
-        glass = value[...,None]*[185, 221, 255]
-        if i < 2:
-            slats = 1-.22*(y*15 % 1)
-            blind = slats[...,None]*[238, 221, 190]
-            glass = np.where((y < (.30, .69)[i])[...,None], blind, glass)
-        if i == 2:
-            drape = (abs(x-.5) > .29+.09*y)
-            folds = (.77+.21*np.cos(x*68))[...,None]*[243, 213, 173]
-            glass = np.where(drape[...,None], folds, glass)
-        # Deep reveals and a fine gasket, with a lit lower sill.
-        glass *= (.42 + .58*np.clip((edge-.035)/.115,0,1))[...,None]
-        glass[edge < .031] = [36, 41, 46]
-        glass[(y > .96) & (edge > .012)] = [182, 183, 169]
-        bays.append(glass)
-    pixels = np.vstack([np.hstack(bays[:2]), np.hstack(bays[2:])])
-    return Image.fromarray(np.rint(pixels).astype('u1')).convert('RGBA')
+    """Sixteen rooms with equal texel density and a shared mip chain."""
+    y,x = (np.indices((128,128), dtype='f4')+.5)/128
+    edge = np.minimum.reduce([x,1-x,y,1-y])
+    rows = []
+    for row in range(4):
+        bays = []
+        for col in range(4):
+            # Blue sky and the broken silhouette of the opposite roofline.
+            horizon = .58+.04*row+.09*np.floor(np.sin((x+row)*8+col))
+            sky = (.37+.58*(1-y)**1.4)[...,None]*[186,222,255]
+            sky *= np.where(y>horizon,.57,1.)[...,None]
+            room = np.full_like(sky,[58,61,65])
+            if row == 0:
+                slats = (.78+.22*(y*16%1))[...,None]*[247,228,200]
+                room = np.where((y<(.19+.22*col))[...,None],slats,room)
+            elif row == 1:
+                fold = (.75+.24*np.cos(66*x+col))[...,None]*[245,209,158]
+                opening = abs(x-.41-.055*col)<(.1+.065*col+.06*y)
+                room = np.where(opening[...,None],room,fold)
+            elif row == 2:
+                # A warm interior behind a recessed crossbar.
+                halo = np.exp(-6*(x-.23-.18*col)**2-5*(y-.26)**2)
+                room += halo[...,None]*[191,132,63]
+                room[(y>.74)&(x<.42+.1*col)] *= .34
+            else:
+                room *= .64+.23*col
+            glass = .45*sky+.55*room
+            if row >= 2:
+                glass[abs(x-.35-.1*col)<.016] *= .31
+            if row == 2:
+                glass[abs(y-.32)<.014] *= .38
+            glass *= (.42+.58*np.clip((edge-.035)/.115,0,1))[...,None]
+            glass[edge<.031] = [36,41,46]
+            glass[(y>.96)&(edge>.012)] = [182,183,169]
+            bays.append(glass)
+        rows.append(np.hstack(bays))
+    return Image.fromarray(np.rint(np.vstack(rows)).clip(0,255).astype('u1')).convert('RGBA')
 
 
 def window_uv(positions, normals):
@@ -174,8 +188,11 @@ def window_uv(positions, normals):
     # the same variant even on rotated facades.
     points = positions.reshape(-1, 24, 3)
     center = points.mean(axis=1)
-    bay = np.rint(center @ [31.,17.,73.]).astype(int) % 4
-    offset = np.stack([bay%2,bay//2],axis=-1)
+    # Decouple neighbouring bays even on perfectly regular grids.
+    cell = np.rint(center*8).astype(np.int64)
+    code = cell @ [73856093,19349663,83492791]
+    bay = (code ^ (code >> 9) ^ (code >> 17)) % 16
+    offset = np.stack([bay%4,bay//4],axis=-1)
     # BoxMesh interleaves opposite faces. Group by packed normal,
     # independent of the vertex ordering within each pane.
     n = normals.reshape(points.shape)
@@ -185,7 +202,7 @@ def window_uv(positions, normals):
     same = (n[:,:,None,:] == n[:,None,:,:]).all(axis=3)
     extent = np.where(same[:,:,:,None], abs(coords[:,None,:,:]), 0).max(axis=2)
     coords = .5 + .49 * coords / np.maximum(extent, 1.e-5)
-    return ((offset[:,None,:]+coords)*.5).reshape(-1,2).astype('<f4')
+    return ((offset[:,None,:]+coords)*.25).reshape(-1,2).astype('<f4')
 
 
 def perimeter_shrubs():
