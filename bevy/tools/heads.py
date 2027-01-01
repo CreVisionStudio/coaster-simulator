@@ -221,6 +221,24 @@ def atlas_angles(u):
     return angles(np.interp(u, [.12, .2, 1], [0, .2, 1]))
 
 
+def neck_planes(a, t):
+    # Paired sternocleidomastoids run from the sternum to behind the ears.
+    side = np.abs(a)
+    band = bell(side-(.23+1.52*t), .19+.13*t)*bell(t-.45, .48)
+    hollow = bell(side, .32)*bell(t-.16, .12)
+    return band, hollow
+
+
+def neck_surface(u, t, male):
+    a = np.pi*(2*u-1)
+    band, hollow = neck_planes(a, t)
+    radius = (47 if male else 40)+23*bell(t,.27)+7*bell(t-1,.28)
+    radius += (4.3 if male else 3.2)*band-5*hollow
+    throat = (4.2 if male else 1.8)*bell(a,.31)*bell(t-.47,.11)
+    return (radius*np.sin(a), -218+164*t,
+            radius*1.07*np.cos(a)-31+21*t+throat)
+
+
 def neck_uv(u, t):
     return .015 + .082*u, .96 - .32*t
 
@@ -369,10 +387,13 @@ def complexion(c,seed):
     # directional shadow into the face. Extend into the mip gutters.
     neck = (u < .108) & (v > .60)
     height = sat((.96-v)/.32)
-    front = .5+.5*np.cos(2*np.pi*(u-.015)/.082)
+    azimuth = np.pi*(2*sat((u-.015)/.082)-1)
+    front = .5+.5*np.cos(azimuth)
+    band, hollow = neck_planes(azimuth, height)
     jaw = sat((height-.32)/.36)
     jaw = jaw*jaw*(3-2*jaw)
     shade = 1-.23*jaw*(.75+.25*front)-.16*bell(height,.18)
+    shade += .035*band-.11*hollow-.09*front*bell(height-.62,.16)
     skin[neck] = base*(shade[neck]+.009*grain[neck])[:,None]
     rough[neck] = 178
     density = scalp(c,a,y,grain)
@@ -425,11 +446,8 @@ def anatomy(c,male,joints):
     u,t = grid(80,54)
     mesh.add(face(c,angles(u),219*t-115),(face_uv(u),1-t))
     # Neck flares into the collar; transfer the lower rings to the spine.
-    u,t = grid(28,9)
-    a = 2*np.pi*u
-    radius = (47 if male else 40)+23*bell(t,.27)+7*bell(t-1,.28)
-    mesh.add((radius*np.sin(a),-218+164*t,
-              radius*1.07*np.cos(a)-31+21*t),neck_uv(u,t),t)
+    u,t = grid(48,20)
+    mesh.add(neck_surface(u,t,male),neck_uv(u,t),t)
     for sign in [-1,1]:
         # Concha, outer helix and antihelix share a folded elliptical disk.
         u,t = grid(26,12)

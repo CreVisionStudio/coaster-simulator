@@ -7,6 +7,19 @@ from fibers import WARDROBE, weave
 
 
 class People(unittest.TestCase):
+    def test_neck_seam_and_anatomy(self):
+        from heads import neck_surface
+        u, t = np.meshgrid(np.linspace(0,1,49),np.linspace(0,1,21))
+        for male in (False,True):
+            x,y,z = neck_surface(u,t,male)
+            xyz = np.stack([x,y,z],axis=-1)
+            np.testing.assert_allclose(xyz[:,0],xyz[:,-1],atol=1e-9)
+            np.testing.assert_allclose(x,-x[:,::-1],atol=1e-9)
+            np.testing.assert_allclose(z,z[:,::-1],atol=1e-9)
+            self.assertTrue((np.diff(y,axis=0)>0).all())
+            self.assertGreater(z[10,24], z[10,0])
+            self.assertGreater(x[0].max(), x[10].max())
+
     def test_atlas_separates_ear_neck_and_face(self):
         from heads import face_uv, neck_uv, angles, atlas_angles
         u = np.linspace(0, 1, 81)
