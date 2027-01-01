@@ -1077,6 +1077,8 @@ fn load_geometry(
             shade_canopy(&mut raw);
         } else if part == 0 && matches!(layer, Layer::Park) && surface == 29 << 1 && id != 0 {
             shade_lawn(&mut raw);
+        } else if part == 0 && matches!(layer, Layer::Park) && surface == 44 && id != 0 {
+            skyline_finish(&mut raw);
         } else if matches!(layer, Layer::Park | Layer::Station)
             && part != 0
             && surface == 21 << 1
@@ -2131,4 +2133,129 @@ fn station_gate_bevels_preserve_bounds_and_winding() {
             _ => panic!("missing timber gate"),
         }
     }
+}
+
+// Background buildings are rotated boxes. Keep the architectural details
+// aligned with each block without depending on exported texture IDs.
+fn skyline_finish(raw: &mut RawMesh) {
+    let n = raw.positions.len();
+    if !n.is_multiple_of(24) || raw.indices.len() != n / 24 * 36 {
+        return;
+    }
+    for i in (0..n).step_by(24) {
+        let pts = &raw.positions[i..i + 24];
+        let lo = pts
+            .iter()
+            .map(|&p| Vec3::from(p))
+            .fold(Vec3::MAX, Vec3::min);
+        let hi = pts
+            .iter()
+            .map(|&p| Vec3::from(p))
+            .fold(Vec3::MIN, Vec3::max);
+        let size = hi - lo;
+        let mid = (lo + hi) * 0.5;
+        if size.x.min(size.z) < 6. || mid.xz().length() < 60. || hi.y < 7. {
+            continue;
+        }
+        let seed = (mid.x * 31. + mid.z * 127.).round() as i32;
+        let tint = [
+            Vec3::new(0.98, 0.79, 0.62),
+            Vec3::new(0.55, 0.69, 0.81),
+            Vec3::new(0.72, 0.69, 0.57),
+            Vec3::new(0.93, 0.95, 1.),
+            Vec3::new(0.66, 0.53, 0.49),
+        ][seed.rem_euclid(5) as usize];
+        if size.y > 6. && lo.y.abs() < 0.2 {
+            for j in i..i + 24 {
+                let exposure = 0.58 + 0.42 * (raw.positions[j][1] - lo.y) / size.y;
+                let c = Vec4::from(raw.colors[j]);
+                raw.colors[j] = (c.truncate() * tint * exposure).extend(c.w).into();
+            }
+        } else if (0.49..0.56).contains(&size.y)
+            && raw.colors[i].map(|v| (v * 255.).round() as u8) == [244, 227, 201, 255]
+        {
+            let indices = raw.indices[i / 24 * 36..i / 24 * 36 + 36].to_vec();
+            if indices
+                .iter()
+                .any(|&k| !(i..i + 24).contains(&(k as usize)))
+            {
+                continue;
+            }
+            // Inset service room, dark ventilation band and projecting cap.
+            // Uniform horizontal scaling keeps rotated roof edges parallel.
+            let variant = seed.rem_euclid(4);
+            if variant == 0 {
+                continue;
+            }
+            let height = 1.45 + 0.58 * variant as f32;
+            let offset = (Vec3::from(raw.positions[i]) - mid).xz() * 0.38;
+            let center = Vec3::new(mid.x + offset.x, hi.y, mid.z + offset.y);
+            for (bottom, h, scale, color) in [
+                (0., height, 0.31, tint),
+                (height - 0.53, 0.33, 0.316, Vec3::splat(0.2)),
+                (height, 0.19, 0.35, Vec3::splat(0.84)),
+            ] {
+                let base = raw.positions.len() as u32;
+                for j in i..i + 24 {
+                    let delta = Vec3::from(raw.positions[j]) - mid;
+                    let p = center
+                        + Vec3::new(
+                            delta.x * scale,
+                            bottom + h * (0.5 + delta.y / size.y),
+                            delta.z * scale,
+                        );
+                    raw.positions.push(p.into());
+                    raw.normals.push(raw.normals[j]);
+                    raw.uvs.push(raw.uvs[j]);
+                    raw.colors.push(color.extend(1.).into());
+                    if let Some(t) = &mut raw.tangents {
+                        t.push(t[j]);
+                    }
+                    raw.hi = raw.hi.max(p);
+                    raw.lo = raw.lo.min(p);
+                }
+                raw.indices
+                    .extend(indices.iter().map(|&j| base + (j - i as u32)));
+            }
+        }
+    }
+}
+
+#[test]
+fn roof_additions_follow_the_original_batch() {
+    let bytes = fs::read("data/park.bin").unwrap();
+    let mut src = Reader(&bytes[4..]);
+    let mut mapped = vec![false];
+    let mut rooms = 0;
+    loop {
+        match src.int() {
+            1 => mapped.push(src.material_record().1),
+            2 => {
+                let (part, id, flags) = (src.int(), src.int() as usize, src.int());
+                let mut raw = src.mesh(mapped[id]);
+                if part != 0 || id == 0 || flags != 44 {
+                    continue;
+                }
+                let old = raw.positions.len();
+                let bounds = (raw.lo, raw.hi);
+                skyline_finish(&mut raw);
+                let n = raw.positions.len();
+                rooms += (n - old) / 72;
+                assert_eq!(n, raw.uvs.len());
+                assert_eq!(n, raw.colors.len());
+                assert_eq!(n, raw.normals.len());
+                if let Some(t) = raw.tangents {
+                    assert_eq!(t.len(), n);
+                }
+                for &p in &raw.positions[old..] {
+                    let v = Vec3::from(p);
+                    assert!(v.xz().cmpge(bounds.0.xz()).all() && v.xz().cmple(bounds.1.xz()).all());
+                    assert!(v.y <= raw.hi.y);
+                }
+            }
+            0 => break,
+            _ => unreachable!(),
+        }
+    }
+    assert!(rooms > 10);
 }
