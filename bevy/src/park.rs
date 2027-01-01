@@ -1074,6 +1074,8 @@ fn load_geometry(
         }
         if surface & (1 << 11) != 0 {
             shade_canopy(&mut raw);
+        } else if part == 0 && matches!(layer, Layer::Park) && surface == 29 << 1 && id != 0 {
+            shade_lawn(&mut raw);
         }
         triangles += raw.indices.len() / 3;
         if part == 0 && matches!(layer, Layer::Park | Layer::Primary(..)) {
@@ -1241,6 +1243,82 @@ fn load_geometry(
 
 // Bake variation once in world space. Near and far foliage share the
 // same palette instead of changing colour on a distance transition.
+// The park lawn and small turf islands share a repeating grass scan.
+// Anchor broad variations to world coordinates so they cross tile borders.
+fn turf(x: f32, z: f32) -> [f32; 4] {
+    let patch = (0.19 * x + (0.29 * z).sin()).sin() * (0.13 * z - 0.07 * x).cos();
+    let mottling = (0.42 * x - 0.23 * z).cos() * (0.32 * z + 0.28 * x).sin();
+    let dry = 0.55 * patch + 0.45 * mottling;
+    [0.45 + 0.15 * dry, 0.68 + 0.11 * dry, 0.32 + 0.035 * dry, 1.]
+}
+
+fn shade_lawn(raw: &mut RawMesh) {
+    // Match the two grass tints exported by _ground_mat, not texture IDs.
+    for (&[x, y, z], color) in raw.positions.iter().zip(&mut raw.colors) {
+        if y.abs() < 0.2 && color.map(|v| (v * 255.).round() as u8) == [163, 232, 114, 255] {
+            *color = turf(x, z);
+        }
+    }
+    if raw.hi.x - raw.lo.x < 550. || raw.hi.z - raw.lo.z < 470. {
+        return;
+    }
+    // Subdivide only the upward-facing lawn. Retain sides, bottom,
+    // tangent handedness and the original UV scale.
+    let corners: Vec<_> = (0..raw.positions.len())
+        .filter(|&i| {
+            let [x, y, z] = raw.positions[i];
+            x.abs() == 280.
+                && (z + 20.).abs() == 240.
+                && (y + 0.01).abs() < 0.001
+                && raw.normals[i][1] > 0.99
+        })
+        .collect();
+    if corners.len() != 4 {
+        return;
+    }
+    let keep: Vec<_> = raw
+        .indices
+        .chunks_exact(3)
+        .filter(|tri| !tri.iter().all(|&v| corners.contains(&(v as usize))))
+        .flatten()
+        .copied()
+        .collect();
+    if keep.len() + 6 != raw.indices.len() {
+        return;
+    }
+    raw.indices = keep;
+    let base = raw.positions.len() as u32;
+    let source = corners[0];
+    let [x0, y, z0] = raw.positions[source];
+    let [u, v] = raw.uvs[source];
+    // Concentrate vertices around the walkable park. The sparse perimeter
+    // stays inside the same static batch instead of introducing extra draws.
+    const CELLS: u32 = 42;
+    const STRIDE: u32 = CELLS + 1;
+    let axis = |i: u32| {
+        let t = 2. * i as f32 / CELLS as f32 - 1.;
+        t * (0.38 + 0.62 * t.powi(4))
+    };
+    for row in 0..=CELLS {
+        let z = 240. * axis(row) - 20.;
+        for col in 0..=CELLS {
+            let x = 280. * axis(col);
+            raw.positions.push([x, y, z]);
+            raw.normals.push([0., 1., 0.]);
+            raw.uvs.push([x * (u / x0), z * (v / z0)]);
+            raw.colors.push(turf(x, z));
+            if let Some(t) = &mut raw.tangents {
+                t.push(t[source]);
+            }
+            if row < CELLS && col < CELLS {
+                let i = base + row * STRIDE + col;
+                let next = i + STRIDE;
+                raw.indices.extend([i, next, i + 1, i + 1, next, next + 1]);
+            }
+        }
+    }
+}
+
 fn shade_canopy(raw: &mut RawMesh) {
     for ((pos, normal), color) in raw
         .positions
@@ -1523,6 +1601,7 @@ fn station_view_culls_more_static_triangles() {
     let mut src = Reader(&bytes);
     assert_eq!(src.bytes(4), b"CV03");
     let mut mapped = vec![false];
+    let mut found_lawn = false;
     let mut groups = HashMap::<_, RawMesh>::new();
     loop {
         match src.int() {
@@ -1530,7 +1609,23 @@ fn station_view_culls_more_static_triangles() {
             1 => mapped.push(src.material_record().1),
             2 => {
                 let (part, id, flags) = (src.int(), src.int() as usize, src.int());
-                let raw = src.mesh(mapped[id]);
+                let mut raw = src.mesh(mapped[id]);
+                if part == 0 && flags == 29 << 1 && id != 0 {
+                    let vertices = raw.positions.len();
+                    shade_lawn(&mut raw);
+                    if raw.positions.len() > vertices {
+                        found_lawn = true;
+                        assert_eq!(raw.positions.len(), raw.uvs.len());
+                        assert_eq!(raw.positions.len(), raw.colors.len());
+                        assert_eq!(raw.positions.len(), raw.normals.len());
+                        for i in vertices..raw.positions.len() {
+                            let [x, _, z] = raw.positions[i];
+                            let [u, v] = raw.uvs[i];
+                            assert!((x / 1.8 - u).abs() < 0.001);
+                            assert!((z / 1.8 - v).abs() < 0.001);
+                        }
+                    }
+                }
                 if part != 0 {
                     continue;
                 }
@@ -1545,6 +1640,7 @@ fn station_view_culls_more_static_triangles() {
             _ => panic!("invalid static park"),
         }
     }
+    assert!(found_lawn);
     let (mut before, mut after, mut chunks) = (0, 0, 0);
     let original = groups.len();
     for raw in groups.into_values() {

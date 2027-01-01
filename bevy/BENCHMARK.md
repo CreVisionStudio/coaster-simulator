@@ -893,3 +893,9 @@ FPS 0.329 → 0.328, low 0.252 → 0.227. No reliable timing win.
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 9.15 → 10.31 s, FPS 1.484 → 1.308,
 1% low 1.411 → 1.08. Single short runs, no sustained speed claim.
+
+### 208 — skyline, nonuniform grass grid, unchanged 1707 terrain batches
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 26.89 → 28.82 s, FPS 1.206 → 1.155,
+1% low 0.982 → 1.036. Single short runs, no sustained speed claim.
