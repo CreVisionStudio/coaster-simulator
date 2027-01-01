@@ -168,6 +168,22 @@ def companions(folder, name):
     # Use the existing linear blue channel without another texture fetch.
     metal = sibling('metal') if name.startswith('res://assets/metal/') else None
     metalness = metal.convert('L').resize(size) if metal else white
+    if rough and name.startswith('res://assets/metal/'):
+        # The green channel multiplies the material's scalar roughness.
+        # Expand the narrow contrast of the brass scan, and let grime
+        # scatter reflections where the iron scan loses conductivity.
+        scan = np.asarray(rough.convert('L'), dtype='f4')
+        if path.stem.startswith('brass_'):
+            gloss = Image.fromarray(np.rint(182+49*np.tanh((scan-23)/5)).astype('u1'))
+        elif path.stem.startswith('rail_'):
+            # Polished steel ridges stay bright, pitted valleys get duller.
+            pits = np.clip((172-np.asarray(occlusion,dtype='f4'))/50,0,1)
+            finish = 167 + .64*(scan-65) + 44*pits
+            gloss = Image.fromarray(np.rint(finish.clip(139,255)).astype('u1'))
+        elif path.stem.startswith('iron_'):
+            exposed = np.asarray(metalness,dtype='f4')/255
+            finish = (230+.095*scan)*(1-exposed) + (130+.47*scan)*exposed
+            gloss = Image.fromarray(np.rint(finish).astype('u1'))
     return normal, Image.merge('RGBA', (occlusion, gloss, metalness, white))
 
 

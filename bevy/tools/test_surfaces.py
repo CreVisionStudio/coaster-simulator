@@ -39,6 +39,19 @@ class SurfaceTest(unittest.TestCase):
         self.assertGreater(high, 235)
         self.assertEqual(orm.getchannel('A').getextrema(), (255, 255))
 
+    def test_scanned_metal_finishes(self):
+        from pathlib import Path
+        from surfaces import companions
+        root = Path(__file__).resolve().parents[2]
+        for name in ('brass', 'rail', 'iron'):
+            _, orm = companions(root, f'res://assets/metal/{name}_color.jpg')
+            values = np.asarray(orm)
+            rough, metal = values[:,:,1], values[:,:,2]
+            self.assertGreaterEqual(rough.min(), 130)
+            self.assertGreater(np.ptp(rough), 35)
+            if name == 'iron':
+                self.assertGreater(rough[metal<10].mean(), rough[metal>245].mean())
+
     def test_shared_course_mips(self):
         from pack import material
         from struct import pack
