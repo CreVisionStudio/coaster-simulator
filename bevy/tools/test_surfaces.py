@@ -6,6 +6,20 @@ from surfaces import palm_frond, detail, tangents, curve_normals, mip_chain
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_ground_seams_scatter_highlights(self):
+        from pathlib import Path
+        from surfaces import companions
+        root = Path(__file__).resolve().parents[2]
+        _, orm = companions(root, 'res://assets/ground/cobble_paint.jpg')
+        with Image.open(root/'assets/ground/cobble_ao.jpg') as src:
+            src.thumbnail(orm.size, Image.Resampling.LANCZOS)
+            ao = np.asarray(src.convert('L'))
+        packed = np.asarray(orm)
+        self.assertTrue(np.all(packed[:, :, 0] <= ao))
+        self.assertTrue(np.any(packed[:, :, 0] < ao))
+        self.assertTrue(np.all(packed[:, :, 1] >= 255 - ao*.4 - 1))
+        self.assertTrue(np.all(packed[:, :, 2:] == 255))
+
     def test_iron_retains_oxidised_and_exposed_areas(self):
         from pathlib import Path
         from surfaces import companions

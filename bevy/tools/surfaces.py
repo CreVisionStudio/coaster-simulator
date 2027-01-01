@@ -129,6 +129,12 @@ def companions(folder, name):
     occlusion = ao.convert('L').resize(size) if ao else white
     # Preserve the scalar finish and attenuate only local highlights.
     gloss = rough.convert('L').point(lambda v: 155+v*.39) if rough else white
+    if name.startswith('res://assets/ground/') and ao is not None:
+        # Porous seams trap light and scatter reflections. Keep the exposed
+        # stone finish and a floor under the darkest scanned cracks.
+        cavity = occlusion
+        occlusion = cavity.point(lambda v: v*(.58+.42*v/255))
+        gloss = Image.composite(gloss, white, cavity)
     # The iron scan separates oxidised recesses from exposed metal.
     # Use the existing linear blue channel without another texture fetch.
     metal = sibling('metal') if name.startswith('res://assets/metal/') else None

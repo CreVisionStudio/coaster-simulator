@@ -771,3 +771,13 @@ Both builds used 269,478,428 bytes for data/people (du -sb).
 Inspected both 1280×720 portrait pages and a seated car at 960×540.
 All 28 guests and both staff were visible. Hair silhouettes and facial
 expressions still read as stylised in close-ups.
+
+### 193 — porous ground surfaces
+
+Linux llvmpipe, compatibility high, local release without thin LTO,
+CHECK_SCENERY=entrance 960×540, 5 warmup + 12 samples, one run each.
+3685bd3 vs repacked ground maps (8 matching records, unchanged lengths):
+reveal 36.17 → 36.09 s, FPS 0.443 → 0.434, 1% low 0.341 → 0.275,
+max frame 2935 → 3638 ms. No demonstrated speedup. Short-run low
+represents a single frame. Inspected entrance, trees and skyline;
+subtle seam shading, distant lawn patches and thin crowns remain.
