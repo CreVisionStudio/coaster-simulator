@@ -165,6 +165,22 @@ class SurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(top,colors)
         np.testing.assert_array_equal(bottom[:,3],colors[:,3])
 
+    def test_crown_forks_keep_attachment_and_skip_shrubs(self):
+        from pack import crown_tips
+        p = np.array([[-.5,3.5,0],[.5,4.5,0],[.5,3.5,0],[-.5,4.5,0]],'<f4')
+        uv = np.array([[0,1],[1,0],[1,1],[0,0]],'<f4')
+        streams = [p.view('u1'),np.tile([0,0,127],(4,1)).astype('i1').view('u1'),
+                   uv.view('u1'),np.full((4,4),200,'u1')]
+        idx = np.array([2,1,0,1,3,0],'<u4')
+        packed,tri = crown_tips(streams,idx)
+        self.assertEqual(tri.tolist(),idx.tolist()+(idx+4).tolist())
+        points = packed[0].view('<f4')
+        np.testing.assert_allclose(points[[4,6]].mean(0),[0,4.17,0],atol=1e-6)
+        np.testing.assert_array_equal(points[:4],p)
+        np.testing.assert_array_equal(packed[2][4:],streams[2])
+        p[:,1] -= 3
+        self.assertEqual(crown_tips(streams,idx)[1].size,6)
+
     def test_palm_drape_pins_rib_and_base(self):
         from pack import drape_palms
         uv = np.array([(x,y) for x in (0,.5) for y in (0,.5,1)],'<f4')

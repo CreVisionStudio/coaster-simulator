@@ -57,6 +57,46 @@ def foliage_normals(packed, indices, pos, colors):
     return [pos.view('u1'),np.rint(normals*127).astype('i1').view('u1'),packed[2],colors]
 
 
+def crown_tips(packed, indices):
+    """Fork selected broadleaf sprays at their midribs, above shrub height."""
+    if indices.size % 6:
+        return packed, indices
+    pos = packed[0].view('<f4')
+    uv = packed[2].view('<f4')
+    a,b,c,d,e,f = indices.reshape(-1,6).T
+    # Each atlas patch runs from V=1 at the base to V=0 at its tip.
+    valid = ((b == d) & (c == f) & (uv[a,1] > .95) & (uv[c,1] > .95)
+             & (uv[b,1] < .05) & (uv[e,1] < .05))
+    cards = np.stack([c,b,a,e],axis=1)[valid]
+    root = .5*(pos[cards[:,0]]+pos[cards[:,2]])
+    end = .5*(pos[cards[:,1]]+pos[cards[:,3]])
+    axis = end-root
+    phase = root @ [3.61,1.79,5.13]
+    use = ((root[:,1] > 2.) & (np.linalg.norm(axis,axis=1) > .42)
+           & (np.cos(phase) > .16))
+    if not use.any():
+        return packed, indices
+    cards = cards[use]
+    phase = phase[use]
+    joint = root[use]+axis[use]*.67
+    angle = np.sign(np.sin(phase))*(.49+.42*np.cos(phase))
+    delta = (pos[cards]-root[use,None,:])*(.46+.16*np.sin(phase*3))[:,None,None]
+    x,y,z = delta.transpose(2,0,1)
+    cs,sn = np.cos(angle)[:,None],np.sin(angle)[:,None]
+    spray = np.stack([x*cs-z*sn,y,z*cs+x*sn],axis=2)
+    spray[:,[1,3],1] += (.14*np.sin(phase*2)-.06)[:,None]
+    tips = (joint[:,None,:]+spray).reshape(-1,3).astype('<f4')
+    colors = packed[3][cards].copy()
+    gain = np.array([.74,1.19,.74,1.19])[None,:,None]*[1.1,1.,.91]
+    colors[:,:,:3] = np.rint(colors[:,:,:3]*gain).clip(0,255).astype('u1')
+    ids = np.arange(len(tips),dtype='<u4').reshape(-1,4)[:,[2,1,0,1,3,0]]
+    normals = packed[1][cards.ravel()]
+    extra = [tips.view('u1'), normals, packed[2][cards.ravel()],colors.reshape(-1,4)]
+    extra = foliage_normals(extra, ids, tips, extra[3])
+    return ([np.vstack([stream,new]) for stream,new in zip(packed,extra)],
+            np.concatenate([indices.ravel(),ids.ravel()+np.uint32(len(pos))]))
+
+
 def pine_sprays(packed, indices):
     """Fill gaps between pine boughs with short, arched secondary sprays."""
     pos = packed[0].view('<f4')
@@ -426,6 +466,8 @@ def bake(folder, suffix, catalog=None):
                     tex = glass
                     packed[2] = window_uv(packed[0].view('<f4'), packed[1].view('i1'))
                     packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
+            if tex == broadleaf:
+                packed, triangles = crown_tips(packed, triangles)
             if tex in palms.values():
                 packed = drape_palms(packed, triangles)
             if tex in pines:
