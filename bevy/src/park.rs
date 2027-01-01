@@ -1077,6 +1077,12 @@ fn load_geometry(
             shade_canopy(&mut raw);
         } else if part == 0 && matches!(layer, Layer::Park) && surface == 29 << 1 && id != 0 {
             shade_lawn(&mut raw);
+        } else if matches!(layer, Layer::Park | Layer::Station)
+            && part != 0
+            && surface == 21 << 1
+            && id != 0
+        {
+            round_rails(&mut raw);
         }
         triangles += raw.indices.len() / 3;
         if part == 0 && matches!(layer, Layer::Park | Layer::Primary(..)) {
@@ -1994,4 +2000,135 @@ fn isolated_card_keeps_boundary_and_shared_branches() {
     cup_canopy(&mut card);
     assert_eq!(card.positions.len(), 5);
     assert_eq!(card.tangents.unwrap().len(), 5);
+}
+
+// Timber rails are six separate UV islands. Project matching edge samples
+// onto a rounded box so the bevels meet without welding across end grain.
+fn round_rails(raw: &mut RawMesh) {
+    if raw.positions.len() % 24 != 0 || raw.indices.len() != raw.positions.len() / 24 * 36 {
+        return;
+    }
+    let old = std::mem::take(&mut raw.indices);
+    for (block, tris) in old.chunks_exact(36).enumerate() {
+        let start = block * 24;
+        let points = &raw.positions[start..start + 24];
+        let lo = points
+            .iter()
+            .map(|&p| Vec3::from(p))
+            .fold(Vec3::MAX, Vec3::min);
+        let hi = points
+            .iter()
+            .map(|&p| Vec3::from(p))
+            .fold(Vec3::MIN, Vec3::max);
+        let size = hi - lo;
+        let axes = size
+            .to_array()
+            .into_iter()
+            .filter(|&s| (0.035..=0.12).contains(&s))
+            .count();
+        let valid = axes == 2
+            && size.max_element() > 0.25
+            && tris.chunks_exact(6).enumerate().all(|(face, idx)| {
+                let base = start + 4 * face;
+                let [a, b, c, d] = std::array::from_fn(|j| Vec3::from(raw.positions[base + j]));
+                let u = b - a;
+                let v = c - a;
+                let area = u.cross(v).length();
+                let sides = size.to_array();
+                let expected = sides.iter().product::<f32>() / size[face / 2];
+                (area - expected).abs() < 0.00001
+                    && (a + d - b - c).length() < 0.00005
+                    && u[face / 2] == 0.
+                    && v[face / 2] == 0.
+                    && [a, b, c, d]
+                        .iter()
+                        .all(|p| (0..3).all(|k| p[k] == lo[k] || p[k] == hi[k]))
+                    && (u.dot(v)).abs() < 1e-7
+                    && idx
+                        .iter()
+                        .all(|&i| (base..base + 4).contains(&(i as usize)))
+            });
+        if !valid {
+            raw.indices.extend_from_slice(tris);
+            continue;
+        }
+        let radius = (size.min_element() * 0.14).min(0.009);
+        for face in 0..6 {
+            let base = start + face * 4;
+            let offset = raw.positions.len() as u32;
+            let [a, b, c] = std::array::from_fn(|j| Vec3::from(raw.positions[base + j]));
+            let u = b - a;
+            let v = c - a;
+            let steps = |length: f32| {
+                let t = radius / length;
+                [0., t * 0.55, t, 1. - t, 1. - t * 0.55, 1.]
+            };
+            let [uv, bu, cv] = std::array::from_fn(|j| Vec2::from(raw.uvs[base + j]));
+            for y in steps(v.length()) {
+                for x in steps(u.length()) {
+                    let p = a + x * u + y * v;
+                    let core = p.clamp(lo + radius, hi - radius);
+                    let normal = (p - core).normalize();
+                    raw.positions.push((core + radius * normal).into());
+                    raw.normals.push(normal.into());
+                    raw.uvs.push((uv + x * (bu - uv) + y * (cv - uv)).into());
+                    raw.colors.push(raw.colors[base]);
+                    if let Some(ts) = &mut raw.tangents {
+                        let dir = Vec4::from(ts[base]).truncate();
+                        ts.push(
+                            (dir - normal * dir.dot(normal))
+                                .normalize_or_zero()
+                                .extend(ts[base][3])
+                                .into(),
+                        );
+                    }
+                }
+            }
+            let reverse = u.cross(v).dot(Vec3::from(raw.normals[base])) < 0.;
+            for y in 0..5 {
+                for x in 0..5 {
+                    let i = offset + y * 6 + x;
+                    let mut cell = [i, i + 1, i + 7, i, i + 7, i + 6];
+                    if reverse {
+                        cell.reverse();
+                    }
+                    raw.indices.extend(cell);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn station_gate_bevels_preserve_bounds_and_winding() {
+    let bytes = fs::read("data/park.bin").unwrap();
+    let mut src = Reader(&bytes[4..]);
+    let mut mapped = vec![false];
+    loop {
+        match src.int() {
+            1 => mapped.push(src.material_record().1),
+            2 => {
+                let (part, id, surface) = (src.int(), src.int() as usize, src.int());
+                let mut raw = src.mesh(mapped[id]);
+                if part == 0 || surface != 42 || raw.positions.len() != 96 {
+                    continue;
+                }
+                round_rails(&mut raw);
+                assert_eq!(raw.indices.len(), 4 * 6 * 25 * 6);
+                for tri in raw.indices.chunks_exact(3) {
+                    let [a, b, c] =
+                        std::array::from_fn(|j| Vec3::from(raw.positions[tri[j] as usize]));
+                    assert!(a.cmpge(raw.lo - 1e-5).all() && a.cmple(raw.hi + 1e-5).all());
+                    assert!(
+                        (b - a)
+                            .cross(c - a)
+                            .dot(raw.normals[tri[0] as usize].into())
+                            > 0.
+                    );
+                }
+                break;
+            }
+            _ => panic!("missing timber gate"),
+        }
+    }
 }
