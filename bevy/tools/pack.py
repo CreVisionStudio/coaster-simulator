@@ -9,6 +9,33 @@ from PIL import Image
 from surfaces import surface_color, palm_frond, curve_normals, companions, detail, mip_chain, tangents
 
 
+def twist_pines(packed, indices):
+    """Roll drooping sprays around their stems without extra triangles."""
+    pos = packed[0].view('<f4').copy()
+    uv = packed[2].view('<f4')
+    u, v = uv.T
+    # Anchor each root. Keep the displaced edge within the natural
+    # spread of the bough and vary the curl with its world position.
+    phase = pos[:,0]*1.3 + pos[:,2]*.8
+    tip = np.clip(1-v, 0, 1)
+    roll = .17*np.sin(phase+v*3.7) + .08*np.cos(phase*.6)
+    pos[:,1] += (2*u-1)*tip*roll - .14*tip*(2*u-1)**2
+    colors = packed[3].copy()
+    gain = .76 + .34*tip + .06*np.sin(phase*2)
+    colors[:,:3] = np.rint(colors[:,:3]*gain[:,None]).clip(0,255).astype('u1')
+    # Preserve the authored facing on two-sided cards.
+    ref = packed[1].view('i1').astype('f4')
+    a,b,c = indices.reshape(-1,3).T
+    face = np.cross(pos[b]-pos[a], pos[c]-pos[a])
+    normals = np.zeros_like(pos)
+    for i in (a,b,c):
+        sign = np.where((ref[i]*face).sum(axis=1)<0, -1., 1.)
+        np.add.at(normals,i,face*sign[:,None])
+    length = np.linalg.norm(normals,axis=1,keepdims=True)
+    normals = np.divide(normals,length,out=ref/127,where=length>1.e-7)
+    return [pos.view('u1'),np.rint(normals*127).astype('i1').view('u1'),packed[2],colors]
+
+
 def pine_sprays(packed, indices):
     """Fill gaps between pine boughs with short, arched secondary sprays."""
     pos = packed[0].view('<f4')
@@ -243,6 +270,7 @@ def bake(folder, suffix, catalog=None):
                     packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
             if tex in pines:
                 packed, triangles = pine_sprays(packed, triangles)
+                packed = twist_pines(packed, triangles)
             dest.write(pack('<6I',2,part,tex,surface,len(packed[0]),triangles.size))
             for stream in packed:
                 dest.write(stream.tobytes())

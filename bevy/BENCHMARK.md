@@ -911,3 +911,9 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 27.19 → 28.54 s, FPS 1.047 → 1.051,
 1% low 0.956 → 0.819. Single short runs, no sustained speed claim.
+
+### 211 — front seat, curved pine sprays
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 21.40 → 24.67 s, FPS 0.43 → 0.332,
+1% low 0.323 → 0.262. Single short runs, no sustained speed claim.

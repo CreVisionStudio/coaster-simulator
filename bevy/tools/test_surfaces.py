@@ -114,6 +114,18 @@ class SurfaceTest(unittest.TestCase):
                                        [10*i,2+10*i,10*i], atol=.00001)
         np.testing.assert_array_equal(tris[:12],indices)
 
+    def test_pine_curl_keeps_roots_and_updates_normals(self):
+        from pack import twist_pines
+        pos = np.array([[0,2,-.1],[0,2,.1],[2,1,-.1],[2,1,.1]], '<f4')
+        uv = np.array([[0,1],[1,1],[0,0],[1,0]], '<f4')
+        result = twist_pines([pos.view('u1'), np.tile([0,127,0],(4,1)).astype('i1'),
+                              uv.view('u1'),np.full((4,4),255,'u1')],np.array([0,1,2,2,1,3]))
+        points = result[0].view('<f4')
+        np.testing.assert_array_equal(points[:2],pos[:2])
+        self.assertNotEqual(points[2,1],points[3,1])
+        np.testing.assert_allclose(np.linalg.norm(result[1].view('i1'),axis=1),127,atol=1)
+        np.testing.assert_array_equal(result[2],uv.view('u1'))
+
     def test_pine_cutout_keeps_stem_color_and_existing_gaps(self):
         from surfaces import shape_pine
         card = Image.new('RGBA', (256, 256), (33, 84, 12, 255))
