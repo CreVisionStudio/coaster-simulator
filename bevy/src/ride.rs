@@ -360,6 +360,43 @@ pub fn controls(
     }
 }
 
+// The nine-metre target can fall behind the train on tight inversions.
+// Ease back to the banked tangent before the look direction reverses.
+fn front_view(track: &Track, eye: f32) -> Transform {
+    let p = track.pose(eye);
+    let next = track.pose(eye + 9.);
+    let origin = p.translation + p.up() * 1.28;
+    let target = next.translation + next.up() * 0.55;
+    let tangent = *p.forward();
+    let aim = (target - origin).normalize_or_zero();
+    let blend = (aim.dot(tangent) * 2.).clamp(0., 1.);
+    let direction = tangent.lerp(aim, blend * blend * (3. - 2. * blend));
+    Transform::from_translation(origin).looking_to(direction, p.up())
+}
+
+#[test]
+fn front_camera_stays_forward_through_inversions_and_wrap() {
+    for level in 1..=5 {
+        let track = Track::load(level);
+        let mut reversals = 0;
+        for i in 0..track.frames.len() {
+            let eye = i as f32 * track.length / track.frames.len() as f32;
+            let p = track.pose(eye);
+            let next = track.pose(eye + 9.);
+            let view = front_view(&track, eye);
+            let old = (next.translation + next.up() * 0.55 - view.translation).normalize_or_zero();
+            let dot = old.dot(*p.forward());
+            reversals += usize::from(dot < 0.);
+            assert!(view.forward().dot(*p.forward()) > 0.35);
+            if dot >= 0.5 {
+                assert!(view.forward().dot(old) > 0.99999);
+            }
+        }
+        println!("track {level}: {reversals} backward samples before correction");
+        assert_eq!(front_view(&track, 0.), front_view(&track, track.length));
+    }
+}
+
 pub fn camera(
     day: Res<crate::day::Day>,
     t: Res<Track>,
@@ -382,10 +419,7 @@ pub fn camera(
         **cam = Transform::from_xyz(7.4, 4.85, 5.6).looking_at(Vec3::new(11.6, 4., -1.5), Vec3::Y);
     } else if ride.front {
         let eye = ride.distance + if day.office.extra { 6.45 } else { 4.05 };
-        let p = t.pose(eye);
-        let next = t.pose(eye + 9.);
-        **cam = Transform::from_translation(p.translation + p.up() * 1.28)
-            .looking_at(next.translation + next.up() * 0.55, p.up());
+        **cam = front_view(&t, eye);
     }
 }
 fn pivot(p: Vec3, q: Quat) -> Transform {
