@@ -89,7 +89,13 @@ impl Sky {
         let rim = 0.65 + 0.35 * (1. - cover) + relief;
         let cloud_color =
             (self.horizon.lerp(Vec3::ONE, 0.53) * rim + glow * 0.42) * (1. - 0.42 * self.grey);
-        (gradient + glow).lerp(cloud_color, opacity)
+        distant_ridges(
+            d,
+            self.sun,
+            self.grey,
+            self.horizon,
+            (gradient + glow).lerp(cloud_color, opacity),
+        )
     }
 
     fn image(self) -> Image {
@@ -200,4 +206,49 @@ fn haze_matches_the_horizon_even_towards_the_sun() {
     assert_eq!(sky.color(Vec3::X), sky.horizon);
     let above = (Vec3::X + Vec3::Y * 0.0001).normalize();
     assert!(sky.color(above).distance(sky.horizon) < 0.002);
+}
+
+// Sample a closed ring in world space. Profiles stay stationary as clouds
+// move, and both sides of a cubemap seam use the same horizontal vector.
+fn distant_ridges(d: Vec3, sun: Vec3, grey: f32, haze: Vec3, sky: Vec3) -> Vec3 {
+    let h = d.y;
+    if !(0.0..0.26).contains(&h) {
+        return sky;
+    }
+    let axis = d.xz().normalize_or_zero();
+    let tangent = Vec2::new(-axis.y, axis.x);
+    let mut result = sky;
+    for (scale, offset, level, opacity, shade) in [
+        (4.1, 11., 0.145, 0.33, Vec3::new(0.31, 0.39, 0.52)),
+        (6.2, 33., 0.085, 0.49, Vec3::new(0.16, 0.29, 0.32)),
+    ] {
+        let p = axis * scale + offset;
+        let (broad, slope) = noise(p);
+        let middle = noise(p * 3.73).0;
+        let rough = noise(p * 11.81).0;
+        let ridge = level + 0.122 * (broad - 0.5) + 0.041 * (middle - 0.5) + 0.017 * (rough - 0.5);
+        let coverage = ((ridge - h) * 128. + 0.5).clamp(0., 1.);
+        let facing = (-slope.dot(tangent) * sun.xz().dot(tangent)).clamp(-1., 1.);
+        let light = 1. + 0.26 * facing * (1. - grey) + 0.09 * (middle - 0.5);
+        let distance = (h / 0.055).min(1.);
+        let tint = shade * light * haze;
+        result = result.lerp(tint, coverage * opacity * distance * (1. - grey * 0.68));
+    }
+    result
+}
+
+#[test]
+fn distant_ridges_keep_seams_and_fade_in_overcast_light() {
+    let haze = Vec3::splat(0.7);
+    let sample = |d, w| distant_ridges(d, Vec3::Z, w, haze, haze);
+    for t in [-0.2, -0.1, -0.05, 0.] {
+        assert_eq!(
+            sample(direction(0, -1., t), 0.),
+            sample(direction(4, 1., t), 0.)
+        );
+    }
+    let d = Vec3::new(1., 0.05, 0.).normalize();
+    assert!(sample(d, 0.).distance(haze) > sample(d, 0.78).distance(haze));
+    assert_eq!(sample(Vec3::Y, 0.), haze);
+    assert_eq!(sample(Vec3::X, 0.), haze);
 }
