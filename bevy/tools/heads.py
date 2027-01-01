@@ -493,7 +493,8 @@ def scalp(c,a,y,grain):
     clump = np.sin(31*flow+c.age)+.7*np.cos(49*flow+c.part)
     tips = 11.5+1.9*clump
     strand = sat(.42+.48*wisps+.21*np.cos(93*flow+clump)+.12*grain)**2
-    density = sat((depth+10+2.7*wisps)/18)
+    density = sat((depth+12+2.7*wisps)/16)
+    density = density*density*(3-2*density)
     density += (1-density)*.40*strand*sat((depth+tips)/8)
     density *= sat((1.65-abs(a))/.37)
     if c.style=='bald':
@@ -507,14 +508,24 @@ def forelocks(mesh, c, shell):
     rng = np.random.default_rng(c.age*101 + int(c.skull))
     u,t = grid(2,7)
     width = shell.shape[1]-1
-    for center in (-1.24, -1.13, -.99, .96, 1.10, 1.19):
+    # Keep the temple locks stable. Stagger fine overlapping strands
+    # along the hairline, leaving a wider opening around the part.
+    temples = (-1.24, -1.13, -.99, .96, 1.10, 1.19)
+    fringe = [a for a in np.linspace(-.91,.91,39) if abs(a-c.part)>.055]
+    for center in (*temples, *fringe):
         angle = center+rng.uniform(-.036,.036)
         length = rng.uniform(1,5) * (1.45 if c.style in ('waves','long','sweep') else 1.)
         sweep = (.17*np.tanh(4*(angle-c.part))-.16*c.part)*(1-t)**1.6
         spread = rng.uniform(.012,.031)*(.06+.94*np.sin(t*2.4))
+        if abs(center)<.95:
+            # Offset the tips with the direction of the comb. Vary width
+            # independently of length to avoid a regular sawtooth silhouette.
+            sweep *= .62
+            spread *= rng.uniform(.36,.79)
+            length *= .42 if c.style=='fringe' else rng.uniform(.8,1.6)
         theta = angle+sweep+(2*u-1)*spread
         col = (.5+theta/(2*np.pi))*width
-        row = t*rng.uniform(5,9)
+        row = t*rng.uniform(.25,.45)*(shell.shape[0]-1)
         i,j = row.astype(int),col.astype(int)
         f,h = (row-i)[...,None],(col-j)[...,None]
         a = shell[i,j]*(1-h)+shell[i,j+1]*h
@@ -530,7 +541,7 @@ def forelocks(mesh, c, shell):
 def haircut(c,male,joints):
     mesh = Surface(male,joints)
     style = c.style
-    u,t = grid(104,20)
+    u,t = grid(192,32)
     a = (u-.5)*2*np.pi
     front = sat((np.cos(a)-.32)*1.65)
     volume = {'buzz':2,'recede':5,'crop':10,'curl':19,'crest':21,'sweep':13,
@@ -616,6 +627,7 @@ def strands(c,seed):
     # Break up the broad radial highlight with smaller interleaved locks.
     value *= .76+.24*bell(t-.35-.08*np.sin(13*wave+seed),.22)
     value *= 1+.11*np.sin(72*wave+2*t)+.07*np.cos(116*wave-4*t)
+    value *= 1-.19*bell(t-.87,.125)
     value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
     dy,dx = np.gradient(value)
     dx[:,0] = dx[:,-1] = (value[:,1]-value[:,-2])*.5
