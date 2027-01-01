@@ -194,6 +194,10 @@ def face(c,a,y):
     lid,upper,lower = lids(c,e)
     dz += 4.7*g(e,12.5)*g(l,6.8)
     dz += lid*(1.1*g(l-upper,2.1)+.79*g(l-lower,2.4))
+    # Fold over the upper tarsal plate, tapering out at both canthi.
+    crease = upper + 2.7 + .65*lid
+    dz -= .68*lid*g(l-crease,1.45)
+    dz += .48*g(e+11.8,2.7)*g(l+.5,1.9)
     dz -= (.6+.023*c.age)*g(l-lower+4,3.1)*g(e+4,12)
     dz += 2.6*g(x,17+c.chin)*g(y+94,10)
     dz -= 1.7*g(s-43,15)*g(y+51,16)
@@ -272,7 +276,7 @@ def dermis(c,x,y,grain,rng):
 
 def relief(c):
     # Tangent-space detail corresponding to the same UV chart as the skin.
-    u,v = np.meshgrid((np.arange(256)+.5)/256,(np.arange(256)+.5)/256)
+    u,v = np.meshgrid((np.arange(512)+.5)/512,(np.arange(512)+.5)/512)
     y = 104-v*219
     a = atlas_angles(u)
     x,_,_ = cranium(c,a,y)
@@ -370,9 +374,16 @@ def complexion(c,seed):
     eye *= (1-.42*g(l-upper,3))[...,None]
     eye = mix(eye,np.array([245,243,239]),g(iris_x+np.sign(x)*1.95,1.13)*g(iris_y-2,1.04))
     eye *= (1-.14*g(abs(e)-11,3))[...,None]
+    # The tear duct interrupts the bright sclera at the nasal corner.
+    duct = g(e+12.4,2.6)*g(l+.4,1.65)
+    eye = mix(eye,base*[.83,.55,.62],duct)
     skin = mix(skin,eye,opening)
     skin += (g(l-lower+.81,.52)*lid)[...,None]*[16,10,11]
-    skin = mix(skin,base*.17,g(l-upper,1.04)*sat(lid*5))
+    # The lash line thickens outwards and softens into the inner corner.
+    outer = sat((e+12)/24)
+    lashes = g(l-upper-.16,.64+.66*outer)*sat(lid*5)
+    skin = mix(skin,base*.17,lashes*(.53+.47*outer))
+    skin *= (1-.13*lid*g(l-upper-2.7-.65*lid,1.1))[...,None]
     skin = mix(skin,base*.52,g(l-lower,.65)*sat(lid*4))
     skin = mix(base+grain[...,None]*2.5,skin,sat(3*np.cos(a)))
     skin *= (.84+.16*sat((y+109)/20))[...,None]
@@ -443,7 +454,8 @@ class Surface:
 
 def anatomy(c,male,joints):
     mesh = Surface(male,joints)
-    u,t = grid(80,54)
+    # Resolve eyelid rims and lip contours at roughly 1.5 mm intervals.
+    u,t = grid(176,144)
     mesh.add(face(c,angles(u),219*t-115),(face_uv(u),1-t))
     # Neck flares into the collar; transfer the lower rings to the spine.
     u,t = grid(48,20)

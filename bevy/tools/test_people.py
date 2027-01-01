@@ -98,6 +98,17 @@ class People(unittest.TestCase):
             self.assertTrue(np.any((alpha>0)&(alpha<255)))
             self.assertLess(alpha[-1].mean(),30)
 
+    def test_face_detail_alignment(self):
+        from heads import complexion, relief
+        c = next(iter(CAST.values()))
+        color, orm = complexion(c, 0)
+        normal = relief(c)
+        self.assertEqual(color.size, orm.size)
+        self.assertEqual(color.size, normal.size)
+        field = np.asarray(normal.convert("RGB"), dtype=float)/127.5 - 1
+        np.testing.assert_allclose(np.linalg.norm(field,axis=-1), 1, atol=.014)
+        self.assertTrue((field[...,2] > 0).all())
+
     def test_expression_charts(self):
         self.assertEqual(set(CAST),set(POSES))
         self.assertEqual(len(set(POSES.values())),30)
