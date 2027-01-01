@@ -759,3 +759,15 @@ vertex colours, preserving topology and wheel contact positions.
 Rejected the extra rail texture after lower FPS in both pairs. Final
 FPS is inside the baseline range. No speedup established. Checked canopy,
 boarding car and front ride screenshots. Hardware performance untested.
+
+### Portrait contour and eyelid pass
+
+Linux llvmpipe, high compatibility, local release without thin LTO,
+CHECK_PORTRAITS=0 at 960×540, 12 warmup + 24 samples. Before e66c6ee
+vs regenerated cast: reveal 15.72 → 11.17 s, FPS 1.138 → 1.348, 1% low
+0.939 → 1.263. One run each, so no sustained speedup established.
+The benchmark shows 15 portraits, not game launch or full park FPS.
+Both builds used 269,478,428 bytes for data/people (du -sb).
+Inspected both 1280×720 portrait pages and a seated car at 960×540.
+All 28 guests and both staff were visible. Hair silhouettes and facial
+expressions still read as stylised in close-ups.

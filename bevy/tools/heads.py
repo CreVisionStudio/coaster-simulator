@@ -114,16 +114,40 @@ def mix(a,b,t):
     return a+(b-a)*sat(t)[...,None]
 
 
+def profile(y, heights, values):
+    """Monotone cubic sections with a common tangent at each landmark."""
+    x = np.asarray(heights, dtype=float)
+    v = np.asarray(values, dtype=float)
+    span = np.diff(x)
+    slope = np.diff(v)/span
+    left, right = slope[:-1], slope[1:]
+    # Flat areas and changes of direction have a horizontal tangent.
+    mid = np.divide(2*left*right, left+right,
+                    where=left*right > 0, out=np.zeros_like(left))
+    tangent = np.r_[slope[0], mid, slope[-1]]
+    # Evaluate once per section, then sample this fine table for the
+    # vertices, skin atlas and normal map in the same coordinate system.
+    t = np.arange(32)[None, :]/32
+    start = v[:-1, None]
+    end = v[1:, None]
+    curve = start + (end-start)*t*t*(3-2*t)
+    curve += span[:, None]*t*(1-t)*(
+        (1-t)*tangent[:-1, None] - t*tangent[1:, None])
+    samples = x[:-1, None] + span[:, None]*t
+    return np.interp(y, np.r_[samples.ravel(), x[-1]], np.r_[curve.ravel(), v[-1]])
+
+
 def cranium(c, a, y):
     # The first rows tuck beneath the mandible. Back of the skull slopes
     # upwards from the jaw into the occipital region.
     heights = [-115,-112,-108,-101,-90,-76,-59,-40,-20,0,20,42,61,77,90,99,103,104]
-    w = np.interp(y,heights,[1,20,32,42,c.jaw,c.jaw+6,c.skull-8,c.skull-4,
+    w = profile(y,heights,[1,15,24,34+c.chin*.4,c.jaw-6,c.jaw+3,
+                      .48*c.jaw+.52*c.skull-3,c.skull-6,
                       c.skull-1,c.skull,c.skull,c.skull-1,c.skull-7,
                       c.skull-17,c.skull-31,c.skull-48,13,1])
-    f = np.interp(y,heights,[0,51,70+c.chin,79+c.chin,80+c.chin,80,83,85,
+    f = profile(y,heights,[0,51,70+c.chin,79+c.chin,80+c.chin,80,83,85,
                              86,85,90,88,82,69,51,30,14,1])
-    b = np.interp(y,heights,[0,18,29,42,57,70,83,94,102,106,108,105,96,81,59,35,17,1])
+    b = profile(y,heights,[0,18,29,42,57,70,83,94,102,106,108,105,96,81,59,35,17,1])
     cosine = np.cos(a)
     x = w*np.sin(a)
     z = np.where(cosine>0,f*cosine*(1+.18*np.sin(a)**2),b*cosine)
@@ -165,7 +189,14 @@ def face(c,a,y):
     dz -= .36*tension*g(s-c.mouth,4)*g(m,5)
     dz -= .5*gap*g(x,15)*g(m,2)
     dz += 4*g(r,8)*g(e,22)-6*g(l,10)*g(e,19)
-    dz += 4*g(e,12)*g(l,5)
+    # Round the eyeball beneath the lids. Keep the tear trough and the
+    # softer pad below it aligned with each individual's expression.
+    lid,upper,lower = lids(c,e)
+    dz += 4.7*g(e,12.5)*g(l,6.8)
+    dz += lid*(1.1*g(l-upper,2.1)+.79*g(l-lower,2.4))
+    dz -= (.6+.023*c.age)*g(l-lower+4,3.1)*g(e+4,12)
+    dz += 2.6*g(x,17+c.chin)*g(y+94,10)
+    dz -= 1.7*g(s-43,15)*g(y+51,16)
     dz += (c.nose*.61)*g(x,c.bridge*.74)*g(y+18,24)
     dz += (c.nose*.61)*g(x,c.bridge*.95)*g(y+31,10.5)
     dz += 8*g(s-c.bridge,5.7)*g(y+36,5.8)
@@ -311,16 +342,16 @@ def complexion(c,seed):
     iris = (rgb(c.iris)+[6,4,1])*(1+.15*fibres+.06*grain)[...,None]
     iris += (g(pupil-3.2,.65)*(.8+.2*fibres))[...,None]*[24,14,4]
     iris *= (1-.58*g(pupil-5.4,.8))[...,None]
-    white = (1-.31*(e/15)**2)[...,None]*[163,150,140]
+    white = (1-.38*(e/15)**2)[...,None]*[184,175,164]
     white += (g(e+12,2.4)*g(l,3.2))[...,None]*[16,-23,-19]
     eye = mix(white,iris,sat(6.7-pupil))
     eye = mix(eye,np.array([13,10,9]),sat((3.55-pupil)*1.8))
     eye *= (1-.42*g(l-upper,3))[...,None]
-    eye = mix(eye,np.array([245,243,239]),g(iris_x+np.sign(x)*1.95,.88)*g(iris_y-2,.85))
+    eye = mix(eye,np.array([245,243,239]),g(iris_x+np.sign(x)*1.95,1.13)*g(iris_y-2,1.04))
     eye *= (1-.14*g(abs(e)-11,3))[...,None]
     skin = mix(skin,eye,opening)
     skin += (g(l-lower+.81,.52)*lid)[...,None]*[16,10,11]
-    skin = mix(skin,base*.17,g(l-upper,.87)*sat(lid*5))
+    skin = mix(skin,base*.17,g(l-upper,1.04)*sat(lid*5))
     skin = mix(skin,base*.52,g(l-lower,.65)*sat(lid*4))
     skin = mix(base+grain[...,None]*2.5,skin,sat(3*np.cos(a)))
     skin *= (.84+.16*sat((y+109)/20))[...,None]

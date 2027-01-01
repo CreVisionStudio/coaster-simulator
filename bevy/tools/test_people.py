@@ -96,6 +96,18 @@ class People(unittest.TestCase):
             self.assertTrue(((lower<.78+dy)&(.78+dy<upper)).all())
             self.assertLessEqual(gap,4)
 
+    def test_profile_preserves_landmarks_and_never_overshoots(self):
+        from heads import profile
+        levels = [-20, -4, 1, 4, 15, 16]
+        values = [10, 15, 15, 12, 3, 8]
+        np.testing.assert_allclose(profile(levels, levels, values), values)
+        for i, (a, b) in enumerate(zip(values, values[1:])):
+            y = np.linspace(levels[i], levels[i+1], 200)
+            samples = profile(y, levels, values)
+            self.assertGreaterEqual(samples.min(), min(a,b))
+            self.assertLessEqual(samples.max(), max(a,b))
+            self.assertTrue(np.all(np.diff(samples)*np.sign(b-a) >= 0))
+
     def test_distinct_surfaces(self):
         shapes = set()
         for name,c in CAST.items():
