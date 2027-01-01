@@ -60,6 +60,7 @@ fn cloud(mut p: Vec2) -> (f32, Vec2) {
 struct Sky {
     horizon: Vec3,
     sun: Vec3,
+    sunlight: Vec3,
     grey: f32,
     time: f32,
 }
@@ -69,11 +70,13 @@ impl Sky {
         let zenith = Vec3::new(0.055, 0.23, 0.52).lerp(Vec3::new(0.34, 0.41, 0.50), self.grey);
         let depth = 1. - (-3.6 * h).exp();
         let gradient = self.horizon.lerp(zenith, depth);
-        if h < 0.008 {
+        if h <= 0. {
             return gradient;
         }
         let proximity = (d.dot(self.sun) - 1.).min(0.);
-        let warm = Vec3::new(1., 0.68, 0.37);
+        // Match direct illumination and fade the halo into the fog horizon.
+        let horizon = (h / 0.12).min(1.);
+        let warm = self.sunlight * (horizon * horizon * (3. - 2. * horizon));
         let glow = warm
             * (1. - self.grey)
             * (0.38 * (proximity * 5.).exp() + 0.58 * (proximity * 145.).exp());
@@ -129,7 +132,7 @@ pub struct SkyState {
 pub fn update(
     day: Res<crate::day::Day>,
     fog: Single<&DistanceFog>,
-    sun: Single<&Transform, With<DirectionalLight>>,
+    sun: Single<(&Transform, &DirectionalLight)>,
     mut sky: Single<&mut Skybox>,
     mut state: Local<SkyState>,
     mut images: ResMut<Assets<Image>>,
@@ -152,7 +155,8 @@ pub fn update(
         time,
         grey: [0., 0.55, 0.78][weather],
         horizon: fog.color.to_linear().to_vec3(),
-        sun: *sun.back(),
+        sun: *sun.0.back(),
+        sunlight: sun.1.color.to_linear().to_vec3(),
     };
     state.last = Some((time, weather));
     state.pending = Some(AsyncComputeTaskPool::get().spawn(async move { params.image() }));
@@ -182,4 +186,18 @@ fn cloud_slope_matches_density_gradient_across_cells() {
             assert!((slope.dot(axis) - measured).abs() < 0.005);
         }
     }
+}
+
+#[test]
+fn haze_matches_the_horizon_even_towards_the_sun() {
+    let sky = Sky {
+        horizon: Vec3::splat(0.5),
+        sun: Vec3::X,
+        sunlight: Vec3::new(1., 0.6, 0.3),
+        time: 0.,
+        grey: 0.,
+    };
+    assert_eq!(sky.color(Vec3::X), sky.horizon);
+    let above = (Vec3::X + Vec3::Y * 0.0001).normalize();
+    assert!(sky.color(above).distance(sky.horizon) < 0.002);
 }
