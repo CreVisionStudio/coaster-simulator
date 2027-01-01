@@ -789,3 +789,19 @@ local release without thin LTO, 5 warmup + 12 samples. 6d2235a vs
 coarse cloud gradient shading: reveal 42.96 → 37.16 s, FPS 0.325 →
 0.462, 1% low 0.236 → 0.368. One short run per build, no causal
 speedup claim. Reviewed the shop view with sky, rail and guests.
+
+### 195 — stream preset course records
+
+Before be403c3 vs streamed CV03/CV04. Linux local release without thin
+LTO. Ran the secondary_presets_resolve test in separate processes
+(1 warmup + 5 measured per binary, wait4 peak RSS). This exercises all
+5 preset tables, secondary loading and reuse of primary tasks.
+Median peak 206.02 → 164.43 MiB (-20.2%), median wall 243.55 → 234.37 ms.
+This is test process memory, not total park memory or a switch latency.
+
+Linux llvmpipe, CHECK_SCENERY=entrance 960×540, compatibility high,
+5 warmup + 12 samples. First pair reveal 32.16 → 26.07 s, FPS
+0.254 → 0.550, 1% low 0.038 → 0.476 (26.29 s outlier before).
+Repeat reveal 26.52 → 27.40 s, FPS 0.538 → 0.441, 1% low 0.493 →
+0.359. No consistent speed improvement. Both entrance images inspected;
+normalized RMSE 0.00208, no obvious change to geometry or materials.

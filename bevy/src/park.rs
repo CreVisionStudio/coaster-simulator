@@ -465,16 +465,24 @@ struct ParkStream<R> {
 }
 
 impl<R: std::io::Read> ParkStream<R> {
-    fn new(mut input: R, length: u64) -> Self {
+    fn new(input: R, length: u64) -> Self {
+        let (stream, magic) = Self::open(input, length);
+        assert_eq!(&magic, b"CV03", "Run ./prepare.sh to update park materials");
+        stream
+    }
+
+    fn open(mut input: R, length: u64) -> (Self, [u8; 4]) {
         let mut magic = [0; 4];
         input.read_exact(&mut magic).expect("missing park header");
-        assert_eq!(&magic, b"CV03", "Run ./prepare.sh to update park materials");
-        Self {
-            input,
-            remaining: length.checked_sub(4).unwrap(),
-            buffer: Vec::new(),
-            used: 0,
-        }
+        (
+            Self {
+                input,
+                remaining: length.checked_sub(4).unwrap(),
+                buffer: Vec::new(),
+                used: 0,
+            },
+            magic,
+        )
     }
 
     fn int(&mut self) -> u32 {
@@ -508,7 +516,7 @@ impl<R: std::io::Read> ParkStream<R> {
         self.append(bytes);
     }
 
-    fn material_record(&mut self) -> &[u8] {
+    fn material_record(&mut self) -> (&[u8], bool) {
         self.used = 0;
         self.texture();
         let flags = Reader(self.append(4)).int();
@@ -516,7 +524,7 @@ impl<R: std::io::Read> ParkStream<R> {
         for _ in 0..flags.count_ones() {
             self.texture();
         }
-        &self.buffer[..self.used]
+        (&self.buffer[..self.used], flags & 1 != 0)
     }
 
     fn mesh_record(&mut self, mapped: bool) -> &[u8] {
@@ -548,6 +556,7 @@ enum Geometry<'a> {
     Course(std::vec::IntoIter<Surface>),
 }
 
+#[cfg(test)]
 impl<'a> Reader<'a> {
     fn material_record(&mut self) -> (&'a [u8], bool) {
         let begin = self.0;
@@ -568,43 +577,38 @@ struct CourseFile {
 
 impl CourseFile {
     fn read(level: usize, shared: &[StandardMaterial]) -> std::io::Result<Self> {
-        let bytes = fs::read(format!("data/park{level}.bin"))?;
-        let mut src = Reader(&bytes);
-        let version = src.bytes(4);
-        let linked = version == b"CV04";
+        let file = fs::File::open(format!("data/park{level}.bin"))?;
+        let length = file.metadata()?.len();
+        let (mut src, version) =
+            ParkStream::open(std::io::BufReader::with_capacity(128 * 1024, file), length);
+        let linked = &version == b"CV04";
         assert!(
-            version == b"CV03" || (linked && level != 1),
+            &version == b"CV03" || (linked && level != 1),
             "Run ./prepare.sh"
         );
         let mut table = Vec::new();
         let mut mapped = vec![false];
-        loop {
-            if linked && src.0.starts_with(&3u32.to_le_bytes()) {
-                src.int();
-                let mat = &shared[src.int() as usize];
-                mapped.push(mat.normal_map_texture.is_some());
-                table.push(CourseMaterial::Shared(mat.clone()));
-                continue;
-            }
-            if !src.0.starts_with(&1u32.to_le_bytes()) {
-                break;
-            }
-            src.int();
-            let (record, normal) = src.material_record();
-            mapped.push(normal);
-            table.push(CourseMaterial::Packed(record.into()));
-        }
-        // Decode and cluster while the current course is still in use.
-        // Only the main thread creates Bevy assets and entities.
         let mut geometry = Vec::new();
+        // Keep one scratch record while decoding instead of retaining the
+        // course file alongside its packed maps and expanded vertex arrays.
         loop {
             match src.int() {
                 0 => break,
+                3 if linked && geometry.is_empty() => {
+                    let mat = &shared[src.int() as usize];
+                    mapped.push(mat.normal_map_texture.is_some());
+                    table.push(CourseMaterial::Shared(mat.clone()));
+                }
+                1 if geometry.is_empty() => {
+                    let (record, normal) = src.material_record();
+                    mapped.push(normal);
+                    table.push(CourseMaterial::Packed(record.into()));
+                }
                 2 => {
                     let part = src.int() as usize;
                     let id = src.int() as usize;
                     let flags = src.int();
-                    let mesh = src.mesh(mapped[id]);
+                    let mesh = Reader(src.mesh_record(mapped[id])).mesh(mapped[id]);
                     geometry.push(Surface {
                         part,
                         id,
@@ -615,7 +619,7 @@ impl CourseFile {
                 tag => panic!("unknown course record {tag}"),
             }
         }
-        assert!(src.0.is_empty());
+        assert_eq!(src.remaining, 0);
         Ok(Self { table, geometry })
     }
 }
@@ -985,11 +989,15 @@ fn load_geometry(
             },
             Geometry::Baked(src, maps) => match src.int() {
                 0 => {
-                    assert!(std::io::BufRead::fill_buf(&mut src.input).unwrap().is_empty());
+                    assert!(
+                        std::io::BufRead::fill_buf(&mut src.input)
+                            .unwrap()
+                            .is_empty()
+                    );
                     break;
                 }
                 1 => {
-                    let record = src.material_record();
+                    let (record, _) = src.material_record();
                     textures.push(maps.get(record, images));
                     continue;
                 }
@@ -1768,7 +1776,7 @@ fn streamed_park_records_match_the_original_bytes() {
             0 => break,
             1 => {
                 let (record, normal) = src.material_record();
-                assert!(stream.material_record() == record);
+                assert!(stream.material_record() == (record, normal));
                 mapped.push(normal);
             }
             2 => {
