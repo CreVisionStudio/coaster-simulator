@@ -179,6 +179,68 @@ def material(dest, image, card, normal, orm, catalog=None, owner=False, *, albed
         dest.write(record)
 
 
+def carriage_finish(parts):
+    """Bake short-range occlusion between fixed parts on one moving car."""
+    points = np.vstack([p for p, _, _, _, _ in parts])
+    cell = .024
+    origin = points.min(axis=0) - .24
+    size = np.ceil((points.max(axis=0)-origin+.24)/cell).astype(int)
+    occupied = np.zeros(size, dtype=bool)
+    for p, _, _, idx, _ in parts:
+        # Sample triangle interiors too: flat panels have very few vertices.
+        a,b,c = p[idx.reshape(-1,3)].transpose(1,0,2)
+        span = np.maximum.reduce([np.linalg.norm(v, axis=1) for v in (a-b,b-c,c-a)])
+        steps = np.ceil(span/cell).clip(1,128).astype(int)
+        for n in np.unique(steps):
+            select = steps == n
+            i,j = np.tril_indices(n+1)
+            v = a[select,None] + (b-a)[select,None]*(j/n)[:,None] + (c-a)[select,None]*((i-j)/n)[:,None]
+            occupied[tuple(((v.reshape(-1,3)-origin)/cell).astype(int).T)] = True
+    normals = np.vstack([n for _, n, _, _, _ in parts]).astype('f4')/127
+    total = np.zeros(len(points))
+    shade = np.zeros(len(points))
+    probes = (points-origin)/cell + normals*.8
+    for direction in np.ndindex(3,3,3):
+        d = np.array(direction)-1.
+        if not d.any():
+            continue
+        d /= np.linalg.norm(d)
+        weight = np.maximum((normals*d).sum(axis=1), 0)
+        cover = np.zeros(len(points))
+        for distance in (1.2, 2.3, 3.6, 5., 7.):
+            hit = occupied[tuple((probes+d*distance).astype(int).T)]
+            cover = np.maximum(cover, hit*(1.-distance/10.))
+        shade += weight*cover
+        total += weight
+    gain = 1.-.7*shade/np.maximum(total,1.e-5)
+    offset = 0
+    for p, _, rgba, _, key in parts:
+        result = rgba.copy()
+        # Indicator lenses use emissive artwork. Do not bake shadows on them.
+        if not key >> 16:
+            light = gain[offset:offset+len(p),None]
+            result[:,:3] = np.rint(rgba[:,:3]*light).astype('u1')
+        offset += len(p)
+        yield result
+
+
+def shade_carriages(groups):
+    for car in range(1,7):
+        refs = [(batch,i,key) for (part,_,key,_),batch in groups.items()
+                if part == car for i in range(len(batch))]
+        if not refs:
+            continue
+        parts = []
+        for batch,i,key in refs:
+            p,n,_,color,idx = batch[i]
+            parts.append((np.frombuffer(p,'<f4').reshape(-1,3),
+                          np.frombuffer(n,'i1').reshape(-1,3),
+                          np.frombuffer(color,'u1').reshape(-1,4),idx,key))
+        for (batch,i,_), result in zip(refs,carriage_finish(parts)):
+            p,n,uv,_,idx = batch[i]
+            batch[i] = p,n,uv,result.tobytes(),idx
+
+
 def bake(folder, suffix, catalog=None):
     groups = defaultdict(list)
     with (folder/f'scene{suffix}.raw').open('rb') as src, (folder/f'park{suffix}.bin').open('wb') as dest:
@@ -224,6 +286,8 @@ def bake(folder, suffix, catalog=None):
             tile = (0,0) if part else tuple(np.floor(pos.mean(0)[[0,2]]/16))
             groups[part,tex,surface,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
                 uv, (color.clip(0,1)*255).round().astype('u1').tobytes(),idx[:,::-1]))
+        if suffix in ("", 6):
+            shade_carriages(groups)
         # Append generated atlases after the source textures to retain IDs.
         palms = {}
         for _,tex,surface,_ in groups:

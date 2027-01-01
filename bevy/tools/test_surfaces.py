@@ -114,6 +114,21 @@ class SurfaceTest(unittest.TestCase):
                                        [10*i,2+10*i,10*i], atol=.00001)
         np.testing.assert_array_equal(tris[:12],indices)
 
+    def test_carriage_contacts_preserve_exposed_surfaces_and_lenses(self):
+        from pack import carriage_finish
+        p = np.array([[0,0,0], [.16,0,0], [0,0,.16]], dtype='f4')
+        normal = np.tile([0,127,0],(3,1))
+        colors = np.tile([184,119,78,255],(3,1)).astype('u1')
+        idx = np.arange(3)
+        parts = [(p,normal,colors,idx,0),
+                 (p+[0,.055,0],normal,colors,idx,0),
+                 (p,normal,colors,idx,1<<16)]
+        bottom,top,lens = carriage_finish(parts)
+        self.assertTrue((bottom[:,:3]<top[:,:3]).any())
+        np.testing.assert_array_equal(lens,colors)
+        np.testing.assert_array_equal(top,colors)
+        np.testing.assert_array_equal(bottom[:,3],colors[:,3])
+
     def test_pine_curl_keeps_roots_and_updates_normals(self):
         from pack import twist_pines
         pos = np.array([[0,2,-.1],[0,2,.1],[2,1,-.1],[2,1,.1]], '<f4')

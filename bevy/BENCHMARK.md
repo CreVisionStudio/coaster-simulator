@@ -917,3 +917,10 @@ Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
 5 warmup + 12 samples. Reveal 21.40 → 24.67 s, FPS 0.43 → 0.332,
 1% low 0.323 → 0.262. Single short runs, no sustained speed claim.
+
+### 212 — boarding, fixed carriage contact shading
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 56.63 → 33.82 s, FPS 0.278 → 0.254,
+1% low 0.221 → 0.207. Single short runs, no sustained speed claim.
+Baseline reveal still had 18 pipelines pending. Do not compare launch latency.
