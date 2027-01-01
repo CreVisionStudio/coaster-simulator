@@ -551,12 +551,16 @@ def haircut(c,male,joints):
 def strands(c,seed):
     rng = np.random.default_rng(seed)
     u,t = grid(511,255)
-    wave = u*2*np.pi+.046*np.sin(4*t+9*u)+.62*c.part*t
+    # Both sides of the UV cut must sample the same lock of hair.
+    angle = (u % 1)*2*np.pi
+    wave = angle+.046*np.sin(4*t+2*angle)+.62*c.part*t
+    wave += .016*np.sin(5*angle-3*t+seed)*t
     phase = np.mod(wave*512/(2*np.pi),512).astype(int)
     value = 1+.10*np.sin(wave*23)+.065*np.cos(wave*51)+rng.normal(0,.145,512)[phase]
     value *= .80+.21*bell(t-.35,.22)
     value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
     dy,dx = np.gradient(value)
+    dx[:,0] = dx[:,-1] = (value[:,1]-value[:,-2])*.5
     normal = unit(np.stack((-dx*1.25,-dy*.75,np.ones_like(dx)),axis=-1))
     # Fine tapered ends across the perimeter; retain a fully covered core.
     filament = rng.uniform(-1,1,512)[phase]

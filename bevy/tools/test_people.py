@@ -76,7 +76,10 @@ class People(unittest.TestCase):
             self.assertAlmostEqual(line[0],line[-1],places=5)
             self.assertTrue((scalp(c,a,line-16,0)==0).all())
             self.assertTrue((scalp(c,a,line+10,0)[abs(a)>1.65]==0).all())
-            color,_ = strands(c,i)
+            color,normal = strands(c,i)
+            for texture in (color, normal):
+                pixels = np.asarray(texture)
+                np.testing.assert_array_equal(pixels[:,0], pixels[:,-1])
             alpha = np.asarray(color)[:,:,3]
             self.assertTrue((alpha[:200]==255).all())
             self.assertTrue(np.any((alpha>0)&(alpha<255)))

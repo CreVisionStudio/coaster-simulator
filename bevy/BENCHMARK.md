@@ -838,3 +838,9 @@ local release without thin LTO, 960×540 CHECK_QUEUE + CHECK_BOARDING
 FPS 0.352 → 0.331, low 0.342 → 0.301. Single sample, no speedup.
 Boarding view inspected, inner face partially obscured by car and fence.
 Checked inner vs outer colors and mesh seams across five preset tracks.
+
+### 200 — portrait sheet 1, both pages inspected
+
+Linux llvmpipe high compatibility, 960×540 local release without thin LTO,
+5 warmup + 12 samples. Reveal 10.24 → 13.88 s, FPS 1.258 → 1.346,
+1% low 1.045 → 1.059. Single short runs, no sustained speed claim.
