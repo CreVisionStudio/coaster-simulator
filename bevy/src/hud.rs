@@ -295,6 +295,7 @@ fn shortcut(label: &str, action: Option<Action>) -> (&str, Option<&str>) {
     let key = match action {
         Some(Action::Test) => "T",
         Some(Action::Enter) => "Enter",
+        Some(Action::Sound(crate::sound::Op::Mute)) => "M",
         _ => return (label, None),
     };
     if let Some(title) = label.strip_suffix(key)
@@ -316,11 +317,28 @@ fn shortcut_labels_preserve_translations_and_other_actions() {
     }
 }
 
+fn paired_control(action: &Action) -> bool {
+    matches!(action, Action::Fare(_) | Action::TempleFare(_) | Action::Sound(crate::sound::Op::Volume(_)))
+}
+
+#[test]
+fn sound_menu_groups_volume_and_preserves_mute_shortcut() {
+    for english in [false, true] {
+        let mut settings = crate::sound::Settings::default();
+        settings.english = english;
+        let mut rows = Vec::new();
+        settings.rows(&mut rows);
+        assert!(rows[0].1.is_none());
+        assert_eq!(rows.iter().filter(|(_, a)| a.as_ref().is_some_and(paired_control)).count(), 2);
+        assert!(rows.iter().any(|(label, a)| shortcut(label, *a).1 == Some("M")));
+    }
+}
+
 pub fn button_color(action: &Action, state: bevy::ui::DeprecatedInteraction) -> Color {
     use bevy::ui::DeprecatedInteraction::*;
     let base = match action {
         Action::Test | Action::Enter => [0.02, 0.39, 0.33],
-        Action::Fare(_) | Action::TempleFare(_) => [0.77, 0.87, 0.85],
+        a if paired_control(a) => [0.77, 0.87, 0.85],
         Action::Skip => [0.19, 0.31, 0.36],
         _ => [0.10, 0.21, 0.26],
     };
@@ -422,6 +440,7 @@ fn menu_spacing(height: f32, lines: usize, compact: bool) -> (i32, i32, i32) {
 // Scale the whole button hierarchy about the top-right corner, including hit tests.
 pub fn fit_menu(
     window: Single<&Window>,
+    guide: Single<&Visibility, With<crate::guide::Card>>,
     mut panels: Query<(&ComputedNode, &mut UiTransform), With<Panel>>,
 ) {
     for (node, mut transform) in &mut panels {
@@ -429,8 +448,14 @@ pub fn fit_menu(
         if size.min_element() <= 0. {
             continue;
         }
+        // Reserve the tutorial's left margin, width and a 10px gutter.
+        let available = if **guide == Visibility::Visible {
+            window.width() - 48. - (window.width() * 0.44).min(408.)
+        } else {
+            window.width() - 36.
+        };
         let scale = ((window.height() - 80.) / size.y)
-            .min((window.width() - 36.) / size.x)
+            .min(available / size.x)
             .clamp(0.01, 1.);
         let offset = (1. - scale) * 50.;
         transform.set_if_neq(UiTransform {
@@ -949,7 +974,7 @@ pub fn menu(
     }
     let half = rows
         .iter()
-        .filter(|(_, a)| matches!(a, Some(Action::Fare(_) | Action::TempleFare(_))))
+        .filter(|(_, a)| a.as_ref().is_some_and(paired_control))
         .count();
     let compact = d.editor.is_some() || d.office.page >= 10 || d.phase == Phase::Management;
     let (pad, gap, row) = menu_spacing(window.height(), rows.len() - half / 2, compact);
@@ -1003,10 +1028,10 @@ pub fn menu(
         .with_children(|parent| {
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let (label, key) = shortcut(&label, action);
-                let fare = matches!(action, Some(Action::Fare(_) | Action::TempleFare(_)));
+                let paired = action.as_ref().is_some_and(paired_control);
                 let mut item = parent.spawn((
                     Node {
-                        width: if fare {
+                        width: if paired {
                             px(177)
                         } else {
                             percent(100)
@@ -1036,10 +1061,10 @@ pub fn menu(
                         Text::new(label),
                         TextFont {
                             font: font.0.clone().into(),
-                            font_size: FontSize::Px(if i == 0 { 24. } else if fare || key.is_some() { 18. } else { 16. }),
+                            font_size: FontSize::Px(if i == 0 { 24. } else if paired || key.is_some() { 18. } else { 16. }),
                             ..default()
                         },
-                        TextColor(if action.is_some() && !fare {
+                        TextColor(if action.is_some() && !paired {
                             Color::WHITE
                         } else {
                             Color::srgb(0.07, 0.17, 0.21)

@@ -79,6 +79,7 @@ impl Settings {
     }
     pub fn rows(&self, rows: &mut Vec<(String, Option<Action>)>) {
         let en = self.english;
+        rows.push((tr(en, "音量・言語設定").into(), None));
         rows.push((
             if self.english { "日本語" } else { "English" }.into(),
             Some(Action::Sound(Op::Language)),

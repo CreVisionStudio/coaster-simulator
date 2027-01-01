@@ -813,3 +813,11 @@ Linux llvmpipe, local release without thin LTO, compatibility high,
 reveal 23.79 → 29.91 s, FPS 0.439 → 0.331, low 0.395 → 0.270.
 One short run per version, slower on this host. Screen check:
 reticle centre moved from (480,360) to (480,270). Status fits one row.
+
+### 197 — sound settings and tutorial spacing
+
+Linux llvmpipe high compatibility, local release without thin LTO.
+800×450 opening menu, 5 warmup + 12 frames, accc544 vs new layout:
+reveal 23.15 → 30.25 s, FPS 0.471 → 0.495, low 0.375 → 0.465.
+One run each, no speedup established. Checked settings in Japanese
+at 800×450 and English at 720×450 with the tutorial visible.
