@@ -54,33 +54,62 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
         Visibility::Hidden,
     ));
     commands.insert_resource(Face(font.clone()));
-    for (text, top) in [("", 12.), ("+", 344.)] {
-        let mut node = commands.spawn(Node {
+    commands
+        .spawn(Node {
             position_type: PositionType::Absolute,
-            top: px(top),
+            top: px(12),
             width: percent(100.),
             justify_content: JustifyContent::Center,
             ..default()
-        });
-        node.with_children(|parent| {
-            let mut label = parent.spawn((
-                Text::new(text),
+        })
+        .with_children(|parent| {
+            parent.spawn((
+                Status,
+                Text::new(""),
                 TextFont {
-                    font: font.clone().into(),
+                    font: font.into(),
                     font_size: FontSize::Px(18.),
                     ..default()
                 },
                 Node {
-                    padding: UiRect::axes(px(14), px(5)),
+                    padding: UiRect::axes(px(16), px(7)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.9)),
+                BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.94)),
             ));
-            if text.is_empty() {
-                label.insert(Status);
+        });
+    // Align with the camera ray even when the window changes aspect or DPI.
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: percent(50.),
+                top: percent(50.),
+                margin: UiRect::all(px(-12)),
+                width: px(24),
+                height: px(24),
+                border_radius: BorderRadius::all(px(12)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.035, 0.095, 0.13, 0.62)),
+        ))
+        .with_children(|parent| {
+            // Leave a four-pixel gap so the exact point remains visible.
+            for (x, y, w, h) in [(4, 11, 6, 2), (14, 11, 6, 2), (11, 4, 2, 6), (11, 14, 2, 6)] {
+                parent.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(x),
+                        top: px(y),
+                        width: px(w),
+                        height: px(h),
+                        ..default()
+                    },
+                    BackgroundColor(Color::WHITE),
+                ));
             }
         });
-    }
 }
 pub fn status(
     save: Res<crate::office::SaveStatus>,

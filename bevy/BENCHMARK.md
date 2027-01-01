@@ -805,3 +805,11 @@ Linux llvmpipe, CHECK_SCENERY=entrance 960×540, compatibility high,
 Repeat reveal 26.52 → 27.40 s, FPS 0.538 → 0.441, 1% low 0.493 →
 0.359. No consistent speed improvement. Both entrance images inspected;
 normalized RMSE 0.00208, no obvious change to geometry or materials.
+
+### 196 — viewport-centred reticle
+
+Linux llvmpipe, local release without thin LTO, compatibility high,
+960×540 opening menu, 5 warmup + 12 samples. 97b2331 vs new HUD:
+reveal 23.79 → 29.91 s, FPS 0.439 → 0.331, low 0.395 → 0.270.
+One short run per version, slower on this host. Screen check:
+reticle centre moved from (480,360) to (480,270). Status fits one row.
