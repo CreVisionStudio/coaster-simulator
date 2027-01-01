@@ -155,6 +155,14 @@ def cranium(c, a, y):
     return x,level,z
 
 
+def smile_arc(x, width, lift, bias):
+    # Relaxed lips have a flat central span. A smile draws up the
+    # corners and spreads into the cheek without extending the smile across the face.
+    t = sat(abs(x)/width)
+    eased = t*t*(3-2*t)
+    return (lift+bias*np.sign(x))*eased*(.38+.62*t)
+
+
 def landmarks(c,x,y):
     s = abs(x)
     eye = s-c.spacing
@@ -162,8 +170,7 @@ def landmarks(c,x,y):
     lift,bias,gap,_,arch,_,_ = EXPRESSION[c]
     # Couple raised mouth corners to malar and lower lid motion.
     line -= .13*lift*bell(eye,15)
-    curve = np.minimum(s/c.mouth,1.15)
-    mouth = y+63-(lift+bias*np.sign(x))*curve**2+.55*bell(x,4)
+    mouth = y+63-smile_arc(x,c.mouth,lift,bias)+.55*bell(x,4)
     bow = 4+1.8*bell(s-5,3)-1.1*bell(s,2)
     brow = y-(15+c.tilt)-(.85+c.cheek*.56)*bell(eye-6,12)+.005*eye**2
     brow -= arch*np.sign(x)*bell(eye,19)+.22*lift
@@ -206,7 +213,13 @@ def face(c,a,y):
     dz += 8*g(s-c.bridge,5.7)*g(y+36,5.8)
     dz -= 3*g(s-8,3)*g(y+39,2)
     dz += 4*g(x,24)*g(m,16)-1.3*g(x,2)*g(y+49,6)
-    dz += (2.5*g(m-b*.6,3.4)+3.1*g(m+3.8,3.4)-1.7*g(m,1.3))*g(x,c.mouth*.87)
+    # Separate both lip volumes as the jaw opens. Compress the outer
+    # cheeks towards the lifted corners on the stronger side of a smile.
+    half = .5*gap*sat(1-(s/c.mouth)**2)
+    dz += (2.5*g(m-b*.6-half,3.4)+3.1*g(m+3.8+half,3.4)
+           -1.7*g(m,1.3+half))*g(x,c.mouth*.87)
+    dz += .28*tension*g(s-c.mouth-8,10)*g(m-9,11)
+    dz -= .16*tension*g(s-c.mouth-3,3)*g(m-2,5)
     dz -= 2.1*g(m+12,4)*g(x,16)
     return x,level,z+sat(np.cos(a)*3)*dz
 
@@ -345,14 +358,16 @@ def complexion(c,seed):
     skin *= (1-.105*vermilion*sat(m/3))[...,None]
     skin *= (1-.11*g(m-2-half,2)*lip)[...,None]
     skin += (g(m+2.8+half,1.3)*lip)[...,None]*[12,9,9]
-    seam = sat((half+1-abs(m))*1.1)*sat(lip*7)
+    seam = sat((half+.70-abs(m))*1.25)*sat(lip*5)
     skin = mix(skin,base*[.30,.17,.19],seam)
     if gap>1.5:
         teeth = sat((half-.4-abs(m-.25))*1.75)*sat((lip-.3)*2)
         skin = mix(skin,np.array([183,164,146]),teeth)
     corner = g(s-c.mouth,2.5)*g(m,2.1)
     fold = g(s-19-.31*(-y-42),2.3)*g(y+52,12)
-    skin *= (1-.3*corner-.013*lift*fold)[...,None]
+    pull = sat((lift+bias*np.sign(x))/8)
+    skin *= (1-(.13+.14*pull)*corner-.11*pull*fold)[...,None]
+    skin += (pull*g(s-c.mouth-8,10)*g(m-9,11))[...,None]*[8,2,1]
     skin = mix(skin,base*.19,g(s-8,3.6)*g(y+38.7,1.85))
     # Socket shadows, wet lash line and almond-shaped palpebral opening.
     lid,upper,lower = lids(c,e)

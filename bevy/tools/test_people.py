@@ -109,6 +109,14 @@ class People(unittest.TestCase):
         np.testing.assert_allclose(np.linalg.norm(field,axis=-1), 1, atol=.014)
         self.assertTrue((field[...,2] > 0).all())
 
+    def test_smile_arc_preserves_each_corner(self):
+        from heads import smile_arc
+        for name, c in CAST.items():
+            lift, bias = POSES[name][:2]
+            x = np.array([-2., -1., 0., 1., 2.])*c.mouth
+            np.testing.assert_allclose(smile_arc(x, c.mouth, lift, bias),
+                                       [lift-bias, lift-bias, 0, lift+bias, lift+bias])
+
     def test_expression_charts(self):
         self.assertEqual(set(CAST),set(POSES))
         self.assertEqual(len(set(POSES.values())),30)
