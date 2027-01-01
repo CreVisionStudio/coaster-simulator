@@ -142,6 +142,21 @@ def city_glass(positions, colors):
     return result
 
 
+def align_solid_faces(positions, normals, indices):
+    """Repair opaque triangles only when every vertex confirms the back face."""
+    triangles = indices.reshape(-1, 3)
+    a,b,c = triangles.T
+    cross = np.cross(positions[b]-positions[a], positions[c]-positions[a])
+    length = np.linalg.norm(cross, axis=1)
+    # Normals are signed bytes. Leave grazing or mixed evidence alone.
+    reverse = length > 1e-10
+    for corner in (a,b,c):
+        reverse &= np.einsum('ij,ij->i', cross, normals[corner]) < -64*length
+    result = triangles.copy()
+    result[reverse] = triangles[reverse, ::-1]
+    return result.reshape(indices.shape)
+
+
 def indexed_faces(meshes, remap):
     """Only collapse repeated index triples, never coincident UV islands."""
     base = 0
@@ -335,6 +350,8 @@ def bake(folder, suffix, catalog=None):
             if tex in pines:
                 packed, triangles = pine_sprays(packed, triangles)
                 packed = twist_pines(packed, triangles)
+            if not surface & (1 | 1 << 11):
+                triangles = align_solid_faces(packed[0].view('<f4'), packed[1].view('i1'), triangles)
             dest.write(pack('<6I',2,part,tex,surface,len(packed[0]),triangles.size))
             for stream in packed:
                 dest.write(stream.tobytes())

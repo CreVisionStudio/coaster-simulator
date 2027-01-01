@@ -6,6 +6,15 @@ from surfaces import palm_frond, detail, tangents, curve_normals, mip_chain
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_solid_winding_requires_unanimous_normals(self):
+        from pack import align_solid_faces
+        pos = np.array([[0,0,0],[1,0,0],[0,1,0],[0,2,0]], 'f4')
+        normals = np.array([[0,0,127]]*3+[[0,0,-127]], 'i1')
+        idx = np.array([0,2,1, 0,3,1, 0,0,1], '<u4')
+        fixed = align_solid_faces(pos, normals, idx)
+        np.testing.assert_array_equal(fixed, [1,2,0, 0,3,1, 0,0,1])
+        np.testing.assert_array_equal(align_solid_faces(pos, normals, fixed), fixed)
+
     def test_ground_seams_scatter_highlights(self):
         from pathlib import Path
         from surfaces import companions
