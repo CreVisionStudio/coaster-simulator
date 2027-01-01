@@ -1073,6 +1073,7 @@ fn load_geometry(
             continue;
         }
         if surface & (1 << 11) != 0 {
+            cup_canopy(&mut raw);
             shade_canopy(&mut raw);
         } else if part == 0 && matches!(layer, Layer::Park) && surface == 29 << 1 && id != 0 {
             shade_lawn(&mut raw);
@@ -1902,4 +1903,95 @@ fn streamed_park_records_match_the_original_bytes() {
 fn reject_truncated_park_before_allocating_vertex_storage() {
     let bytes = b"CV03\xff\xff\xff\xff\0\0\0\0";
     ParkStream::new(bytes.as_slice(), bytes.len() as u64).mesh_record(true);
+}
+
+// Cup isolated foliage cards along their shared diagonal. Keep the
+// perimeter fixed so twig attachments and silhouette edges stay put.
+fn cup_canopy(raw: &mut RawMesh) {
+    let mut uses = vec![0u8; raw.positions.len()];
+    for &i in &raw.indices {
+        uses[i as usize] = uses[i as usize].saturating_add(1);
+    }
+    let old = std::mem::take(&mut raw.indices);
+    raw.indices.reserve(old.len());
+    for pair in old.chunks(6) {
+        let &[a, b, c, b2, d, c2] = pair else {
+            raw.indices.extend_from_slice(pair);
+            continue;
+        };
+        let corners = [a, b, d, c].map(|i| i as usize);
+        if b != b2 || c != c2 || corners.map(|i| uses[i]) != [1, 2, 1, 2] {
+            raw.indices.extend_from_slice(pair);
+            continue;
+        }
+        let [p, q, r, s] = corners.map(|i| Vec3::from(raw.positions[i]));
+        let span = p.distance(q).min(p.distance(s));
+        let axis = (q - p).cross(s - p).normalize_or_zero();
+        if span < 0.16 || axis.dot((r - q).cross(s - q)) <= 0. {
+            raw.indices.extend_from_slice(pair);
+            continue;
+        }
+        let mid = (q + s) * 0.5;
+        let bend = span.min(1.6) * (0.09 + 0.033 * (mid.x * 2.1 + mid.z + mid.y).sin());
+        let center = mid + axis * bend;
+        let i = raw.positions.len() as u32;
+        let [_, j, _, k] = corners;
+        raw.positions.push(center.into());
+        raw.lo = raw.lo.min(center);
+        raw.hi = raw.hi.max(center);
+        raw.uvs
+            .push(Vec2::from(raw.uvs[j]).lerp(raw.uvs[k].into(), 0.5).into());
+        raw.colors.push(
+            Vec4::from(raw.colors[j])
+                .lerp(raw.colors[k].into(), 0.5)
+                .into(),
+        );
+        raw.normals.push(
+            Vec3::from(raw.normals[j])
+                .lerp(raw.normals[k].into(), 0.5)
+                .normalize_or_zero()
+                .into(),
+        );
+        if let Some(t) = &mut raw.tangents {
+            t.push(t[j]);
+        }
+        for v in corners {
+            let n = Vec3::from(raw.normals[v]);
+            let radial = Vec3::from(raw.positions[v]) - mid;
+            let curved = (n + radial.normalize_or_zero() * n.dot(axis) * 2. * bend / span)
+                .normalize_or_zero();
+            raw.normals[v] = curved.into();
+            if let Some(t) = &mut raw.tangents {
+                let tangent = Vec4::from(t[v]).truncate();
+                t[v] = (tangent - curved * tangent.dot(curved))
+                    .normalize_or_zero()
+                    .extend(t[v][3])
+                    .into();
+            }
+        }
+        raw.indices.extend([a, b, i, b, d, i, d, c, i, c, a, i]);
+    }
+}
+
+#[test]
+fn isolated_card_keeps_boundary_and_shared_branches() {
+    let mut card = RawMesh {
+        positions: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [1., 1., 0.]],
+        uvs: vec![[0., 0.], [1., 0.], [0., 1.], [1., 1.]],
+        colors: vec![[1.; 4]; 4],
+        normals: vec![[0., 0., 1.]; 4],
+        tangents: Some(vec![[1., 0., 0., -1.]; 4]),
+        lo: Vec3::ZERO,
+        hi: Vec3::new(1., 1., 0.),
+        indices: vec![0, 1, 2, 1, 3, 2],
+    };
+    let edge = card.positions.clone();
+    cup_canopy(&mut card);
+    assert_eq!(&card.positions[..4], edge);
+    assert_eq!(card.uvs[4], [0.5, 0.5]);
+    assert!(card.hi.z > 0.);
+    assert_eq!(card.indices.len(), 12);
+    cup_canopy(&mut card);
+    assert_eq!(card.positions.len(), 5);
+    assert_eq!(card.tangents.unwrap().len(), 5);
 }
