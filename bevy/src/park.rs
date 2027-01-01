@@ -1302,7 +1302,7 @@ fn shade_lawn(raw: &mut RawMesh) {
     let [u, v] = raw.uvs[source];
     // Concentrate vertices around the walkable park. The sparse perimeter
     // stays inside the same static batch instead of introducing extra draws.
-    const CELLS: u32 = 42;
+    const CELLS: u32 = 164;
     const STRIDE: u32 = CELLS + 1;
     let axis = |i: u32| {
         let t = 2. * i as f32 / CELLS as f32 - 1.;
@@ -1312,12 +1312,31 @@ fn shade_lawn(raw: &mut RawMesh) {
         let z = 240. * axis(row) - 20.;
         for col in 0..=CELLS {
             let x = 280. * axis(col);
-            raw.positions.push([x, y, z]);
-            raw.normals.push([0., 1., 0.]);
+            let rise = meadow_height(x, z);
+            let dx = meadow_height(x + 0.5, z) - meadow_height(x - 0.5, z);
+            let dz = meadow_height(x, z + 0.5) - meadow_height(x, z - 0.5);
+            let normal = Vec3::new(-dx, 1., -dz).normalize();
+            raw.positions.push([x, y + rise, z]);
+            raw.hi.y = raw.hi.y.max(y + rise);
+            raw.normals.push(normal.into());
             raw.uvs.push([x * (u / x0), z * (v / z0)]);
-            raw.colors.push(turf(x, z));
+            // Sheltered low areas retain deeper green. Exposed slopes
+            // dry to a warmer tone, continuous across adjacent cells.
+            let mut color = turf(x, z);
+            let dry = (rise - 0.27) * 1.25 * (rise * 10.).min(1.);
+            color[0] *= 1. + dry;
+            color[1] *= 1. + dry * 0.42;
+            color[2] *= 1. - dry * 0.28;
+            raw.colors.push(color);
             if let Some(t) = &mut raw.tangents {
-                t.push(t[source]);
+                let old = Vec4::from(t[source]);
+                let tangent = old.truncate();
+                t.push(
+                    (tangent - normal * tangent.dot(normal))
+                        .normalize_or_zero()
+                        .extend(old.w)
+                        .into(),
+                );
             }
             if row < CELLS && col < CELLS {
                 let i = base + row * STRIDE + col;
@@ -2258,4 +2277,38 @@ fn roof_additions_follow_the_original_batch() {
         }
     }
     assert!(rooms > 10);
+}
+
+// Keep the walkable park, temple and paths level. Low mounds outside the
+// park taper back down at the ground seam.
+fn meadow_height(x: f32, z: f32) -> f32 {
+    let smooth = |v: f32| {
+        let t = v.clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    let outside = (x - 89.).max(-30. - x).max(z - 31.).max(-52. - z);
+    let edge = (280. - x.abs()).min(240. - (z + 20.).abs());
+    let envelope = smooth(outside / 12.) * smooth(edge / 26.);
+    let rise = (0.14 * x + 0.55 * (z * 0.12).sin()).sin() * (0.19 * z - 0.04 * x).cos();
+    let ridge = (0.29 * x + 0.32 * z).sin() * (0.18 * x - 0.37 * z).cos();
+    envelope * (0.31 + 0.22 * rise + 0.08 * ridge)
+}
+
+#[test]
+fn meadow_never_lifts_paths_or_exposes_the_ground_seam() {
+    for x in -280..=280 {
+        for z in (-260..=220).step_by(4) {
+            let h = meadow_height(x as f32, z as f32);
+            assert!((0.0..=0.62).contains(&h));
+            if ((-30..=89).contains(&x) && (-52..=31).contains(&z))
+                || x == -280
+                || x == 280
+                || z == -260
+                || z == 220
+            {
+                assert_eq!(h, 0.);
+            }
+        }
+    }
+    assert!(meadow_height(10., -80.) > 0.);
 }
