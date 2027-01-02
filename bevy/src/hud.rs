@@ -203,7 +203,9 @@ pub fn status(
     );
     // Keep the queue action on the same line as its key. Group long
     // operation hints below the calendar instead of wrapping mid-sentence.
-    let value = if pad.enabled || d.phase == Phase::Open {
+    let value = if hint.is_empty() && target.is_empty() {
+        value.split_once("　｜　").map_or(value.clone(), |(summary, _)| summary.to_owned())
+    } else if pad.enabled || d.phase == Phase::Open {
         value.trim_end().replace("　｜　", "\n")
     } else {
         value
@@ -479,6 +481,26 @@ fn editor_menu_preserves_normal_spacing_and_fits_short_windows() {
     }
 }
 
+fn opening_metric(i: usize, en: bool, visitors: impl std::fmt::Display, fare: impl std::fmt::Display, standard: impl std::fmt::Display) -> Option<(&'static str, String)> {
+    match (i, en) {
+        (1, false) => Some(("本日の来客見込み", format!("約 {visitors} 人"))),
+        (1, true) => Some(("Visitors expected", format!("About {visitors}"))),
+        (2, false) => Some(("乗車料金", format!("{fare} コイン（標準 {standard}）"))),
+        (2, true) => Some(("Fare", format!("{fare} coins (standard {standard})"))),
+        _ => None,
+    }
+}
+
+#[test]
+fn opening_readings_preserve_prices_and_forecast_in_both_languages() {
+    for en in [false, true] {
+        assert!(opening_metric(1, en, 42, 35, 30).unwrap().1.contains("42"));
+        let fare = opening_metric(2, en, 42, 35, 30).unwrap().1;
+        assert!(fare.contains("35") && fare.contains("30"));
+        assert!(opening_metric(3, en, 42, 35, 30).is_none());
+    }
+}
+
 pub fn menu(
     window: Single<&Window>,
     mut commands: Commands,
@@ -491,6 +513,7 @@ pub fn menu(
 ) {
     let en = d.office.sound.english;
     let mut rows: Vec<(String, Option<Action>)> = vec![];
+    let mut opening = false;
     let mut fare = || {
         rows.push((
             local_fmt!(
@@ -530,6 +553,7 @@ pub fn menu(
     } else {
         match d.phase {
             Phase::Before if r.state == State::Waiting => {
+                opening = true;
                 fare();
                 rows.insert(
                     0,
@@ -975,6 +999,8 @@ pub fn menu(
             _ => {}
         }
     }
+    // The first two readings share an aligned value column. Keep the
+    // original strings in the menu key so a price change invalidates it.
     let half = rows
         .iter()
         .filter(|(_, a)| a.as_ref().is_some_and(paired_control))
@@ -1029,9 +1055,17 @@ pub fn menu(
             BackgroundColor(Color::srgba(0.98, 0.96, 0.91, 0.97)),
         ))
         .with_children(|parent| {
+            let line_count = rows.len();
             for (i, (label, action)) in rows.into_iter().enumerate() {
                 let (label, key) = shortcut(&label, action);
                 let paired = action.as_ref().is_some_and(paired_control);
+                let title = i == 0 && action.is_none();
+                let metric = if opening {
+                    opening_metric(i, en, d.expected(), d.price, d.standard())
+                } else {
+                    None
+                };
+                let note = opening && action.is_none() && i > 2 && i + 2 == line_count;
                 let mut item = parent.spawn((
                     Node {
                         width: if paired {
@@ -1041,9 +1075,12 @@ pub fn menu(
                         },
                         border_radius: BorderRadius::all(px(7)),
                         min_height: px(row),
+                        padding: if title || metric.is_some() { UiRect::horizontal(px(12)) } else { default() },
                         column_gap: px(12),
                         align_items: AlignItems::Center,
-                        justify_content: if action.is_some() {
+                        justify_content: if metric.is_some() {
+                            JustifyContent::SpaceBetween
+                        } else if action.is_some() || note {
                             JustifyContent::Center
                         } else {
                             JustifyContent::Start
@@ -1052,6 +1089,10 @@ pub fn menu(
                     },
                     BackgroundColor(if let Some(a) = action {
                         button_color(&a, bevy::ui::DeprecatedInteraction::None)
+                    } else if title {
+                        Color::srgb(0.045, 0.15, 0.19)
+                    } else if metric.is_some() {
+                        Color::srgb(0.92, 0.91, 0.85)
                     } else {
                         Color::NONE
                     }),
@@ -1061,18 +1102,29 @@ pub fn menu(
                 }
                 item.with_children(|p| {
                     p.spawn((
-                        Text::new(label),
+                        Text::new(metric.as_ref().map_or(label, |m| m.0)),
                         TextFont {
                             font: font.0.clone().into(),
-                            font_size: FontSize::Px(if i == 0 { 24. } else if paired || key.is_some() { 18. } else { 16. }),
+                            font_size: FontSize::Px(if title { 21. } else if note { 15. } else if paired || key.is_some() { 18. } else { 16. }),
                             ..default()
                         },
-                        TextColor(if action.is_some() && !paired {
+                        TextColor(if title || (action.is_some() && !paired) {
                             Color::WHITE
                         } else {
                             Color::srgb(0.07, 0.17, 0.21)
                         }),
                     ));
+                    if let Some((_, value)) = metric {
+                        p.spawn((
+                            Text::new(value),
+                            TextFont {
+                                font: font.0.clone().into(),
+                                font_size: FontSize::Px(17.),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.01, 0.31, 0.26)),
+                        ));
+                    }
                     if let Some(key) = key {
                         p.spawn((
                             Node {

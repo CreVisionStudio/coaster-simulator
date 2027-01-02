@@ -348,6 +348,11 @@ fn check_view(
     mut t: ResMut<ride::Track>,
 ) {
     if std::env::var_os("COASTER_SHOT").is_some()
+        && std::env::var_os("CHECK_ENGLISH").is_some()
+    {
+        day.office.sound.english = true;
+    }
+    if std::env::var_os("COASTER_SHOT").is_some()
         && let Ok(view) = std::env::var("CHECK_SCENERY")
     {
         if view == "temple-entrance" {
