@@ -2,6 +2,7 @@ mod diagnostics;
 mod people;
 #[macro_use]
 mod locale;
+mod console;
 mod course;
 mod day;
 mod decor;
@@ -380,6 +381,11 @@ fn check_view(
         walker.pos = Vec3::new(8.53, 3.2, 3.81);
         walker.yaw = -0.045;
         walker.pitch = -0.443;
+        if std::env::var_os("CHECK_RESTRAINTS").is_some() {
+            day.office.extra = true;
+            day.mode = day::Boarding::Check;
+            day.checked[..7].fill(true);
+        }
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CANOPY").is_some() {
         day.office.tutorial_done = true;

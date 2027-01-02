@@ -36,6 +36,7 @@ impl Plugin for GamePlugin {
                 photo::setup_flash,
                 light::platform_lights,
                 light::aisle_lenses,
+                crate::console::setup,
                 crate::merchandise::setup,
                 sound::restore,
                 park::setup,
@@ -80,6 +81,7 @@ impl Plugin for GamePlugin {
             Update,
             (
                 ride::camera,
+                crate::console::update,
                 temple::animate,
                 ride::duplicate,
                 photo::update,
