@@ -65,6 +65,7 @@ pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
         .with_children(|parent| {
             parent.spawn((
                 Status,
+                TextLayout::justify(Justify::Center),
                 Text::new(""),
                 TextFont {
                     font: font.into(),
@@ -200,8 +201,10 @@ pub fn status(
         hint,
         target
     );
-    let value = if pad.enabled {
-        value.replace("　｜　", "\n")
+    // Keep the queue action on the same line as its key. Group long
+    // operation hints below the calendar instead of wrapping mid-sentence.
+    let value = if pad.enabled || d.phase == Phase::Open {
+        value.trim_end().replace("　｜　", "\n")
     } else {
         value
     };
