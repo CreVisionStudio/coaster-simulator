@@ -264,3 +264,26 @@ fn pendant_beams_cover_train_but_stop_short_of_exit() {
     }
     assert!(pose.translation.distance(Vec3::new(2.7, 3.2, -3.1)) > light.range);
 }
+// The eight aisle shades in tools/station.inc sit 3.36 m above the platform.
+// Sink the top half of each opal lens behind the porcelain rim.
+pub fn aisle_lenses(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let lens = meshes.add(Sphere::new(1.).mesh().uv(48, 24));
+    let glass = materials.add(StandardMaterial {
+        base_color: Color::srgb(1., 0.89, 0.72),
+        emissive: LinearRgba::rgb(1.15, 0.79, 0.4),
+        perceptual_roughness: 0.29,
+        ..default()
+    });
+    for i in 0..8 {
+        commands.spawn((
+            Mesh3d(lens.clone()),
+            MeshMaterial3d(glass.clone()),
+            Transform::from_xyz(-10.4 + i as f32 * 3.2, 3.2 + 3.36 - 0.095, 5.1)
+                .with_scale(Vec3::new(0.217, 0.087, 0.217)),
+        ));
+    }
+}
