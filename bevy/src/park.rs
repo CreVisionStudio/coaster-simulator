@@ -1711,6 +1711,37 @@ fn station_view_culls_more_static_triangles() {
 }
 
 #[test]
+fn baked_cross_ties_and_spine_follow_each_preset() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins);
+    let mut cache = CourseCache::default();
+    cache.prepare(&mut Assets::default());
+    for level in 1..=5 {
+        let file = CourseFile::read(level, &cache.shared).unwrap();
+        let track = crate::ride::Track::load(level);
+        // Test the exported hardware separately from the procedural tubes.
+        // Headless MultiMesh readback used to stack every tie at the origin.
+        for i in 0..128 {
+            let s = track.length * i as f32 / 128.;
+            let frame = track.pose(s);
+            for x in [-0.52, 0., 0.52] {
+                let center =
+                    frame.transform_point(Vec3::new(x, if x == 0. { -0.13 } else { 0.03 }, 0.));
+                let radius = if x == 0. { 0.36 } else { 0.48 };
+                assert!(
+                    file.geometry.iter().any(|part| {
+                        part.mesh.positions.iter().any(|&v| {
+                            center.distance_squared(Vec3::from_array(v)) < radius * radius
+                        })
+                    }),
+                    "missing track hardware on preset {level}, {s}m, lateral {x}m"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn secondary_presets_resolve_shared_maps_without_consuming_primary_jobs() {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);

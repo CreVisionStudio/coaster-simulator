@@ -252,3 +252,59 @@ shader = capture.read_text()
 tag = 'return (4096 if mat'
 assert shader.count(tag) == 1
 capture.write_text(shader.replace(tag, 'return ((int(mat.get_meta("bar_lamp", 0)) << 16) if mat else 0) | (4096 if mat'))
+
+# The headless Godot renderer returns identity from get_instance_transform.
+# Record the original commands while generating track hardware, before they
+# reach the renderer. Only the disposable bake scene needs this extra state.
+text = path.read_text()
+start = text.index('func _build_track_mesh_into(')
+end = text.index('\nfunc ', start + 1)
+track = text[start:end]
+for name in ('smm', 'pmm', 'fmm'):
+    call = name + '.set_instance_transform('
+    assert track.count(call) == 1
+    track = track.replace(call, '_record_track_transform(' + name + ', ')
+assert track.count('fmm.set_instance_color(') == 1
+track = track.replace('fmm.set_instance_color(', '_record_track_color(fmm, ')
+path.write_text(text[:start] + track + text[end:] + '''
+func _record_track_transform(mm: MultiMesh, index: int, xf: Transform3D):
+	if not mm.has_meta("track_transforms"):
+		mm.set_meta("track_transforms", {})
+	mm.get_meta("track_transforms")[index] = xf
+
+func _record_track_color(mm: MultiMesh, index: int, tint: Color):
+	if not mm.has_meta("track_colors"):
+		mm.set_meta("track_colors", {})
+	mm.get_meta("track_colors")[index] = tint
+''')
+text = capture.read_text()
+tag = 'var n := mm.visible_instance_count'
+assert text.count(tag) == 1
+text = text.replace(tag, tag + '''
+		var transforms: Dictionary = mm.get_meta("track_transforms", {})
+		var colors: Dictionary = mm.get_meta("track_colors", {})''')
+for kind, values in [('transform', 'transforms'), ('color', 'colors')]:
+    call = f'mm.get_instance_{kind}(j)'
+    assert text.count(call) == 1
+    text = text.replace(call, f'({values}[j] if not {values}.is_empty() else {call})')
+capture.write_text(text)
+
+# The support-foot shader paints dirt procedurally and encodes a seed in
+# alpha. Bake a soil texture and radial tint instead of white opaque disks.
+text = path.read_text()
+tag = 'fnode.material_override = _prop_base_material()'
+assert text.count(tag) == 1
+path.write_text(text.replace(tag, '''var soil := StandardMaterial3D.new()
+		soil.albedo_texture = load("res://assets/ground/dirt_paint.jpg")
+		soil.roughness = 0.94
+		soil.set_meta("track_soil", true)
+		fnode.material_override = soil'''))
+text = capture.read_text()
+tag = 'var c := tint'
+assert text.count(tag) == 1
+capture.write_text(text.replace(tag, '''var c := tint
+		if mat and mat.has_meta("track_soil"):
+			var radius := smoothstep(0.35, 1.0, uv[j].y)
+			c *= Color(0.52, 0.46, 0.39).lerp(Color(0.43, 0.74, 0.28), radius)
+			c.a = 1.0
+			uv[j] = Vector2(pos[j].x, pos[j].z) / 1.6'''))
