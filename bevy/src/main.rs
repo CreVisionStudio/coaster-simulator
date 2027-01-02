@@ -381,6 +381,9 @@ fn check_view(
         walker.pos = Vec3::new(-4.4, 3.2, 6.45);
         walker.yaw = -1.96;
         walker.pitch = 0.35;
+        if std::env::var_os("CHECK_RAIN").is_some() {
+            day.office.weather = 2;
+        }
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_SOUND").is_some() {
         day.office.sound.open = true;

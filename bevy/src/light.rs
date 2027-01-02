@@ -45,12 +45,16 @@ pub fn update(
     mut sun: Single<(&mut DirectionalLight, &mut Transform)>,
     mut probe: Single<&mut EnvironmentMapLight>,
     mut fog: Single<&mut DistanceFog>,
+    mut pendants: Query<&mut SpotLight, With<PlatformLamp>>,
 ) {
     let (t, w) = conditions(&day);
     if prev.is_some_and(|(f, v)| v == w && (f - t).abs() < 0.0008) {
         return;
     }
     *prev = Some((t, w));
+    for mut lamp in &mut pendants {
+        lamp.intensity = pendant_intensity(t, w);
+    }
     let grey = [0., 0.55, 0.78][w];
     let dim = [1., 0.72, 0.5][w];
     let color = |a, b, c| {
@@ -232,6 +236,25 @@ fn probe_has_six_complete_mip_chains() {
 
 // Match the four brass pendants in main.gd. Aim under the canopy so
 // the seat backs and faces pick up warm fill without lifting the sky.
+#[derive(Component)]
+pub struct PlatformLamp;
+
+// Keep some warm fill under the canopy at noon. Ease it up as
+// daylight fades, including overcast and rainy afternoons.
+fn pendant_intensity(t: f32, weather: usize) -> f32 {
+    let daylight = sample(t, [Vec3::splat(0.42), Vec3::ONE, Vec3::ZERO]).x;
+    420_000. - 190_000. * daylight * [1., 0.62, 0.36][weather]
+}
+
+#[test]
+fn platform_fill_tracks_daylight() {
+    assert!(pendant_intensity(0., 0) > pendant_intensity(0.5, 0));
+    for w in 0..2 {
+        assert!(pendant_intensity(0.5, w) < pendant_intensity(0.5, w + 1));
+        assert_eq!(pendant_intensity(1., w), pendant_intensity(1., w + 1));
+    }
+}
+
 fn platform_pendant(x: f32) -> (SpotLight, Transform) {
     let source = Vec3::new(x, 3.2 + 3.66, 5.2);
     (
@@ -250,7 +273,7 @@ fn platform_pendant(x: f32) -> (SpotLight, Transform) {
 
 pub fn platform_lights(mut commands: Commands) {
     for x in [-8., -2.7, 2.7, 8.] {
-        commands.spawn(platform_pendant(x));
+        commands.spawn((PlatformLamp, platform_pendant(x)));
     }
 }
 
