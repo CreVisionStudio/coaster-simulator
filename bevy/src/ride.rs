@@ -6,7 +6,6 @@ pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
 pub struct Track {
     pub top: f32,
     pub level: usize,
-    camera_preset: usize,
     pub length: f32,
     pub start: f32,
     pub end: f32,
@@ -85,7 +84,6 @@ impl Track {
         let (parts, buttons) = Self::joints("data/parts.txt");
         Self {
             level,
-            camera_preset: level,
             zones,
             spans: vec![],
             length: header[0],
@@ -155,7 +153,6 @@ impl Track {
         self.top = p.top;
         self.length = p.length;
         self.frames = p.frames;
-        self.camera_preset = 0;
         self.zones.clear();
         self.spans = p.spans;
         for span in &self.spans {
@@ -363,22 +360,6 @@ pub fn controls(
     }
 }
 
-// In the original loops, a return rail crosses the centered sightline.
-// Ease towards an actual seat only in the surveyed spans. Keep the
-// bank, orientation, timing and track poses independent of head position.
-fn seat_offset(track: &Track, eye: f32) -> Vec3 {
-    let d = eye.rem_euclid(track.length);
-    let lean = |center: f32| {
-        let t = ((6. - (d - center).abs()) / 4.).clamp(0., 1.);
-        t * t * (3. - 2. * t)
-    };
-    match track.camera_preset {
-        3 => Vec3::NEG_X * 0.4 * lean(61.2),
-        5 => Vec3::X * 0.4 * (lean(111.8) - lean(76.75)),
-        _ => Vec3::ZERO,
-    }
-}
-
 #[test]
 fn front_view_clears_return_rails_and_stays_centered_on_custom_tracks() {
     for level in 1..=5 {
@@ -397,7 +378,7 @@ fn front_view_clears_return_rails_and_stays_centered_on_custom_tracks() {
             for pair in &rails {
                 for &point in pair {
                     assert!(
-                        point.distance_squared(camera) > 0.20 * 0.20,
+                        point.distance_squared(camera) > 0.8 * 0.8,
                         "Preset {level}, eye at {eye}m close to {point:?}"
                     );
                 }
@@ -405,7 +386,11 @@ fn front_view_clears_return_rails_and_stays_centered_on_custom_tracks() {
         }
         track.install(crate::course::Plan::preset(level).bake());
         for d in [61.2, 76.75, 111.8] {
-            assert_eq!(seat_offset(&track, d), Vec3::ZERO);
+            let pose = track.pose(d);
+            assert_eq!(
+                front_view(&track, d).translation,
+                pose.translation + pose.up() * 1.28
+            );
         }
     }
 }
@@ -415,7 +400,7 @@ fn front_view_clears_return_rails_and_stays_centered_on_custom_tracks() {
 fn front_view(track: &Track, eye: f32) -> Transform {
     let p = track.pose(eye);
     let next = track.pose(eye + 9.);
-    let origin = p.translation + p.up() * 1.28 + p.rotation * seat_offset(track, eye);
+    let origin = p.translation + p.up() * 1.28;
     let target = next.translation + next.up() * 0.55;
     let tangent = *p.forward();
     let aim = (target - origin).normalize_or_zero();
@@ -688,6 +673,24 @@ fn preset_frames_are_continuous_including_the_station_seam() {
                 // The old crest folded the path back onto the preceding coach.
                 let s = track.length * i as f32 / frames.len() as f32;
                 assert!(p.distance(track.pose(s + 2.4).translation) > 1.8);
+            }
+        }
+    }
+}
+
+#[test]
+fn separated_loop_legs_leave_room_for_the_train() {
+    for level in [3, 5] {
+        let track = Track::load(level);
+        let n = track.frames.len();
+        let skip = (5. * n as f32 / track.length).ceil() as usize;
+        for i in 0..n {
+            for j in i + skip..n.min(i + n - skip + 1) {
+                let distance = track.frames[i].0.distance(track.frames[j].0);
+                assert!(
+                    distance > 2.4,
+                    "preset {level} samples {i} and {j}: {distance}m"
+                );
             }
         }
     }

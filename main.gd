@@ -1127,18 +1127,23 @@ func _gimmick_points(id: String, a: Vector3, b: Vector3) -> Dictionary:
 	match kind:
 		"loop", "pretzel", "interlocking", "cobra":
 			var loops := 2 if kind in ["interlocking", "cobra"] else 1
-			var r := 2.15 if loops == 2 else 2.8
+			var r := 3.2
 			for li in loops:
-				var start: Vector3 = a.lerp(b, (float(li) + 0.18) / float(loops))
+				var start: Vector3 = a.lerp(b, 0.18 if loops == 1 else (0.06 if li == 0 else 0.76))
 				start.y = a.y
-				var center := start + Vector3.UP * r
-				var steps := 24
+				# Give the ascending and descending legs separate lanes.
+				var lane := 4.0 if li == 0 else -8.0
+				var center := start + Vector3.UP * r + side * (4.0 if li == 1 else 0.0)
+				var steps := 32
 				for i in range(1, steps + 1):
 					var phi := TAU * float(i) / float(steps)
-					pts.append(center + f * (r * sin(phi)) - Vector3.UP * (r * cos(phi)))
+					var shift := side * lane * smoothstep(0.0, (0.83 if li == 1 else 1.0) * TAU, phi)
+					if li == 1:
+						shift.y = (b.y - a.y) * smoothstep(0.0, TAU, phi)
+					pts.append(center + f * ((2.7 if loops == 2 else r) * sin(phi)) - Vector3.UP * (r * cos(phi)) + shift)
 				if li + 1 < loops:
-					var nxt: Vector3 = a.lerp(b, (float(li + 1) + 0.18) / float(loops))
-					pts.append(Vector3(nxt.x, a.y, nxt.z))
+					var nxt: Vector3 = a.lerp(b, 0.76)
+					pts.append(Vector3(nxt.x, a.y, nxt.z) + side * 4.0)
 			if kind == "pretzel":
 				span["turns"] = 0.5
 				span["profile"] = "hold"
@@ -1373,6 +1378,27 @@ func _build_frames(slot: int, c: Curve3D, length: float, pts: Array,
 				cur_side = t.cross(Vector3.RIGHT)
 		cur_side = cur_side.normalized()
 		raw_side[s] = cur_side
+	# Remove each loop's accumulated bank gradually. Otherwise the next
+	# element inherits it and the train can leave the last loop sideways.
+	for rec in inversion_spans:
+		if rec["kind"] not in ["loop", "pretzel", "interlocking", "cobra", "corkscrew"]:
+			continue
+		var entry := fposmod(float(rec["s0"]) - station_s, length)
+		var exit := fposmod(float(rec["s1"]) - station_s, length)
+		if exit <= entry:
+			continue
+		var end_key := float(order[clampi(roundi(exit / step), 0, count - 1)])
+		var tangent := _tangent_c(c, length, end_key)
+		var level := tangent.cross(Vector3.UP)
+		if level.length_squared() < 0.01:
+			continue
+		var axis: Vector3 = raw_side[end_key]
+		var correction := axis.signed_angle_to(level.normalized(), tangent)
+		for i in range(int(entry / step), count):
+			var key := float(order[i])
+			var weight := smoothstep(entry, exit, i * step)
+			raw_side[key] = (raw_side[key] as Vector3).rotated(_tangent_c(c, length, key), correction * weight)
+	cur_side = raw_side[order.back()]
 	# closure error: transported side back at the station vs upright
 	var t_end := _tangent_c(c, length, station_s)
 	var end_side: Vector3 = (cur_side - t_end * cur_side.dot(t_end)).normalized()

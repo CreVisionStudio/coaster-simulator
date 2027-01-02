@@ -176,6 +176,33 @@ impl Plan {
                 .unwrap_or_else(|| t.any_orthonormal_vector());
             axes.push((d, t, side));
         }
+        // Level each exit in the transported frame, then carry that change
+        // through the rest of the circuit so there is no jump at the seam.
+        for span in &path.spans {
+            if span.end <= span.start
+                || !matches!(
+                    crate::elements::DEFS[span.id].kind,
+                    "loop" | "pretzel" | "interlocking" | "cobra" | "corkscrew"
+                )
+            {
+                continue;
+            }
+            let index = (span.end / path.length * axes.len() as f32).round() as usize;
+            let (_, tangent, axis) = axes[index.min(axes.len() - 1)];
+            let level = tangent.cross(Vec3::Y);
+            if level.length_squared() < 0.01 {
+                continue;
+            }
+            let correction = axis.cross(level).dot(tangent).atan2(axis.dot(level));
+            for (d, t, sd) in &mut axes {
+                if *d > span.start {
+                    let weight =
+                        crate::elements::smooth((*d - span.start) / (span.end - span.start));
+                    *sd = Quat::from_axis_angle(*t, correction * weight) * *sd;
+                }
+            }
+        }
+        let side = axes.last().unwrap().2;
         let twist = side.y.atan2(side.z);
         // Finish correcting the transported bank on the last half-loop's
         // descent, before the straight back to the station.

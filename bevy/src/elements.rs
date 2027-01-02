@@ -279,15 +279,31 @@ impl Def {
                 } else {
                     1
                 };
-                let r = if count == 2 { 2.15 } else { 2.8 };
+                // Keep the displaced lanes in sync with _gimmick_points.
+                let radius = 3.2;
+                let width = if count == 2 { 2.7 } else { radius };
                 for i in 0..count {
-                    let start = a.lerp(b, (i as f32 + 0.18) / count as f32).with_y(a.y);
-                    if i > 0 {
-                        out.push(start)
+                    let fraction = match (count, i) {
+                        (1, _) => 0.18,
+                        (_, 0) => 0.06,
+                        _ => 0.76,
+                    };
+                    let mut start = a.lerp(b, fraction).with_y(a.y);
+                    if i == 1 {
+                        start += side * 4.;
+                        out.push(start);
                     }
-                    for j in 1..=24 {
-                        let t = TAU * j as f32 / 24.;
-                        out.push(start + r * (f * t.sin() + y * (1. - t.cos())))
+                    for j in 1..=32 {
+                        let u = j as f32 / 32.;
+                        let t = TAU * u;
+                        let shift = if i == 0 {
+                            side * 4. * smooth(u)
+                        } else {
+                            -side * 8. * smooth(u / 0.83) + y * (b.y - a.y) * smooth(u)
+                        };
+                        out.push(
+                            start + f * (width * t.sin()) + y * (radius * (1. - t.cos())) + shift,
+                        );
                     }
                 }
             }
