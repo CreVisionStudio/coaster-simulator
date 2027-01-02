@@ -359,6 +359,9 @@ def complexion(c,seed):
     skin *= (1-.11*g(m-2-half,2)*lip)[...,None]
     skin += (g(m+2.8+half,1.3)*lip)[...,None]*[12,9,9]
     seam = sat((half+.70-abs(m))*1.25)*sat(lip*5)
+    # Fade the seam into the softer corners. Avoid a dark painted
+    # stripe across closed lips at the scale of an in-game portrait.
+    seam *= .68+.32*sat(half)+.09*lip*(1-sat(half))
     skin = mix(skin,base*[.30,.17,.19],seam)
     if gap>1.5:
         teeth = sat((half-.4-abs(m-.25))*1.75)*sat((lip-.3)*2)
@@ -387,10 +390,10 @@ def complexion(c,seed):
     # A pale lower arc from diffuse sky bounce, interrupted by the lid.
     bounce = g(pupil-4.4,.92)*sat((-iris_y-1)/3)*sat((l-lower)/2)
     iris += bounce[...,None]*[13,14,16]
-    eye = mix(white,iris,sat(6.7-pupil))
+    eye = mix(white,iris,sat(6.25-pupil))
     eye = mix(eye,np.array([13,10,9]),sat((3.55-pupil)*1.8))
     eye *= (1-.42*g(l-upper,3))[...,None]
-    eye = mix(eye,np.array([245,243,239]),g(iris_x+np.sign(x)*1.95,1.13)*g(iris_y-2,1.04))
+    eye = mix(eye,np.array([245,243,239]),g(iris_x+np.sign(x)*1.95,1.39)*g(iris_y-2,1.23))
     eye *= (1-.14*g(abs(e)-11,3))[...,None]
     # The tear duct interrupts the bright sclera at the nasal corner.
     duct = g(e+12.4,2.6)*g(l+.4,1.65)
@@ -403,7 +406,7 @@ def complexion(c,seed):
     # The lash line thickens outwards and softens into the inner corner.
     outer = sat((e+12)/24)
     lashes = g(l-upper-.16,.64+.66*outer)*sat(lid*5)
-    skin = mix(skin,base*.17,lashes*(.53+.47*outer))
+    skin = mix(skin,base*.12,lashes*(.64+.36*outer))
     skin *= (1-.13*lid*g(l-upper-2.7-.65*lid,1.1))[...,None]
     skin = mix(skin,base*.52,g(l-lower,.65)*sat(lid*4))
     skin = mix(base+grain[...,None]*2.5,skin,sat(3*np.cos(a)))
@@ -507,6 +510,15 @@ def roots(c,a):
     if style in ('bob','sweep','crop','parted','crest','long','waves'):
         edge -= (11+volume)*bell(a+.43*np.sign(c.part),.45)
         edge += 5*bell(a-c.part,.18)
+    # The hairline follows the cut. Open a temple on the parting side
+    # and let the opposite section fall in a continuous diagonal.
+    if style in ('sweep','parted','bob','waves','long','crop'):
+        across = a*np.sign(c.part)
+        drop, rise = {'sweep':(12,9), 'parted':(4,12), 'bob':(9,4),
+                      'waves':(7,8), 'long':(3,10), 'crop':(-7,2)}[style]
+        edge += front*(rise*bell(across-.36,.36)-drop*bell(across+.51,.39))
+    if style=='fringe':
+        edge += front*(13*bell(a-c.part,.24)+6*bell(abs(a)-.68,.26))
     edge += 3*np.sin(5*a+c.part*6)+1.3*np.sin(11*a)
     if style=='bald':
         edge += 155*front
@@ -590,7 +602,10 @@ def haircut(c,male,joints):
                        4*bell(strand+c.part,.22))*bell(t,.22)
     y = edge+(104-edge)*t
     x,level,z = cranium(c,a,y)
-    wave = np.sin(17*a+t*6)+.6*np.sin(29*a+t*8)
+    # Turn the crown around the parting instead of converging on a spike.
+    comb = a + .26*c.part*np.sin(np.pi*t) + .045*np.sin(5*a+3*t)
+    wave = np.sin(17*comb+t*6)+.6*np.sin(29*comb+t*8)
+    wave *= 1-t**3
     thick = (volume+wave*volume*.08)*(1-.62*bell(a-c.part,.09))
     thick *= .085+.915*sat(t*6)
     thick *= 1 + .145*front*np.sin(19*a+7*t+c.age)*bell(t-.26,.25)
@@ -660,6 +675,10 @@ def strands(c,seed):
     # Break up the broad radial highlight with smaller interleaved locks.
     value *= .76+.24*bell(t-.35-.08*np.sin(13*wave+seed),.22)
     value *= 1+.11*np.sin(72*wave+2*t)+.07*np.cos(116*wave-4*t)
+    # Shadow the roots along the part, with irregular ribbons of light
+    # following the comb direction rather than a uniform cap highlight.
+    part = np.cos(angle-np.pi-c.part-.16*np.sin(t*np.pi))
+    value *= 1-.34*bell(1-part,.017)*sat(t*3)
     value *= 1-.19*bell(t-.87,.125)
     value *= .91+.11*np.sin(6*wave+5*t)+.13*bell(t-.45-.12*np.cos(wave*5),.13)
     dy,dx = np.gradient(value)
