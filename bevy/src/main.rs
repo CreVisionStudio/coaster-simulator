@@ -386,6 +386,10 @@ fn check_view(
             day.mode = day::Boarding::Check;
             day.checked[..7].fill(true);
         }
+        if std::env::var_os("CHECK_SIGNAL").is_some() {
+            day.mode = day::Boarding::Signal;
+            day.checked.fill(true);
+        }
         if std::env::var_os("CHECK_DISPATCH").is_some() {
             day.mode = day::Boarding::Dispatch;
             day.checked.fill(true);
