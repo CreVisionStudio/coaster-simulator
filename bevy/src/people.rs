@@ -485,14 +485,16 @@ pub fn update(
             let (mut xf, clip) = if seated {
                 let pose = if other {
                     let Some(t) = &site.track else { continue };
-                    t.pose(site.ride.distance + car(g.seat, true))
+                    t.coach(site.ride.distance, car(g.seat, true), true)
                 } else {
-                    track.pose(
+                    track.coach(
                         if g.second {
                             second.distance
                         } else {
                             r.distance
-                        } + car(g.seat, d.office.extra),
+                        },
+                        car(g.seat, d.office.extra),
+                        d.office.extra,
                     )
                 };
                 (

@@ -34,6 +34,7 @@ impl Plugin for GamePlugin {
             Startup,
             (
                 photo::setup_flash,
+                ride::articulation::setup_drawbars,
                 light::platform_lights,
                 light::aisle_lenses,
                 crate::console::setup,
@@ -94,6 +95,7 @@ impl Plugin for GamePlugin {
                 render::update,
                 crate::park::smooth_leaves,
                 ride::animate,
+                ride::articulation::drawbars,
                 crate::lamps::update,
                 people::update.run_if(|| std::env::var_os("COASTER_NO_PEOPLE").is_none()),
             )
@@ -175,7 +177,7 @@ impl ParkSimulation<'_> {
                 ride.tick(track, DT);
                 if day.office.second && ride.state == ride::State::Running && ride.distance > before
                 {
-                    let space = (self.second.distance - before).rem_euclid(track.length);
+                    let space = track.train_gap(before, self.second.distance, day.office.extra);
                     ride.speed = second::limit(ride.speed, space, day.office.extra);
                     ride.distance = before + ride.speed * DT;
                 }

@@ -1181,13 +1181,15 @@ func _gimmick_points(id: String, a: Vector3, b: Vector3) -> Dictionary:
 				# envelope ramps the helix radius in/out so entry and
 				# exit tangents blend with the straight track
 				var env := smoothstep(0.0, 0.25, t3) * smoothstep(1.0, 0.75, t3)
-				pts.append(a.lerp(b, t3) + side * (r3 * sin(phi3) * env)
+				var base := a.lerp(b, t3)
+				base.y = lerpf(a.y, b.y, smoothstep(0.0, 1.0, t3))
+				pts.append(base + side * (r3 * sin(phi3) * env * smoothstep(1.0, 0.52, t3))
 					+ Vector3.UP * (r3 * (1.0 - cos(phi3)) * env))
 		"roll", "spin":
 			for i in range(1, 12):
 				var t4 := float(i) / 12.0
 				var p4 := a.lerp(b, t4)
-				p4.y += sin(t4 * PI) * 1.5
+				p4.y = lerpf(a.y, b.y, smoothstep(0.0, 1.0, t4)) + pow(sin(t4 * PI), 2) * 1.5
 				pts.append(p4)
 			span["turns"] = 1.0
 		"stall":
@@ -1353,8 +1355,10 @@ func _build_frames(slot: int, c: Curve3D, length: float, pts: Array,
 		if rec["kind"] in ["loop", "corkscrew", "pretzel", "interlocking",
 				"cobra", "immelmann", "dive_loop", "roll", "stall", "spin"]:
 			inversion_spans.append(rec)
-	var step := 0.25
-	var count := maxi(8, int(length / step))
+	# Fit whole samples around the loop. A fractional interval at the
+	# seam would wrap i0 before s wraps, then replay the first interval.
+	var count := maxi(8, ceili(length / 0.25))
+	var step := length / float(count)
 	var pos_arr: Array = []
 	var tan_arr: Array = []
 	var side_arr: Array = []
@@ -11010,6 +11014,8 @@ func _prefab_pts(lv: int) -> Array:
 	# extra hills appear as the level rises (return-leg peaks)
 	if lv >= 3:
 		pts[14].y += 1.6
+	if lv == 3:
+		pts[15].y += 2.0
 	if lv >= 4:
 		pts[12].y += 1.8
 		pts[16].y += 1.4

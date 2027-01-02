@@ -347,12 +347,14 @@ impl Def {
                     let h = (PI * t).sin();
                     match kind {
                         "corkscrew" => {
-                            p += (side * (TAU * t).sin() + y * (1. - (TAU * t).cos()))
+                            p.y = a.y.lerp(b.y, smooth(t));
+                            p += (side * (TAU * t).sin() * smooth((1. - t) / 0.48)
+                                + y * (1. - (TAU * t).cos()))
                                 * 1.35
                                 * smooth(t * 4.)
                                 * smooth((1. - t) * 4.)
                         }
-                        "roll" | "spin" => p.y += 1.5 * h,
+                        "roll" | "spin" => p.y = a.y.lerp(b.y, smooth(t)) + 1.5 * h * h,
                         "stall" => p.y += 1.8 * h,
                         "cutback" => p.y += 1.4 * h,
                         "overbank" => p += side * h * 1.6,

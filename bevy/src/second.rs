@@ -59,7 +59,7 @@ impl Second {
         }
         self.speed = limit(
             approach(self.speed, target, dt * 2.6),
-            (r.distance - x).rem_euclid(t.length),
+            t.train_gap(x, r.distance, d.office.extra),
             d.office.extra,
         );
         if stop && remaining < 0.4 && self.speed < 0.45 {

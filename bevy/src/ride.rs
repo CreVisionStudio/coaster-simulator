@@ -1,4 +1,6 @@
+pub(crate) mod articulation;
 use crate::{park::Part, walk::Walker};
+use articulation::Spacing;
 use bevy::prelude::*;
 use std::fs;
 pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
@@ -11,6 +13,7 @@ pub struct Track {
     pub end: f32,
     zones: Vec<Zone>,
     pub spans: Vec<crate::elements::Span>,
+    spacing: Spacing,
     frames: Vec<(Vec3, Quat)>,
     parts: Vec<Joint>,
     pub(crate) buttons: Vec<(String, Vec3)>,
@@ -73,7 +76,7 @@ impl Track {
                 }
             })
             .collect();
-        let frames = rows
+        let frames: Vec<_> = rows
             .map(|r| {
                 (
                     Vec3::new(r[0], r[1], r[2]),
@@ -90,6 +93,7 @@ impl Track {
             top: [0., 9.6, 11.2, 13.8, 17., 20.2][level],
             start: header[1],
             end: header[2],
+            spacing: Spacing::new(&frames, header[0]),
             frames,
             parts,
             buttons,
@@ -131,7 +135,7 @@ impl Track {
     pub fn temple_part(&self, id: usize, distance: f32, gate: f32, bars: &[f32; 12]) -> Transform {
         let car = |i: usize| {
             let a = self.pose(OFFSETS[i]);
-            let b = self.pose(OFFSETS[i] + distance);
+            let b = self.coach(distance, OFFSETS[i], true);
             let rot = b.rotation * a.rotation.inverse();
             let offset = crate::temple::OFFSET;
             Transform::from_translation(offset + b.translation - rot * (offset + a.translation))
@@ -153,6 +157,7 @@ impl Track {
         self.top = p.top;
         self.length = p.length;
         self.frames = p.frames;
+        self.spacing = Spacing::new(&self.frames, self.length);
         self.zones.clear();
         self.spans = p.spans;
         for span in &self.spans {
@@ -443,6 +448,20 @@ pub fn camera(
     if day.office.sound.open {
         return;
     }
+    if std::env::var_os("COASTER_SHOT").is_some()
+        && std::env::var_os("CHECK_COUPLERS").is_some()
+    {
+        let first = usize::from(!day.office.extra);
+        let car = |i| t.coach(ride.distance, OFFSETS[i], day.office.extra);
+        let head = car(first);
+        let rear = car(first + 1);
+        let target = head.translation.lerp(rear.translation, 0.5) + Vec3::Y * 0.45;
+        let axis = (head.translation - rear.translation).normalize_or_zero();
+        let side = axis.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X);
+        **cam = Transform::from_translation(target + side * 5. + Vec3::Y * 1.2)
+            .looking_at(target, Vec3::Y);
+        return;
+    }
     let was = std::mem::replace(&mut *previous, ride.pedal);
     if was && !ride.pedal {
         walker.pos = Vec3::new(8.6, 3.2, 4.3);
@@ -504,7 +523,7 @@ pub fn animate(
     let poses = |distance| {
         OFFSETS.map(|offset| {
             let a = t.pose(offset);
-            let b = t.pose(offset + distance);
+            let b = t.coach(distance, offset, day.office.extra);
             let rot = b.rotation * a.rotation.inverse();
             Transform::from_translation(b.translation - rot * a.translation).with_rotation(rot)
         })

@@ -583,6 +583,6 @@ fn check_view(
         if let Some(eye) = std::env::var("CHECK_EYE").ok().and_then(|s| s.parse::<f32>().ok()) {
             r.distance = eye - 4.05;
         }
-        r.front = true;
+        r.front = std::env::var_os("CHECK_COUPLERS").is_none();
     }
 }
