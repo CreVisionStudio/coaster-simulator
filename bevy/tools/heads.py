@@ -384,6 +384,9 @@ def complexion(c,seed):
     iris *= (1-.58*g(pupil-5.4,.8))[...,None]
     white = (1-.38*(e/15)**2)[...,None]*[184,175,164]
     white += (g(e+12,2.4)*g(l,3.2))[...,None]*[16,-23,-19]
+    # A pale lower arc from diffuse sky bounce, interrupted by the lid.
+    bounce = g(pupil-4.4,.92)*sat((-iris_y-1)/3)*sat((l-lower)/2)
+    iris += bounce[...,None]*[13,14,16]
     eye = mix(white,iris,sat(6.7-pupil))
     eye = mix(eye,np.array([13,10,9]),sat((3.55-pupil)*1.8))
     eye *= (1-.42*g(l-upper,3))[...,None]
@@ -393,7 +396,10 @@ def complexion(c,seed):
     duct = g(e+12.4,2.6)*g(l+.4,1.65)
     eye = mix(eye,base*[.83,.55,.62],duct)
     skin = mix(skin,eye,opening)
+    # Tear meniscus catches a broken highlight and softens the lower rim.
+    water = g(l-lower-.31,.42)*lid*sat(1-(e/11)**2)
     skin += (g(l-lower+.81,.52)*lid)[...,None]*[16,10,11]
+    skin += water[...,None]*[35,35,32]
     # The lash line thickens outwards and softens into the inner corner.
     outer = sat((e+12)/24)
     lashes = g(l-upper-.16,.64+.66*outer)*sat(lid*5)
@@ -404,7 +410,7 @@ def complexion(c,seed):
     skin *= (.84+.16*sat((y+109)/20))[...,None]
     rough = 169+grain*5-26*g(x,15)*g(y+19,26)
     # Suppress the broad blue environment reflection washing out the iris.
-    rough -= (32*opening+24*vermilion+11*g(r,4)*g(e,18))*sat(3*np.cos(a))
+    rough -= (32*opening+37*water+24*vermilion+11*g(r,4)*g(e,18))*sat(3*np.cos(a))
     # Allocate the edge of the atlas for ear cartilage.
     ear = (u-.061)/.04
     inner = bell(ear, .48)*bell(v-.47,.051)
