@@ -71,6 +71,7 @@ impl Plugin for GamePlugin {
                 land::update,
                 decor::render,
                 park::change_track,
+                park::align_arch,
                 temple::rebuild,
             )
                 .chain()

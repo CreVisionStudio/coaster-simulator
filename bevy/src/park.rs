@@ -1108,6 +1108,22 @@ fn load_geometry(
             count += 1;
             continue;
         }
+        if part == 90 && matches!(layer, Layer::Park)
+            && let Some(arch) = split_arch(&mut raw)
+        {
+            let bounds = bevy::camera::primitives::Aabb::from_min_max(arch.lo, arch.hi);
+            commands.spawn((
+                DropArch,
+                crate::decor::Ruins(0),
+                Mesh3d(meshes.add(arch.into_mesh())),
+                MeshMaterial3d(mat.clone()),
+                FlatMaterial(mat.clone(), flat.clone()),
+                bounds,
+            ));
+            if raw.indices.is_empty() {
+                continue;
+            }
+        }
         let (lo, hi, diag) = (raw.lo, raw.hi, raw.diag());
         let mesh = raw.into_mesh();
         // Meshes are RENDER_WORLD-only, so Bevy cannot derive an
@@ -2313,4 +2329,96 @@ fn meadow_never_lifts_paths_or_exposes_the_ground_seam() {
         }
     }
     assert!(meadow_height(10., -80.) > 0.);
+}
+// The baked first park shares its ruins across presets. Separate the drop
+// arch from the neighbouring statue, keeping its stone, moss and inscription
+// together. The plinths reach ground level at z=-16.5 and -21.5.
+#[derive(Component)]
+pub struct DropArch;
+
+fn arch_point([x, y, z]: [f32; 3]) -> bool {
+    (x - 9.).abs() < 1.1
+        && if y > 8. {
+            (z + 19.).abs() < 3.6
+        } else {
+            (x - 9.).abs() < 0.7 && ((z + 19.).abs() - 2.5).abs() < 0.7
+        }
+}
+
+fn split_arch(raw: &mut RawMesh) -> Option<RawMesh> {
+    let mut indices = Vec::new();
+    let mut keep = Vec::new();
+    for face in raw.indices.chunks_exact(3) {
+        if face.iter().all(|&j| arch_point(raw.positions[j as usize])) {
+            indices.extend_from_slice(face);
+        } else {
+            keep.extend_from_slice(face);
+        }
+    }
+    if indices.is_empty() {
+        return None;
+    }
+    raw.indices = keep;
+    let mut arch = RawMesh {
+        positions: raw.positions.clone(),
+        normals: raw.normals.clone(),
+        colors: raw.colors.clone(),
+        uvs: raw.uvs.clone(),
+        tangents: raw.tangents.clone(),
+        indices,
+        lo: Vec3::MAX,
+        hi: Vec3::MIN,
+    };
+    arch.compact();
+    for &p in &arch.positions {
+        arch.lo = arch.lo.min(Vec3::from(p));
+        arch.hi = arch.hi.max(Vec3::from(p));
+    }
+    Some(arch)
+}
+
+fn arch_transform(level: usize) -> Transform {
+    match level {
+        1 => Transform::from_scale(Vec3::new(1., 1.1, 1.)),
+        2 => Transform::from_xyz(0., 0., -2.3),
+        _ => Transform::IDENTITY,
+    }
+}
+
+pub fn align_arch(
+    track: Res<crate::ride::Track>,
+    mut arches: Query<&mut Transform, With<DropArch>>,
+) {
+    let pose = arch_transform(track.level);
+    for mut transform in &mut arches {
+        if *transform != pose {
+            *transform = pose;
+        }
+    }
+}
+
+#[test]
+fn all_presets_clear_the_drop_arch() {
+    for level in 1..=5 {
+        let track = crate::ride::Track::load(level);
+        let inverse = arch_transform(level).compute_affine().inverse();
+        for i in 0..4096 {
+            let pose = track.pose(track.length * i as f32 / 4096.);
+            if (pose.translation.x - 9.).abs() > 4. {
+                continue;
+            }
+            for x in [-0.95, 0., 0.95] {
+                for y in [0., 0.55, 1.1, 1.65, 2.2] {
+                    let point = inverse.transform_point3(pose.transform_point(Vec3::new(x, y, 0.)));
+                    let offset = (point - Vec3::new(9., 0., -19.)).abs();
+                    let pier = offset.x < 0.95 && (offset.z - 2.5).abs() < 0.95 && point.y < 8.7;
+                    let beam = offset.x < 0.85 && offset.z < 3.4 && (point.y - 8.95).abs() < 0.65;
+                    assert!(
+                        !pier && !beam,
+                        "preset {level}, sample {i}, local {point:?}"
+                    );
+                }
+            }
+        }
+    }
 }
