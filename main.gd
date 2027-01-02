@@ -1152,21 +1152,22 @@ func _gimmick_points(id: String, a: Vector3, b: Vector3) -> Dictionary:
 			for i in range(1, 15):
 				var phi2 := PI * float(i) / 14.0
 				pts.append(center2 + f * (r2 * sin(phi2)) - Vector3.UP * (r2 * cos(phi2)))
-			# arc back down toward b while rolling upright (immelmann)
-			# or roll first then dive (dive loop): same geometry family,
-			# opposite roll timing.
-			var top_pt: Vector3 = pts[pts.size() - 1]
-			for i in range(1, 8):
-				var t := float(i) / 8.0
-				var p := top_pt.lerp(b, t)
-				p.y = lerpf(top_pt.y, b.y, t * t)
-				p += side * sin(t * PI) * 1.1
-				pts.append(p)
+			# The crest points backwards. Turn sideways before descending
+			# so the outgoing spline never doubles back through the crest.
+			var crest: Vector3 = pts.back()
+			for i in range(1, 15):
+				var theta := PI * float(i) / 14.0
+				pts.append(crest + 2.35 * (side * (1.0 - cos(theta)) - f * sin(theta)))
+			var exit_pt: Vector3 = pts.back()
+			var reach := exit_pt.distance_to(b) / 3.0
+			for i in range(1, 12):
+				pts.append(exit_pt.bezier_interpolate(exit_pt + f * reach, b - f * reach, b, float(i) / 12.0))
 			span["turns"] = 0.5
+			span["profile"] = "half_recovery"
 			if kind == "immelmann":
-				span["roll_from"] = 0.45
+				span["roll_from"] = 0.30
 			else:
-				span["roll_to"] = 0.55
+				span["roll_to"] = 0.70
 		"corkscrew":
 			var r3 := 1.35
 			for i in range(1, 24):
@@ -1376,6 +1377,18 @@ func _build_frames(slot: int, c: Curve3D, length: float, pts: Array,
 	var t_end := _tangent_c(c, length, station_s)
 	var end_side: Vector3 = (cur_side - t_end * cur_side.dot(t_end)).normalized()
 	var closure := atan2(side.cross(end_side).dot(t_end), side.dot(end_side))
+	# If the last inversion turns the train over, settle the residual
+	# bank on its descent instead of carrying it onto the brake run.
+	var settle_start := 0.82 * length
+	var settle_end := length
+	if not inversion_spans.is_empty():
+		var last: Dictionary = inversion_spans.back()
+		if last["profile"] == "half_recovery":
+			var entry := fposmod(float(last["s0"]) - station_s, length)
+			var exit := fposmod(float(last["s1"]) - station_s, length)
+			if exit > entry:
+				settle_start = lerpf(entry, exit, 0.48)
+				settle_end = exit
 	var max_gap := 0.0
 	var max_ang := 0.0
 	var min_up_y := 1.0
@@ -1391,10 +1404,8 @@ func _build_frames(slot: int, c: Curve3D, length: float, pts: Array,
 		var s_key := float(order[idx])
 		var sd: Vector3 = raw_side[s_key]
 		sd = (sd - t * sd.dot(t)).normalized()
-		# absorb closure twist over the last 18% before the station
-		var prog := rel / length
-		if prog > 0.82:
-			var w := smoothstep(0.82, 1.0, prog)
+		if rel > settle_start:
+			var w := smoothstep(settle_start, settle_end, rel)
 			sd = sd.rotated(t, -closure * w)
 		# gimmick roll
 		var roll := 0.0
@@ -1405,6 +1416,8 @@ func _build_frames(slot: int, c: Curve3D, length: float, pts: Array,
 				var u: float = (s - rs0) / (rs1 - rs0)
 				var ang := TAU * float(rec["turns"])
 				match str(rec["profile"]):
+					"half_recovery":
+						roll += ang * smoothstep(0.0, 0.5, minf(u, 1.0 - u))
 					"hold":
 						if u < 0.38:
 							roll += ang * smoothstep(0.0, 0.38, u)

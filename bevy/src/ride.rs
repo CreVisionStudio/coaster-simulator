@@ -374,7 +374,6 @@ fn seat_offset(track: &Track, eye: f32) -> Vec3 {
     };
     match track.camera_preset {
         3 => Vec3::NEG_X * 0.4 * lean(61.2),
-        4 => Vec3::Y * 0.25 * lean(116.85),
         5 => Vec3::X * 0.4 * (lean(111.8) - lean(76.75)),
         _ => Vec3::ZERO,
     }
@@ -664,5 +663,32 @@ fn hour_of_motor_operation_per_preset() {
             }
         }
         assert!(returns > 1, "course {level} returned {returns} times");
+    }
+}
+
+#[test]
+fn preset_frames_are_continuous_including_the_station_seam() {
+    for level in 1..=5 {
+        let track = Track::load(level);
+        if level == 4 {
+            let exit = track.zones.last().unwrap().end;
+            for i in 0..=64 {
+                let s = exit + (track.length - exit) * i as f32 / 64.;
+                assert!(track.pose(s).up().y > 0.95, "inverted return at {s}m");
+            }
+        }
+        let frames = &track.frames;
+        for (i, &(p, q)) in frames.iter().enumerate() {
+            let (_, next) = frames[(i + 1) % frames.len()];
+            assert!(
+                q.angle_between(next).to_degrees() < 10.,
+                "preset {level}, sample {i}"
+            );
+            if level == 4 {
+                // The old crest folded the path back onto the preceding coach.
+                let s = track.length * i as f32 / frames.len() as f32;
+                assert!(p.distance(track.pose(s + 2.4).translation) > 1.8);
+            }
+        }
     }
 }

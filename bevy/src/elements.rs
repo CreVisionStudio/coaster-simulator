@@ -235,8 +235,16 @@ impl Span {
         match DEFS[self.id].kind {
             "pretzel" | "stall" => PI * hold,
             "cobra" | "roll" | "spin" => TAU * smooth(u),
-            "immelmann" => PI * smooth((u - 0.45) / 0.55),
-            "dive_loop" => PI * smooth(u / 0.55),
+            "immelmann" | "dive_loop" => {
+                // Ease back to the transported frame before leaving the span.
+                let start = if DEFS[self.id].kind == "immelmann" {
+                    0.30
+                } else {
+                    0.
+                };
+                let phase = (u - start) / 0.70;
+                PI * smooth(2. * phase.min(1. - phase))
+            }
             "cutback" => PI * (PI * u).sin(),
             "overbank" => 0.34 * TAU * (PI * u).sin(),
             "helix" => 0.16 * TAU * (PI * u).sin(),
@@ -288,13 +296,24 @@ impl Def {
                     let t = PI * j as f32 / 14.;
                     out.push(a + f + 2.7 * (f * t.sin() + y * (1. - t.cos())))
                 }
-                let top = *out.last().unwrap();
-                for j in 1..8 {
-                    let t = j as f32 / 8.;
+                // Match the baked track: continue along -f at the crest,
+                // then turn through a semicircle before the descent.
+                let crest = *out.last().unwrap();
+                for j in 1..=14 {
+                    let t = PI * j as f32 / 14.;
+                    out.push(crest + 2.35 * (side * (1. - t.cos()) - f * t.sin()));
+                }
+                let exit = *out.last().unwrap();
+                let handle = f * (exit.distance(b) / 3.);
+                for j in 1..12 {
+                    let t = j as f32 / 12.;
+                    let u = 1. - t;
                     out.push(
-                        top.lerp(b, t).with_y(top.y + (b.y - top.y) * t * t)
-                            + side * (t * PI).sin() * 1.1,
-                    )
+                        u * u * u * exit
+                            + 3. * u * u * t * (exit + handle)
+                            + 3. * u * t * t * (b - handle)
+                            + t * t * t * b,
+                    );
                 }
             }
             kind => {
@@ -408,5 +427,26 @@ fn elements_affect_geometry_price_and_speed() {
         if def.kind == "loop" {
             assert!((0..2048).any(|i| t.pose(t.length * i as f32 / 2048.).up().y < -0.9))
         }
+    }
+}
+
+#[test]
+fn half_rolls_recover_without_a_snap() {
+    for (id, def) in DEFS.iter().enumerate() {
+        if !matches!(def.kind, "immelmann" | "dive_loop") {
+            continue;
+        }
+        let span = Span {
+            start: 0.,
+            end: 1.,
+            id,
+        };
+        let angles = (0..=100)
+            .map(|i| span.roll(i as f32 / 100.))
+            .collect::<Vec<_>>();
+        assert_eq!(angles[0], 0.);
+        assert!(angles[100].abs() < 1e-5);
+        assert!(angles.iter().any(|a| (a - PI).abs() < 1e-5));
+        assert!(angles.windows(2).all(|w| (w[0] - w[1]).abs() < 0.14));
     }
 }

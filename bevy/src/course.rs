@@ -177,9 +177,22 @@ impl Plan {
             axes.push((d, t, side));
         }
         let twist = side.y.atan2(side.z);
+        // Finish correcting the transported bank on the last half-loop's
+        // descent, before the straight back to the station.
+        let (start, end) = path
+            .spans
+            .iter()
+            .filter(|s| crate::elements::DEFS[s.id].inversion())
+            .max_by(|a, b| a.end.total_cmp(&b.end))
+            .filter(|s| {
+                s.end > s.start
+                    && matches!(crate::elements::DEFS[s.id].kind, "immelmann" | "dive_loop")
+            })
+            .map(|s| (s.start + 0.48 * (s.end - s.start), s.end))
+            .unwrap_or((0.82 * path.length, path.length));
         for (d, t, sd) in axes {
             let roll = path.spans.iter().map(|span| span.roll(d)).sum::<f32>()
-                + twist * crate::elements::smooth((d / path.length - 0.82) / 0.18);
+                + twist * crate::elements::smooth((d - start) / (end - start));
             let axis = Quat::from_axis_angle(t, roll) * sd;
             let rotation = Quat::from_mat3(&Mat3::from_cols(axis, axis.cross(t), -t)).normalize();
             path.frames.push((at(d), rotation))
