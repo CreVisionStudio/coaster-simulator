@@ -310,6 +310,12 @@ class MaterialDetailTest(unittest.TestCase):
         pts[:,2] -= 25.6
         self.assertEqual(bench_supports(packed,faces)[1].size,faces.size)
 
+    def test_pane_transmission_preserves_alpha_and_saturates(self):
+        from pack import pane_transmission
+        colors = np.array([[10,20,30,177],[250,140,120,255]],dtype='u1')
+        np.testing.assert_array_equal(pane_transmission(colors),
+                                      [[68,88,108,177],[255,255,255,255]])
+
     def test_window_tint_preserves_other_materials(self):
         from pack import city_glass
         pos = np.array([[0, 0, 0], [0, 20, 0], [0, 20, 0]])

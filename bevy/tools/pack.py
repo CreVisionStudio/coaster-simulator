@@ -171,7 +171,21 @@ def window_atlas():
                 room[(y>.74)&(x<.42+.1*col)] *= .34
             else:
                 room *= .64+.23*col
-            glass = .45*sky+.55*room
+            # A recessed pane has a shaded upper reveal and a bright sill.
+            # Reflected cloud streaks break up the skyline at grazing angles.
+            streak = np.exp(-((y-.17-.045*np.cos(5*x+col)-.07*row)/.071)**2)
+            sky += streak[...,None]*[58,47,31]
+            if row == 3:
+                # Shelf, books and a plant behind the darker office glass.
+                shelf = (.72 < y) & (y < .78)
+                books = (x < .38) & (y < .72) & (y > .51+.08*np.sin(np.floor(x*18)))
+                room[shelf | books] *= .32
+                pot = (abs(x-.73)<.065+.07*(.72-y)) & (y>.6) & (y<.72)
+                leaves = ((x-.73)**2 + (y-.53)**2 < .012+.004*np.cos(61*x))
+                room[pot | leaves] *= [.35,.46,.27]
+            reflect = .29+.38*(1-y)**2
+            glass = reflect[...,None]*sky+(1-reflect[...,None])*room
+            glass *= (.76+.24*np.clip((y-.035)/.19,0,1))[...,None]
             if row >= 2:
                 glass[abs(x-.35-.1*col)<.016] *= .31
             if row == 2:
@@ -182,6 +196,14 @@ def window_atlas():
             bays.append(glass)
         rows.append(np.hstack(bays))
     return Image.fromarray(np.rint(np.vstack(rows)).clip(0,255).astype('u1')).convert('RGBA')
+
+
+def pane_transmission(colors):
+    # The atlas already carries sky and interior shading. Lift the
+    # linear RGB floor so darker panes retain detail after multiplication.
+    out = colors.copy()
+    out[:, :3] = np.minimum(255, 48 + colors[:, :3].astype('u2')*2)
+    return out
 
 
 def window_uv(positions, normals):
@@ -563,7 +585,7 @@ def bake(folder, suffix, catalog=None):
                 if glass is not None and len(keep) % 24 == 0:
                     tex = glass
                     packed[2] = window_uv(packed[0].view('<f4'), packed[1].view('i1'))
-                    packed[3] = np.minimum(packed[3].astype('u2')*2,255).astype('u1')
+                    packed[3] = pane_transmission(packed[3])
             if suffix == '' and part == 0 and surface == (24 << 1 | 9 << 6):
                 packed, triangles = bench_supports(packed, triangles)
             if tex == broadleaf:
