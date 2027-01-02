@@ -500,12 +500,23 @@ pub fn load() -> (Day, SaveStatus, Option<SaveSession>) {
 
 fn replace_file(p: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
-    let tmp = p.with_added_extension(format!("{}.tmp", std::process::id()));
-    let mut file = fs::File::create(&tmp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
+    // An interrupted run may leave a temporary file behind. Never
+    // truncate it when a process ID is reused, even if it aliases a save.
+    let mut slot = 0;
+    let (tmp, mut file) = loop {
+        let tmp = p.with_added_extension(format!("{}.{slot}.tmp", std::process::id()));
+        match fs::File::create_new(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && slot < 64 => slot += 1,
+            Err(e) => return Err(e),
+        }
+    };
+    let written = file.write_all(bytes).and_then(|_| file.sync_all());
     drop(file);
-    fs::rename(tmp, p)?;
+    if let Err(error) = written.and_then(|_| fs::rename(&tmp, p)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
+    }
     // Persist the rename before the next generation is replaced.
     #[cfg(target_os = "linux")]
     fs::File::open(p.parent().unwrap())?.sync_all()?;
@@ -944,5 +955,29 @@ fn backup_rotation_preserves_unknown_versions_and_aborts_on_archive_failure() {
         assert_eq!(fs::read(&backup).unwrap(), first);
         assert_eq!(fs::read(&p).unwrap(), second);
     }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn interrupted_temp_slot_is_preserved_and_failed_publish_cleans_up() {
+    let dir = std::env::temp_dir().join(format!(
+        "coaster-tmp-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let p = dir.join("save.json");
+    let stale = p.with_added_extension(format!("{}.0.tmp", std::process::id()));
+    fs::write(&stale, b"old").unwrap();
+    replace_file(&p, b"new").unwrap();
+    assert_eq!(fs::read(&p).unwrap(), b"new");
+    assert_eq!(fs::read(&stale).unwrap(), b"old");
+    let blocked = dir.join("blocked");
+    fs::create_dir(&blocked).unwrap();
+    assert!(replace_file(&blocked, b"failed").is_err());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
     fs::remove_dir_all(dir).unwrap();
 }
