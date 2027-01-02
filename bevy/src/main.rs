@@ -580,6 +580,9 @@ fn check_view(
             r.motor = true;
             r.tick(&t, 1. / 120.);
         }
+        if let Some(eye) = std::env::var("CHECK_EYE").ok().and_then(|s| s.parse::<f32>().ok()) {
+            r.distance = eye - 4.05;
+        }
         r.front = true;
     }
 }

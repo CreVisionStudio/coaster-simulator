@@ -6,6 +6,7 @@ pub const OFFSETS: [f32; 6] = [6., 3.6, 1.2, -1.2, -3.6, -6.];
 pub struct Track {
     pub top: f32,
     pub level: usize,
+    camera_preset: usize,
     pub length: f32,
     pub start: f32,
     pub end: f32,
@@ -84,6 +85,7 @@ impl Track {
         let (parts, buttons) = Self::joints("data/parts.txt");
         Self {
             level,
+            camera_preset: level,
             zones,
             spans: vec![],
             length: header[0],
@@ -153,6 +155,7 @@ impl Track {
         self.top = p.top;
         self.length = p.length;
         self.frames = p.frames;
+        self.camera_preset = 0;
         self.zones.clear();
         self.spans = p.spans;
         for span in &self.spans {
@@ -360,12 +363,60 @@ pub fn controls(
     }
 }
 
+// In the original loops, a return rail crosses the centered sightline.
+// Ease towards an actual seat only in the surveyed spans. Keep the
+// bank, orientation, timing and track poses independent of head position.
+fn seat_offset(track: &Track, eye: f32) -> Vec3 {
+    let d = eye.rem_euclid(track.length);
+    let lean = |center: f32| {
+        let t = ((6. - (d - center).abs()) / 4.).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    match track.camera_preset {
+        3 => Vec3::NEG_X * 0.4 * lean(61.2),
+        4 => Vec3::Y * 0.25 * lean(116.85),
+        5 => Vec3::X * 0.4 * (lean(111.8) - lean(76.75)),
+        _ => Vec3::ZERO,
+    }
+}
+
+#[test]
+fn front_view_clears_return_rails_and_stays_centered_on_custom_tracks() {
+    for level in 1..=5 {
+        let mut track = Track::load(level);
+        let samples = 4096;
+        let step = track.length / samples as f32;
+        let rails: Vec<_> = (0..samples)
+            .map(|i| {
+                let pose = track.pose(i as f32 * step);
+                [-0.45, 0.45].map(|x| pose.transform_point(Vec3::new(x, 0.105, 0.)))
+            })
+            .collect();
+        for i in 0..samples {
+            let eye = i as f32 * step;
+            let camera = front_view(&track, eye).translation;
+            for pair in &rails {
+                for &point in pair {
+                    assert!(
+                        point.distance_squared(camera) > 0.20 * 0.20,
+                        "Preset {level}, eye at {eye}m close to {point:?}"
+                    );
+                }
+            }
+        }
+        track.install(crate::course::Plan::preset(level).bake());
+        for d in [61.2, 76.75, 111.8] {
+            assert_eq!(seat_offset(&track, d), Vec3::ZERO);
+        }
+    }
+}
+
 // The nine-metre target can fall behind the train on tight inversions.
 // Ease back to the banked tangent before the look direction reverses.
 fn front_view(track: &Track, eye: f32) -> Transform {
     let p = track.pose(eye);
     let next = track.pose(eye + 9.);
-    let origin = p.translation + p.up() * 1.28;
+    let origin = p.translation + p.up() * 1.28 + p.rotation * seat_offset(track, eye);
     let target = next.translation + next.up() * 0.55;
     let tangent = *p.forward();
     let aim = (target - origin).normalize_or_zero();
