@@ -4,6 +4,7 @@ from pathlib import Path
 from struct import pack, unpack
 from io import BytesIO
 import sys
+from itertools import chain
 import numpy as np
 from PIL import Image
 from surfaces import surface_color, palm_frond, curve_normals, companions, detail, mip_chain, tangents
@@ -203,6 +204,43 @@ def window_uv(positions, normals):
     extent = np.where(same[:,:,:,None], abs(coords[:,None,:,:]), 0).max(axis=2)
     coords = .5 + .49 * coords / np.maximum(extent, 1.e-5)
     return ((offset[:,None,:]+coords)*.25).reshape(-1,2).astype('<f4')
+
+
+def verge_understory():
+    """Low, wind-swept drifts around the existing shrub groups."""
+    rng = np.random.default_rng(243)
+    for p, *_ in perimeter_shrubs():
+        # Follow the actual outer branches. Keep a gap at the inner
+        # boundary so no new plants enter a playable area.
+        roots = p[::4, (0, 2)]
+        anchors = roots[rng.integers(len(roots), size=44)]
+        centers = anchors + rng.normal(size=anchors.shape)*[1.85, .93]
+        centers = centers[(centers[:,1] < -58.8) | (centers[:,1] > 36)]
+        count = 10
+        stem = np.repeat(centers, count, axis=0)
+        x, z = stem.T
+        h = np.repeat(rng.uniform(.52, 1.26, len(centers)), count)
+        angle = np.arange(len(h))*2.39996 + np.sin(x)
+        reach = rng.uniform(.3, .97, len(h))
+        along = np.stack([np.cos(angle), np.zeros_like(x), np.sin(angle)], axis=1)
+        across = np.stack([-np.sin(angle), np.zeros_like(x), np.cos(angle)], axis=1)
+        base = np.stack([x, -.09*np.ones_like(x), z], axis=1)
+        tip = base + along*(h*reach)[:,None]
+        tip[:,0] += .17*h
+        tip[:,1] = .48 + h*(.85-.54*reach)
+        width = across*(.34*h)[:,None]
+        verts = np.stack([base-width, tip+width, base+width, tip-width], axis=1)
+        normal = np.cross(across, tip-base)
+        normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+        # Ground shade into brighter tips, warm patches on exposed banks.
+        warm = .5+.5*np.sin(.73*x+.34*z)
+        color = np.stack([132+88*warm, 192+43*warm, 86+18*warm], axis=1)
+        rgb = (color[:,None,:]*np.array([.39,1,.39,1])[None,:,None]).reshape(-1,3)
+        rgba = np.column_stack([rgb, np.full(len(rgb),255)])
+        uv = np.tile([[.04,1],[.96,0],[.96,1],[.04,0]], (len(h),1))
+        idx = (np.arange(len(h))[:,None]*4+[2,1,0,1,3,0]).reshape(-1,3)
+        yield (verts.reshape(-1,3).astype('<f4'), np.repeat(normal,4,axis=0),
+               uv.astype('<f4'), rgba.round().astype('u1'), idx.astype('<u4'))
 
 
 def perimeter_shrubs():
@@ -475,7 +513,7 @@ def bake(folder, suffix, catalog=None):
             groups[part,tex,surface,tile].append((pos.tobytes(),(norm*127).round().astype('i1').tobytes(),
                 uv, (color.clip(0,1)*255).round().astype('u1').tobytes(),idx[:,::-1]))
         if suffix == "" and broadleaf is not None:
-            for p,n,uv,c,idx in perimeter_shrubs():
+            for p,n,uv,c,idx in chain(perimeter_shrubs(), verge_understory()):
                 tile = tuple(np.floor(p.mean(0)[[0,2]]/16))
                 key = (0, broadleaf, (1<<11) | (22<<1) | 1, tile)
                 groups[key].append((p.tobytes(),(n*127).round().astype('i1').tobytes(),

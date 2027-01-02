@@ -16,10 +16,10 @@ class SurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(align_solid_faces(pos, normals, fixed), fixed)
 
     def test_shrub_verges_stay_outside_the_play_area(self):
-        from pack import perimeter_shrubs
-        groups = list(perimeter_shrubs())
+        from pack import perimeter_shrubs, verge_understory
+        groups = list(perimeter_shrubs()) + list(verge_understory())
         self.assertGreater(len(groups),20)
-        for (p,n,uv,c,idx), other in zip(groups,perimeter_shrubs()):
+        for (p,n,uv,c,idx), other in zip(groups,list(perimeter_shrubs()) + list(verge_understory())):
             np.testing.assert_array_equal(p,other[0])
             self.assertTrue(((p[:,2]<-57)|(p[:,2]>34)).all())
             self.assertTrue((p[::4,1]<0).all())
