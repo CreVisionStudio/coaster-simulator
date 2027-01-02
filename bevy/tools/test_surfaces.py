@@ -248,6 +248,9 @@ class SurfaceTest(unittest.TestCase):
         self.assertGreater(normal[32, -1, 0], 0)
         self.assertLess(normal[0, 32, 1], 0)
         self.assertGreater(normal[-1, 32, 1], 0)
+        curled = np.asarray(bend_leaf_normals(flat, card.getchannel('A')))
+        self.assertLess(curled[32, 8, 0], np.asarray(bend_leaf_normals(flat))[32, 8, 0])
+        self.assertGreater(curled[32, 56, 0], np.asarray(bend_leaf_normals(flat))[32, 56, 0])
 
     def test_linear_maps_are_optional(self):
         img = Image.new('RGBA', (4,2))

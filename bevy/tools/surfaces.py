@@ -95,13 +95,21 @@ def shade_leaf_cluster(image):
     return Image.fromarray(pixels)
 
 
-def bend_leaf_normals(image):
+def bend_leaf_normals(image, coverage=None):
     # Tilt the tangent-space normals away from the cluster centre. The
     # bitangent built by tangents() points along increasing texture V.
     pixels = np.array(image)
     normals = pixels[:, :, :3].astype('f4')/127.5 - 1
     u = (np.arange(image.width, dtype='f4')+.5)/image.width
     v = (np.arange(image.height, dtype='f4')+.5)/image.height
+    if coverage is not None:
+        # Roll the leaf margins away from each blade, even where several
+        # blades point in opposing directions on the same transparent card.
+        mask = coverage.resize(image.size, Image.Resampling.LANCZOS)
+        mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.4)), dtype='f4')/255
+        padded = np.pad(mask, 1, mode='edge')
+        normals[:, :, 0] += .57*(padded[1:-1,:-2]-padded[1:-1,2:])
+        normals[:, :, 1] += .57*(padded[:-2,1:-1]-padded[2:,1:-1])
     normals[:, :, 0] += .78*(u-.5)
     normals[:, :, 1] += .78*(v[:, None]-.5)
     normals /= np.maximum(np.linalg.norm(normals, axis=2, keepdims=True), 1e-6)
@@ -167,7 +175,11 @@ def companions(folder, name):
 
     normal = sibling('normal')
     if normal is not None and name.startswith('res://assets/foliage/leafcard_paint'):
-        normal = bend_leaf_normals(normal)
+        coverage = None
+        if path.is_file():
+            with Image.open(path) as card:
+                coverage = card.convert('RGBA').getchannel('A')
+        normal = bend_leaf_normals(normal, coverage)
     rough = sibling('rough')
     ao = sibling('ao')
     if rough is None and ao is None:
