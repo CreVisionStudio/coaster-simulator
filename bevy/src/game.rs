@@ -82,6 +82,7 @@ impl Plugin for GamePlugin {
             (
                 ride::camera,
                 crate::console::update,
+                crate::console::indicators,
                 temple::animate,
                 ride::duplicate,
                 photo::update,

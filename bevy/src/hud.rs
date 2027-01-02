@@ -131,6 +131,7 @@ pub fn status(
         State::Arrived => tr(en, "到着　操作盤でゲートを開けてください"),
     };
     let target = match t.button(&w) {
+        name if name != crate::console::available(&d, &r) => "",
         "gate_open" => tr(en, "ゲート開"),
         "gate_close" => tr(en, "ゲート閉"),
         "dispatch" => tr(en, "発車"),

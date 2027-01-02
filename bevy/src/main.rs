@@ -386,6 +386,10 @@ fn check_view(
             day.mode = day::Boarding::Check;
             day.checked[..7].fill(true);
         }
+        if std::env::var_os("CHECK_DISPATCH").is_some() {
+            day.mode = day::Boarding::Dispatch;
+            day.checked.fill(true);
+        }
     }
     if std::env::var_os("COASTER_SHOT").is_some() && std::env::var_os("CHECK_CANOPY").is_some() {
         day.office.tutorial_done = true;
