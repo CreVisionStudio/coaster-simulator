@@ -16,6 +16,7 @@ mod light;
 mod lamps;
 mod sky;
 mod office;
+mod merchandise;
 mod park;
 mod parts;
 mod photo;

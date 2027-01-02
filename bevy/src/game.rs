@@ -35,6 +35,7 @@ impl Plugin for GamePlugin {
             (
                 photo::setup_flash,
                 light::platform_lights,
+                crate::merchandise::setup,
                 sound::restore,
                 park::setup,
                 scene,
