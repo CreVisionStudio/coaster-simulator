@@ -192,10 +192,17 @@ def companions(folder, name):
     if name.startswith('res://assets/ground/') and ao is not None:
         # Porous seams trap light and scatter reflections. Keep the exposed
         # stone finish and a floor under the darkest scanned cracks.
-        if normal is not None and path.stem.startswith(('cobble_', 'grass_')):
-            normal = ground_relief(normal, ao, path.stem.startswith('cobble_'))
+        if normal is not None and path.stem.startswith(('cobble_', 'grass_', 'paving_', 'gravel_', 'dirt_')):
+            normal = ground_relief(normal, ao, path.stem.startswith(('cobble_', 'paving_')))
         cavity = occlusion
         occlusion = cavity.point(lambda v: v*(.58+.42*v/255))
+        if rough and path.stem.startswith(('cobble_', 'paving_')):
+            # Foot traffic polishes the raised faces. Retain measured
+            # grain and leave occluded, sandy joints matte.
+            exposed = np.asarray(cavity, dtype='f4')/255
+            scan = np.asarray(gloss, dtype='f4')
+            worn = scan - 22*exposed**6
+            gloss = Image.fromarray(np.rint(np.maximum(worn, 155)).astype('u1'))
         gloss = Image.composite(gloss, white, cavity)
     # The iron scan separates oxidised recesses from exposed metal.
     # Use the existing linear blue channel without another texture fetch.
