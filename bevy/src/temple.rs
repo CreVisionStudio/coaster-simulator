@@ -79,6 +79,7 @@ pub fn rebuild(
             theme,
             &mut meshes,
             &mut materials,
+            &mut images,
         );
         for mesh in rails.sections {
             commands.spawn((
@@ -108,6 +109,7 @@ pub fn rebuild(
         theme,
         &mut meshes,
         &mut materials,
+        &mut images,
     );
     for mesh in rails.sections {
         commands.spawn((

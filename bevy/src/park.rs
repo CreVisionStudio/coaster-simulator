@@ -768,6 +768,7 @@ pub fn change_track(
                         preview.theme,
                         &mut meshes,
                         &mut materials,
+                        &mut images,
                     );
                     courses.rails.insert(other, (preview.theme, rails));
                     courses.staged_tracks.insert(other, preview.track);
@@ -876,6 +877,7 @@ pub fn change_track(
             theme,
             &mut meshes,
             &mut materials,
+            &mut images,
         );
         if design.is_none() {
             courses.rails.insert(level, (theme, running.clone()));

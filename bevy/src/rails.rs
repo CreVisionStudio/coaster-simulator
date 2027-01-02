@@ -79,6 +79,7 @@ fn section(
     let count = (track.length / 0.24).ceil() as usize;
     let mut points = Vec::with_capacity((rows + 1) * SIDES * 2);
     let mut normals = Vec::with_capacity(points.capacity());
+    let mut wear_uv = Vec::with_capacity(points.capacity());
     let mut colors = Vec::with_capacity(points.capacity());
 
     let frames: [Transform; ROWS + 1] = std::array::from_fn(|row| {
@@ -103,6 +104,8 @@ fn section(
                 // Keep the cool running band clean while the more porous
                 // flanks pick up warm oxide. No per-fragment map needed.
                 let edge = *edge_factor * (1. - patina);
+                // Texel centers for polished steel and weathered paint.
+                wear_uv.push([0.25 + 0.5 * edge_factor, 0.5]);
                 colors.push([
                     color[0] * (1. - edge * 0.48),
                     color[1] * (1. - edge),
@@ -112,10 +115,8 @@ fn section(
             }
         }
     }
-    // Use the same vertex layout as opaque park geometry. The untextured
-    // rail material ignores these UVs, avoiding a separate shader variant.
     Mesh::new(PrimitiveTopology::TriangleList, default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0f32; 2]; points.len()])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, wear_uv)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
@@ -133,7 +134,34 @@ pub fn upload(
     theme: usize,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
 ) -> Rails {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    // Linear G = roughness, B = metalness. Wheel contact strips are bare
+    // steel even on painted tracks. Reuse one lookup across every section.
+    let finish: Handle<Image> = if theme == 0 {
+        bevy::asset::uuid_handle!("4cfead28-78f4-466f-8d49-c401e77f2192")
+    } else {
+        bevy::asset::uuid_handle!("aac7ae41-96ff-4149-b405-c6577c0d9478")
+    };
+    if !images.contains(finish.id()) {
+        let (rough, metal) = if theme == 0 { (95, 221) } else { (132, 158) };
+        let mut texture = Image::new(
+            Extent3d {
+                width: 2,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![0, 46, 251, 255, 0, rough, metal, 255],
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        texture.sampler = bevy::image::ImageSampler::linear();
+        images
+            .insert(finish.id(), texture)
+            .expect("fixed rail image UUID");
+    }
     Rails {
         sections: sections
             .into_iter()
@@ -146,8 +174,9 @@ pub fn upload(
             })
             .collect(),
         paint: MeshMaterial3d(materials.add(StandardMaterial {
-            metallic: if theme == 0 { 0.92 } else { 0.78 },
-            perceptual_roughness: if theme == 0 { 0.225 } else { 0.31 },
+            metallic: 1.,
+            perceptual_roughness: 1.,
+            metallic_roughness_texture: Some(finish),
             ..default()
         })),
     }
@@ -180,6 +209,7 @@ fn wheels_contact_both_closed_tubes() {
                 Mesh::ATTRIBUTE_POSITION,
                 Mesh::ATTRIBUTE_NORMAL,
                 Mesh::ATTRIBUTE_COLOR,
+                Mesh::ATTRIBUTE_UV_0,
             ] {
                 let a = m.attribute(attr).unwrap().get_bytes();
                 let b = next.attribute(attr).unwrap().get_bytes();
@@ -280,7 +310,13 @@ fn cached_rail_sections_retain_bounds_without_cpu_buffers() {
                 m.get_aabb().unwrap()
             })
             .collect();
-        let cache = upload(sections, 0, &mut meshes, &mut materials);
+        let cache = upload(
+            sections,
+            0,
+            &mut meshes,
+            &mut materials,
+            &mut Assets::default(),
+        );
         assert_eq!(cache.sections.len(), expected.len());
         for ((handle, bounds), original) in cache.sections.iter().zip(expected) {
             assert_eq!(bounds.center, original.center);
