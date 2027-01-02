@@ -1,4 +1,4 @@
-"""Linux/X11 smoke measurement. Run only on an isolated 1280x720 display."""
+"""Linux/X11 smoke measurement. Run only on an isolated landscape display."""
 import os
 import subprocess
 import sys
@@ -7,12 +7,24 @@ from PIL import ImageGrab
 
 
 def park_visible(screen):
-    # Avoid counting tutorial text or the crosshair over a black 3D target.
-    r, g, b = screen.getpixel((880, 80))
+    # Look for the cream opening panel, its teal action and text on the
+    # dark header. A single fixed pixel may land on a glyph at another DPI.
+    w, h = screen.size
+    if w < 800 or h < 480:
+        return False
+    panel = screen.crop((w-366, 70, w-24, min(390, h))).resize((48, 48))
+    header = screen.crop((w//2-160, 12, w//2+160, 46)).resize((80, 12))
+    def pixels(region):
+        return list(region.convert("RGB").getdata())
+    right = pixels(panel)
+    top = pixels(header)
     return (
-        r > 210 and g > 200 and b > 175
-        and max(screen.getpixel((570, 18))) < 130
-        and screen.crop((100, 150, 580, 480)).getcolors(256) is None
+        sum(r > 215 and g > 205 and b > 175 for r,g,b in right) >= 400
+        and sum(r < 45 and g > 65 and b > 55 for r,g,b in right) >= 55
+        and sum(max(rgb) < 115 for rgb in top) >= 240
+        and sum(min(rgb) > 140 for rgb in top) >= 12
+        # Exclude HUD, tutorial, cursor, panel and crosshair.
+        and screen.crop((w//10, h//5, w*4//10, h*3//5)).getcolors(256) is None
     )
 
 
